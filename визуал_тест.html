@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>opus.client — демо-меню (тест функций)</title>
+<style>
+:root{
+  --bg:#0d1117; --bg2:#12181f; --card:#161d26; --cardh:#1d2632;
+  --line:#263041; --text:#e3eaf4; --sub:#8b98ab;
+  --accent:#6E91FF; --accent-soft:#22304f; --off:#2a3342;
+  --green:#3ddc84; --red:#ff5a6e; --yellow:#ffc33d;
+  --wscale:1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#070a0e;color:var(--text);font-family:Inter,Segoe UI,system-ui,sans-serif;overflow:hidden}
+button{font-family:inherit}
+.hidden{display:none!important}
+
+/* ===== экран ===== */
+#screen{position:fixed;inset:0;
+  background:radial-gradient(1000px 600px at 70% 20%,#101a2b 0%,#070a0e 70%)}
+
+/* ===== главное окно ===== */
+#win{position:absolute;width:1080px;height:650px;left:50%;top:50%;
+  transform:translate(-50%,-50%) scale(var(--wscale));
+  background:linear-gradient(180deg,#141b24,#0f141b);
+  border:1px solid var(--line);border-radius:28px;overflow:hidden;
+  box-shadow:0 30px 90px rgba(0,0,0,.6);display:flex;flex-direction:column}
+#topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:14px;
+  padding:0 18px;cursor:grab;user-select:none;border-bottom:1px solid var(--line)}
+#topbar:active{cursor:grabbing}
+#logo{font-weight:800;font-size:16px}
+#logo b{color:var(--accent)}
+#winStatus{font-size:11px;color:var(--sub);font-family:Consolas,monospace}
+.winBtns{margin-left:auto;display:flex;gap:8px}
+.wbtn{width:30px;height:26px;border-radius:8px;border:1px solid var(--line);
+  background:var(--off);color:var(--sub);cursor:pointer;font-size:12px}
+.wbtn:hover{color:var(--text);border-color:var(--accent)}
+#body{flex:1;display:flex;min-height:0}
+
+/* сайдбар */
+#side{width:216px;flex:0 0 216px;padding:14px 10px;border-right:1px solid var(--line);
+  display:flex;flex-direction:column;gap:6px;overflow:auto}
+#wizard{background:var(--accent);color:#0b0f14;border:0;border-radius:24px;
+  height:38px;font-weight:700;font-size:12px;cursor:pointer}
+#wizard:hover{filter:brightness(1.1)}
+.sideLbl{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--sub);
+  padding:10px 8px 4px}
+.tab{position:relative;height:40px;border-radius:24px;border:0;background:transparent;
+  color:var(--sub);font-size:13px;text-align:left;padding:0 16px;cursor:pointer;
+  display:flex;align-items:center;gap:8px}
+.tab:hover{background:#1a2230;color:var(--text)}
+.tab.on{background:var(--accent-soft);color:var(--text);font-weight:600}
+.tab .ind{position:absolute;left:0;top:10px;width:3px;height:20px;border-radius:2px;
+  background:var(--accent);display:none}
+.tab.on .ind{display:block}
+#foot{margin-top:auto;font-size:10px;color:var(--sub);padding:8px}
+
+/* контент */
+#content{flex:1;min-width:0;display:flex;flex-direction:column}
+#searchRow{padding:14px 18px 4px}
+#search{width:100%;height:38px;border-radius:12px;border:1px solid var(--line);
+  background:var(--bg2);color:var(--text);padding:0 14px;font-size:13px;outline:none}
+#search:focus{border-color:var(--accent)}
+#grid{flex:1;overflow:auto;padding:14px 18px 24px;
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+.empty{grid-column:1/-1;color:var(--sub);font-size:13px;padding:30px;text-align:center}
+
+/* карточка */
+.card{position:relative;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:15px 16px;min-height:104px;cursor:pointer;transition:.12s}
+.card:hover{background:var(--cardh)}
+.card.on{border-color:var(--accent)}
+.card .strip{position:absolute;left:0;top:14px;width:3px;height:30px;border-radius:2px;
+  background:var(--accent);display:none}
+.card.on .strip{display:block}
+.card h4{font-size:13.5px;font-weight:600;margin-bottom:6px;padding-right:76px}
+.card p{font-size:11.5px;color:var(--sub);line-height:1.5}
+.pill{position:absolute;right:16px;top:15px;width:36px;height:18px;border-radius:9px;
+  background:var(--off);transition:.15s}
+.pill i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:var(--text);transition:.15s}
+.card.on .pill{background:var(--accent)}
+.card.on .pill i{left:20px;background:#0b0f14}
+.gear{position:absolute;right:14px;bottom:12px;height:20px;min-width:30px;padding:0 7px;
+  border-radius:6px;border:1px solid var(--line);background:rgba(42,51,66,.5);
+  color:var(--sub);font-size:11px;cursor:pointer}
+.gear:hover{color:var(--accent);border-color:var(--accent)}
+.star{position:absolute;right:70px;top:13px;width:22px;height:22px;border:0;
+  background:transparent;color:var(--sub);font-size:15px;cursor:pointer;opacity:.75}
+.star:hover{opacity:1;color:var(--text)}
+.star.on{color:var(--accent);opacity:1}
+.badge{position:absolute;right:14px;top:44px;font-size:10px;font-family:Consolas,monospace;
+  background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:2px 6px;display:none}
+.badge.show{display:block}
+.hint{grid-column:1/-1;color:var(--sub);font-size:12px;background:var(--card);
+  border:1px dashed var(--line);border-radius:12px;padding:16px;text-align:center}
+
+/* панель настроек (гир) */
+#gear{position:absolute;right:0;top:0;bottom:0;width:320px;background:#11171f;
+  border-left:1px solid var(--line);transform:translateX(102%);transition:.2s;
+  display:flex;flex-direction:column;z-index:30}
+#gear.open{transform:none}
+#gHead{padding:18px 18px 10px;border-bottom:1px solid var(--line)}
+#gHead h3{font-size:15px}
+#gHead p{font-size:11.5px;color:var(--sub);margin-top:6px;line-height:1.5}
+#gRows{flex:1;overflow:auto;padding:12px 16px}
+.row{min-height:36px;display:flex;align-items:center;gap:10px;padding:7px 0;
+  border-bottom:1px solid #1a2230}
+.row .lbl{flex:1;font-size:12.5px}
+.row .sub{font-size:10.5px;color:var(--sub)}
+.sw{width:34px;height:18px;border-radius:9px;background:var(--off);position:relative;
+  border:0;cursor:pointer;flex:0 0 34px}
+.sw i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:var(--text);transition:.15s}
+.sw.on{background:var(--accent)}
+.sw.on i{left:18px;background:#0b0f14}
+.row input[type=range]{flex:1;accent-color:var(--accent)}
+.row .num{width:56px;background:var(--bg2);border:1px solid var(--line);color:var(--text);
+  border-radius:6px;font-size:11px;padding:4px 6px;text-align:center;font-family:Consolas,monospace}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg2);color:var(--sub);border-radius:8px;
+  font-size:11px;padding:5px 10px;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+.act{width:100%;border:1px solid var(--accent);background:var(--accent-soft);color:var(--text);
+  border-radius:10px;font-size:12.5px;padding:9px;cursor:pointer;margin-top:4px}
+.act:hover{background:var(--accent);color:#0b0f14;font-weight:600}
+.row input[type=color]{width:42px;height:26px;border:1px solid var(--line);border-radius:6px;
+  background:none;padding:0;cursor:pointer}
+
+/* ===== HUD-виджеты (перетаскиваемые) ===== */
+.hud{position:fixed;background:rgba(13,17,23,.92);border:1px solid var(--line);
+  border-radius:6px;cursor:grab;user-select:none;z-index:40}
+.hud:active{cursor:grabbing}
+.hud.dragging{opacity:.85;outline:1px solid var(--accent)}
+#wm{left:12px;top:134px;height:26px;display:flex;align-items:center;gap:8px;
+  padding:0 10px;font:11px Consolas,monospace;color:var(--text)}
+#wm .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+#afkChip{color:var(--yellow);display:none}
+#al{right:12px;top:12px;width:200px;background:transparent;border:0;
+  display:flex;flex-direction:column;gap:2px;align-items:flex-end}
+#al .rowa{font:11.5px Consolas,monospace;padding:2px 8px;border-radius:4px;
+  background:rgba(13,17,23,.85);border-right:3px solid var(--accent);color:var(--text)}
+#hp{left:12px;top:96px;height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  border-radius:28px;border-color:var(--green)}
+#hp .d{width:8px;height:8px;border-radius:50%;background:var(--green)}
+#hp .v{font:12px Consolas,monospace;font-weight:700}
+#hp .bar{width:52px;height:5px;border-radius:3px;background:var(--off);overflow:hidden}
+#hp .bar i{display:block;height:100%;background:var(--green);width:100%}
+#hp .hit{border:0;background:transparent;color:var(--sub);font-size:11px;cursor:pointer}
+#np{left:12px;top:44px;width:235px;height:36px;padding:4px 10px 4px 14px;overflow:hidden}
+#np .h{font-size:9px;color:var(--sub)}
+#np .t{font-size:11.5px;font-weight:600;white-space:nowrap}
+#np .pb{position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent)}
+#np .prog{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);width:0}
+
+/* виджет камеры спектейла */
+#spec{position:fixed;left:50%;top:24px;transform:translateX(-50%);width:300px;
+  background:rgba(13,17,23,.94);border:1px solid var(--accent);border-radius:12px;
+  padding:12px 14px;z-index:45;display:none;cursor:grab;user-select:none}
+#spec .cap{font-size:9px;letter-spacing:2px;color:var(--accent);font-weight:700}
+#spec .who{display:flex;align-items:center;gap:10px;margin-top:8px}
+#spec .av{width:34px;height:34px;border-radius:50%;background:var(--accent);
+  display:flex;align-items:center;justify-content:center;font-weight:700;color:#0b0f14}
+#spec .nm{font-size:14px;font-weight:700}
+#spec .sub{font-size:10.5px;color:var(--sub)}
+#spec .keys{margin-top:8px;font-size:10px;color:var(--sub);font-family:Consolas,monospace}
+
+/* консоль */
+#log{position:fixed;right:14px;bottom:14px;width:340px;z-index:50;
+  background:rgba(8,11,15,.94);border:1px solid var(--line);border-radius:10px;
+  font:11px/1.6 Consolas,monospace;overflow:hidden}
+#logHead{display:flex;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);
+  color:var(--sub);cursor:pointer;user-select:none}
+#logHead b{color:var(--text);font-size:11px}
+#logHead .cnt{margin-left:auto;color:var(--accent)}
+#logBody{max-height:150px;overflow:auto;padding:6px 10px}
+#logBody.min{display:none}
+#logBody .li{color:#9fb0c6}
+#logBody .li b{color:var(--green)}
+#logBody .li i{color:var(--sub);font-style:normal}
+#logBody .li.warn b{color:var(--yellow)}
+#logBody .li.err b{color:var(--red)}
+
+/* прицел аима */
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);
+  z-index:44;display:none;pointer-events:none}
+#cross:before,#cross:after{content:"";position:absolute;background:var(--red)}
+#cross:before{left:10px;top:0;width:2px;height:22px}
+#cross:after{top:10px;left:0;height:2px;width:22px}
+
+/* сцена удара битой */
+#bat{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;
+  display:none;width:520px;height:240px;background:rgba(8,11,15,.9);
+  border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#bat .cap{position:absolute;left:14px;top:10px;font-size:10px;letter-spacing:2px;color:var(--sub)}
+#logman{position:absolute;left:70px;bottom:30px;width:70px;height:130px;transition:none}
+#logman .body{position:absolute;left:8px;bottom:14px;width:54px;height:96px;border-radius:26px;
+  background:#9e5c30;border:3px solid #7a4526}
+#logman .top{position:absolute;left:14px;top:0;width:42px;height:14px;border-radius:7px;
+  background:#e0ae6c}
+#logman .eye{position:absolute;top:34px;width:13px;height:15px;border-radius:50%;
+  background:#fff;border:2px solid #141418}
+#logman .eye.e1{left:18px} #logman .eye.e2{left:39px}
+#logman .eye:after{content:"";position:absolute;left:3px;top:5px;width:5px;height:5px;
+  border-radius:50%;background:#141418}
+#logman .arm{position:absolute;left:52px;top:44px;width:10px;height:52px;border-radius:5px;
+  background:#8e5028;transform-origin:5px 6px;transform:rotate(-30deg)}
+#logman .bat{position:absolute;left:2px;top:-74px;width:12px;height:78px;border-radius:6px;
+  background:#e8ba78;border:2px solid #b98a4e}
+#logman.swing .arm{animation:swing .28s ease-in-out}
+@keyframes swing{0%{transform:rotate(-30deg)}45%{transform:rotate(95deg)}100%{transform:rotate(-30deg)}}
+#dummy{position:absolute;right:70px;bottom:36px;width:56px;height:110px;transition:transform .35s ease-out}
+#dummy .body{position:absolute;left:0;bottom:0;width:56px;height:86px;border-radius:14px;
+  background:#4a5b74;border:3px solid #33405a}
+#dummy .hd{position:absolute;left:12px;top:0;width:32px;height:32px;border-radius:50%;
+  background:#c9d4e6}
+#dummy .hp{position:absolute;left:-6px;top:-16px;width:68px;height:6px;border-radius:3px;
+  background:#222;overflow:hidden}
+#dummy .hp i{display:block;height:100%;background:var(--green);width:100%}
+#dummy.fly{transform:translate(150px,-70px) rotate(420deg)}
+#bat .cd{position:absolute;left:14px;bottom:10px;font:11px Consolas,monospace;color:var(--sub)}
+
+/* оверлеи */
+.ovl{position:fixed;inset:0;background:rgba(5,7,10,.96);z-index:100;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
+.ovl h2{font-size:22px}
+.ovl p{color:var(--sub);font-size:13px;font-family:Consolas,monospace;max-width:520px}
+.spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);
+  border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#panicOv .code{font:13px Consolas,monospace;color:var(--green)}
+
+/* тосты */
+#toasts{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:120;
+  display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:var(--accent);color:#0b0f14;font-weight:700;font-size:13px;
+  padding:9px 20px;border-radius:22px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.toast.bad{background:var(--red);color:#fff}
+</style>
+</head>
+<body>
+<div id="screen">
+
+  <!-- ===== главное окно ===== -->
+  <div id="win">
+    <div id="topbar">
+      <div id="logo">opus<b>.client</b></div>
+      <div id="winStatus">демо · RightShift прячет окно</div>
+      <div class="winBtns">
+        <button class="wbtn" id="btnResetPos" title="Сбросить позиции HUD">⟲</button>
+        <button class="wbtn" id="btnHide" title="Скрыть окно">—</button>
+      </div>
+    </div>
+    <div id="body">
+      <div id="side">
+        <button id="wizard">Сделать конфиг</button>
+        <div class="sideLbl">Вкладки</div>
+        <div id="tabs"></div>
+        <div id="foot">build 3.4 demo · config: localStorage</div>
+      </div>
+      <div id="content">
+        <div id="searchRow"><input id="search" placeholder="поиск: rус или english (esp, аим, масштаб…)"></div>
+        <div id="grid"></div>
+      </div>
+    </div>
+    <!-- панель настроек -->
+    <div id="gear">
+      <div id="gHead"><h3 id="gTitle">—</h3><p id="gDesc"></p></div>
+      <div id="gRows"></div>
+    </div>
+  </div>
+
+  <!-- ===== HUD ===== -->
+  <div class="hud" id="wm" data-pos="wm">
+    <span class="dot"></span>
+    <span id="wmText">opus.client | 60 fps | 00:00</span>
+    <span id="afkChip">AFK 05:00</span>
+  </div>
+
+  <div class="hud" id="al" data-pos="al"></div>
+
+  <div class="hud" id="hp" data-pos="hp">
+    <span class="d" id="hpDot"></span>
+    <span class="v" id="hpVal">100</span>
+    <span class="bar"><i id="hpFill"></i></span>
+    <button class="hit" id="hpMinus" title="Получить урон">-25</button>
+    <button class="hit" id="hpPlus" title="Вылечиться">+25</button>
+  </div>
+
+  <div class="hud" id="np" data-pos="np">
+    <span class="pb"></span>
+    <div class="h">Сейчас играет...</div>
+    <div class="t" id="npTrack">LogBat — тун тун сахур</div>
+    <span class="prog" id="npProg"></span>
+  </div>
+
+  <div id="spec" data-pos="spec">
+    <div class="cap">CAMERA · SPECTATE</div>
+    <div class="who">
+      <div class="av" id="specAv">P</div>
+      <div><div class="nm" id="specNm">—</div><div class="sub" id="specSub">наблюдение</div></div>
+    </div>
+    <div class="keys">N — следующий · после последнего — к себе</div>
+  </div>
+
+  <div id="cross"></div>
+
+  <!-- сцена удара -->
+  <div id="bat">
+    <div class="cap">SAHUR BAT HIT · ЛКМ / E / F · кулдаун 0.40s</div>
+    <div id="logman">
+      <div class="body"></div><div class="top"></div>
+      <div class="eye e1"></div><div class="eye e2"></div>
+      <div class="arm"><div class="bat"></div></div>
+    </div>
+    <div id="dummy">
+      <div class="hp"><i id="dHpFill"></i></div>
+      <div class="hd"></div><div class="body"></div>
+    </div>
+    <div class="cd" id="batCd">цель: 100 HP</div>
+  </div>
+
+  <!-- консоль -->
+  <div id="log">
+    <div id="logHead"><b>консоль демо</b><span class="cnt" id="logCnt">0</span></div>
+    <div id="logBody"></div>
+  </div>
+
+  <!-- оверлеи -->
+  <div id="tpOv" class="ovl hidden">
+    <div class="spin"></div>
+    <h2>TeleportService</h2>
+    <p id="tpLine">TeleportToPlaceInstance(placeId, jobId, player)…</p>
+  </div>
+  <div id="panicOv" class="ovl hidden">
+    <h2>Паника: клиент выгружен</h2>
+    <p class="code">_G.OpusClientUnload() → tickers cleared · connections disconnected · GUI destroyed · effects restored</p>
+    <p>состояние конфига сохранено — «Запустить снова» поднимет меню с теми же настройками</p>
+    <button class="act" style="width:220px" id="panicBack">Запустить снова</button>
+  </div>
+
+  <div id="toasts"></div>
+</div>
+
+<script>
+"use strict";
+/* =========================================================
+   СОСТОЯНИЕ
+   ========================================================= */
+var DEFAULTS = {
+  Aim:false, Bhop:false, ESP:false, Tracers:false, Dash:false, Fly:false,
+  ArrayList:true, HpCounter:true, ShowMusicPlayer:true,
+  CyberGridWorld:false, BlackHoleSky:false, LightningStorm:false, SpaceNight:false, HyperFOV:false,
+  SelfChams:false, Wings:false, Pets:false, PotatoModel:false, Trail:false,
+  ClientSync:false, ChatNotifications:false, GraffitiMode:false, SpawnCar:false,
+  AntiAfk:false, Spectate:false, Panic:false, MenuScale:false,
+  Optimize:false, OptShadows:true, OptFx:true, OptTex:true, OptWater:true,
+  WallHop:false,
+  ModelType:"Картошка", SahurFling:true, SahurBatHit:true,
+  WingType:"Ангел", PetType:"Смайлик", AimMode:"Ближайший",
+  AimWalls:"Нельзя через стены", AimSmooth:35, FovValue:110,
+  BhopMax:48, BhopBoost:3.5, CarSpeed:95, UIScale:0.85,
+  FxColor:"#6E91FF", Theme:"Steel Blue", Favs:""
+};
+var CFG = {};
+try{ CFG = JSON.parse(localStorage.getItem("opus_demo_cfg") || "{}"); }catch(e){ CFG = {}; }
+for(var dk in DEFAULTS){ if(CFG[dk] === undefined) CFG[dk] = DEFAULTS[dk]; }
+function save(){ try{ localStorage.setItem("opus_demo_cfg", JSON.stringify(CFG)); }catch(e){} }
+
+var POS = {};
+try{ POS = JSON.parse(localStorage.getItem("opus_demo_pos") || "{}"); }catch(e){ POS = {}; }
+function savePos(){ try{ localStorage.setItem("opus_demo_pos", JSON.stringify(POS)); }catch(e){} }
+
+var KEYBINDS = {};
+try{ KEYBINDS = JSON.parse(localStorage.getItem("opus_demo_keys") || "{}"); }catch(e){ KEYBINDS = {}; }
+function saveKeys(){ try{ localStorage.setItem("opus_demo_keys", JSON.stringify(KEYBINDS)); }catch(e){} }
+
+var $ = function(id){ return document.getElementById(id); };
+var currentTab = null;
+var isAlive = true;
+
+/* =========================================================
+   ЛОГ / ТОСТЫ
+   ========================================================= */
+var logN = 0;
+function log(msg, kind){
+  var body = $("logBody");
+  var d = document.createElement("div");
+  d.className = "li" + (kind ? " " + kind : "");
+  var t = new Date();
+  var hh = String(t.getHours()).padStart(2,"0"), mm = String(t.getMinutes()).padStart(2,"0"),
+      ss = String(t.getSeconds()).padStart(2,"0");
+  d.innerHTML = "<i>" + hh + ":" + mm + ":" + ss + "</i> <b>›</b> " + msg;
+  body.appendChild(d);
+  while(body.children.length > 60) body.removeChild(body.firstChild);
+  body.scrollTop = body.scrollHeight;
+  logN++; $("logCnt").textContent = logN;
+}
+function toast(msg, bad){
+  var d = document.createElement("div");
+  d.className = "toast" + (bad ? " bad" : "");
+  d.textContent = msg;
+  $("toasts").appendChild(d);
+  setTimeout(function(){ d.remove(); }, 1800);
+}
+$("logHead").onclick = function(){ $("logBody").classList.toggle("min"); };
+
+/* =========================================================
+   КАТАЛОГ КАРТОЧЕК
+   gear: toggle|slider|choice|color|action
+   ========================================================= */
+var CARDS = [
+/* --- Мир и Небо --- */
+{t:"Мир и Небо",k:"CyberGridWorld",ti:"Cyber Grid (Tron)",d:"Неоновая голографическая сетка на постройках вокруг."},
+{t:"Мир и Небо",k:"BlackHoleSky",ti:"Black Hole Sky",d:"Гигантская чёрная дыра с неоновыми кольцами в небе."},
+{t:"Мир и Небо",k:"LightningStorm",ti:"3D Lightning",d:"Удары неоновых молний с неба и взрывные волны."},
+{t:"Мир и Небо",k:"SpaceNight",ti:"Space & Bloom",d:"Космическое небо, огромная луна и глубокое свечение."},
+{t:"Мир и Небо",k:"HyperFOV",ti:"Hyper FOV (110°)",d:"Широкий киберспортивный обзор с ускорением.",
+ gear:[{ty:"slider",n:"Угол обзора",f:"FovValue",min:70,max:140,step:1}]},
+/* --- Персонаж --- */
+{t:"Персонаж",k:"SelfChams",ti:"Self Chams",d:"Подсветка собственного персонажа сквозь стены."},
+{t:"Персонаж",k:"Wings",ti:"Wings",d:"Крылья за спиной: ангел, тьма, свет, демон.",
+ gear:[{ty:"choice",n:"Тип крыльев",f:"WingType",opts:["Ангел","Тьма","Свет","Демон"]}]},
+{t:"Персонаж",k:"Pets",ti:"Pets",d:"Маленький питомец летает рядом с вами.",
+ gear:[{ty:"choice",n:"Тип питомца",f:"PetType",opts:["Смайлик","Заяц"]}]},
+{t:"Персонаж",k:"PotatoModel",ti:"Тун тун сахур",d:"Болванка-бревно с битой: шаг при ходе, замах и удар ЛКМ / E / F.",
+ gear:[
+  {ty:"choice",n:"Модель",f:"ModelType",opts:["Картошка","Тун тун сахур"]},
+  {ty:"toggle",n:"Бить игроков (флинг)",f:"SahurFling"},
+  {ty:"toggle",n:"Удар битой (ЛКМ / E / F)",f:"SahurBatHit"},
+  {ty:"action",n:"Открыть тест-сцену удара",b:"Удар",run:"bat"}
+ ]},
+{t:"Персонаж",k:"HpCounter",ti:"HP Counter",d:"Счётчик здоровья рядом со шкалой: точное число, цвет по проценту."},
+{t:"Персонаж",k:"Trail",ti:"Trail",d:"Неоновый шлейф за спиной при беге."},
+/* --- Бой и Мувмент --- */
+{t:"Бой и Мувмент",k:"Aim",ti:"Aim [G]",d:"Наводка на голову: ближайший или на кого смотришь.",
+ gear:[
+  {ty:"choice",n:"Режим цели",f:"AimMode",opts:["Ближайший","На кого смотрю"]},
+  {ty:"slider",n:"Плавность наводки",f:"AimSmooth",min:5,max:100,step:1},
+  {ty:"choice",n:"Стены",f:"AimWalls",opts:["Нельзя через стены","Можно через стены"]}
+ ]},
+{t:"Бой и Мувмент",k:"Bhop",ti:"Bhop",d:"Ускорение за прыжок — только разгон, без телепорта.",
+ gear:[
+  {ty:"slider",n:"Максимальная скорость",f:"BhopMax",min:20,max:200,step:1},
+  {ty:"slider",n:"Разгон за прыжок",f:"BhopBoost",min:0.5,max:20,step:0.5}
+ ]},
+{t:"Бой и Мувмент",k:"Fly",ti:"Fly",d:"Полёт. Пока включён — Wall Hop отключён (баланс).",
+ gear:[{ty:"slider",n:"Скорость полёта",f:"FlySpeed",min:10,max:300,step:5,def:80}]},
+{t:"Бой и Мувмент",k:"ESP",ti:"ESP",d:"Рамки и имена вокруг игроков.",
+ gear:[
+  {ty:"slider",n:"Прозрачность заливки",f:"EspFill",min:0,max:95,step:1,def:65},
+  {ty:"color",n:"Цвет подсветки",f:"EspColor",def:"#A0BEFF"}
+ ]},
+{t:"Бой и Мувмент",k:"Tracers",ti:"Tracers",d:"Линии от прицела к игрокам."},
+{t:"Бой и Мувмент",k:"Dash",ti:"Dash",d:"Мгновенный рывок вперёд [LeftCtrl]."},
+{t:"Бой и Мувмент",k:"ArrayList",ti:"ArrayList",d:"Список всех включённых функций справа сверху."},
+/* --- Разное --- */
+{t:"Разное",k:"AntiAfk",ti:"Anti-AFK (защита от кика за простой)",d:"VirtualUser отвечает на Player.Idled. В гире — перезаход.",
+ gear:[
+  {ty:"action",n:"Симулировать простой (клик)",b:"Симулировать",run:"afk"},
+  {ty:"action",n:"Быстрый перезаход на сервер",b:"Перезаход",run:"rejoin"}
+ ]},
+{t:"Разное",k:"Spectate",ti:"Наблюдение (Spectate) [N]",d:"Камера на игроке: N — следующий, после последнего — к себе.",
+ gear:[
+  {ty:"action",n:"Следующий игрок",b:"Далее",run:"specNext"},
+  {ty:"action",n:"Вернуть камеру к себе",b:"К себе",run:"specStop"}
+ ]},
+{t:"Разное",k:"Panic",ti:"Паника (полная выгрузка)",d:"Одна кнопка выгружает клиент через штатный выгрузчик.",
+ gear:[{ty:"action",n:"Выгрузить сейчас (или ПКМ → бинд → клавиша)",b:"Выгрузить",run:"panic"}]},
+{t:"Разное",k:"MenuScale",ti:"Масштаб меню (UI Scale)",d:"Окно 1080×650 масштабируется под экран. Процент в гире.",
+ gear:[{ty:"slider",n:"Масштаб окна",f:"UIScale",min:0.6,max:1.2,step:0.05}]},
+{t:"Разное",k:"Optimize",ti:"Оптимизация (FPS Boost)",d:"Мастер + отдельные галочки: тени, частицы, текстуры, вода.",
+ gear:[
+  {ty:"color",n:"Цвет эффектов",f:"FxColor"},
+  {ty:"toggle",n:"Тени",f:"OptShadows"},
+  {ty:"toggle",n:"Чужие частицы и постэффекты",f:"OptFx"},
+  {ty:"toggle",n:"Текстуры мира (кроме лиц)",f:"OptTex"},
+  {ty:"toggle",n:"Волны воды",f:"OptWater"}
+ ]},
+{t:"Разное",k:"WallHop",ti:"Wall Hop (прыжки по стенам)",d:"Зажать Пробел. При включённом Fly отключён."},
+{t:"Разное",k:"GraffitiMode",ti:"Граффити в мире [B]",d:"Ставит стикер на стену по нажатию B."},
+{t:"Разное",k:"SpawnCar",ti:"Car (спорткар)",d:"Управляемая машина с настраиваемой скоростью.",
+ gear:[{ty:"slider",n:"Скорость машины",f:"CarSpeed",min:20,max:450,step:5}]},
+/* --- Чат --- */
+{t:"Чат",k:"ClientSync",ti:"ClientSync",d:"Синхронизация с другим клиентом по токену.",
+ gear:[
+  {ty:"action",n:"Отправить токен в чат",b:"Отправить",run:"syncSend"},
+  {ty:"action",n:"Состояние канала",b:"Статус",run:"syncStatus"}
+ ]},
+{t:"Чат",k:"ChatNotifications",ti:"Chat Notifications",d:"Уведомления о событиях в чате."},
+/* --- Темы --- */
+{t:"Темы",k:"ThemeSteel",ti:"Steel Blue",d:"Классическая синяя тема.",noflag:true,
+ gear:[{ty:"action",n:"Применить тему",b:"Применить",run:"th:Steel Blue"}]},
+{t:"Темы",k:"ThemeViolet",ti:"Violet Night",d:"Фиолетовый акцент.",noflag:true,
+ gear:[{ty:"action",n:"Применить тему",b:"Применить",run:"th:Violet Night"}]},
+{t:"Темы",k:"ThemeEmerald",ti:"Emerald",d:"Зелёный акцент.",noflag:true,
+ gear:[{ty:"action",n:"Применить тему",b:"Применить",run:"th:Emerald"}]},
+{t:"Темы",k:"ThemeCrimson",ti:"Crimson",d:"Красный акцент.",noflag:true,
+ gear:[{ty:"action",n:"Применить тему",b:"Применить",run:"th:Crimson"}]},
+/* --- Музыка --- */
+{t:"Музыка",k:"ShowMusicPlayer",ti:"Мини-плеер «Сейчас играет»",d:"Виджет с треком и прогрессом слева сверху.",
+ gear:[{ty:"slider",n:"Громкость (%)",f:"MusicVolume",min:0,max:200,step:5,def:70}]},
+/* --- Античит --- */
+{t:"Античит",k:"ACBypass",ti:"ACBypass",d:"Глушение детектора через executor API.",
+ gear:[
+  {ty:"action",n:"Полный скан вкладок и CoreGui",b:"Скан",run:"acScan"},
+  {ty:"action",n:"Статус в консоль",b:"Статус",run:"acStatus"}
+ ]},
+{t:"Античит",k:"ACKickGuard",ti:"ACKickGuard",d:"Блокирует попытки кика за сторонние модули."}
+];
+
+var TAB_ORDER = ["Избранное","Мир и Небо","Персонаж","Бой и Мувмент","Разное","Чат","Темы","Музыка","Античит","Конфиги"];
+
+function cardByKey(k){
+  for(var i=0;i<CARDS.length;i++) if(CARDS[i].k === k) return CARDS[i];
+  return null;
+}
+function favList(){
+  return CFG.Favs ? CFG.Favs.split(",") : [];
+}
+function isFav(k){ return favList().indexOf(k) !== -1; }
+function toggleFav(k){
+  var l = favList(), i = l.indexOf(k);
+  if(i === -1) l.push(k); else l.splice(i,1);
+  CFG.Favs = l.join(","); save();
+  renderTabs(); renderGrid();
+  log("избранное: " + (i===-1 ? "добавлено " : "убрано ") + k);
+}
+
+/* =========================================================
+   ВКЛАДКИ / КАРТОЧКИ
+   ========================================================= */
+function renderTabs(){
+  var box = $("tabs"); box.innerHTML = "";
+  TAB_ORDER.forEach(function(name, idx){
+    var b = document.createElement("button");
+    b.className = "tab" + (name === currentTab ? " on" : "");
+    b.style.order = (name === "Избранное" ? -1 : idx);
+    b.innerHTML = '<span class="ind"></span>' + (name === "Избранное" ? "★ " : "") + name;
+    b.onclick = function(){ currentTab = name; closeGear(); renderTabs(); renderGrid(); };
+    box.appendChild(b);
+  });
+  box.style.display = "flex"; box.style.flexDirection = "column";
+}
+
+function matches(c, q){
+  if(!q) return true;
+  var hay = (c.ti + " " + c.d + " " + c.k + " " + c.t).toLowerCase();
+  return hay.indexOf(q) !== -1;
+}
+
+function cardEl(c){
+  var el = document.createElement("div");
+  el.className = "card" + (CFG[c.k] ? " on" : "");
+  el.dataset.key = c.k;
+  var fav = isFav(c.k);
+  el.innerHTML =
+    '<span class="strip"></span>' +
+    '<h4>' + c.ti + '</h4>' +
+    '<p>' + c.d + '</p>' +
+    '<span class="pill"><i></i></span>' +
+    '<button class="star' + (fav ? " on" : "") + '" title="В избранное">' + (fav ? "★" : "☆") + '</button>' +
+    '<span class="badge" data-badge></span>' +
+    '<button class="gear" title="Настройки">···</button>';
+
+  el.onclick = function(ev){
+    if(ev.target.classList.contains("star") || ev.target.classList.contains("gear")) return;
+    if(c.noflag) { openGear(c); return; }
+    setFlag(c.k, !CFG[c.k]);
+  };
+  el.querySelector(".star").onclick = function(ev){ ev.stopPropagation(); toggleFav(c.k); };
+  el.querySelector(".gear").onclick = function(ev){ ev.stopPropagation(); openGear(c); };
+
+  /* правый клик — назначение бинда */
+  el.oncontextmenu = function(ev){
+    ev.preventDefault();
+    binding = {key:c.k, card:el};
+    toast("Нажмите клавишу для «" + c.ti + "» (Esc — убрать)");
+    log("бинд: жду клавишу для " + c.k, "warn");
+  };
+  refreshBadge(el, c.k);
+  return el;
+}
+
+function refreshBadge(el, k){
+  var b = el.querySelector("[data-badge]");
+  if(!b) return;
+  if(KEYBINDS[k]){ b.textContent = "[" + KEYBINDS[k].label + "]"; b.classList.add("show"); }
+  else b.classList.remove("show");
+}
+function refreshCard(k){
+  var els = document.querySelectorAll('.card[data-key="' + k + '"]');
+  for(var i=0;i<els.length;i++){
+    els[i].classList.toggle("on", !!CFG[k]);
+    var st = els[i].querySelector(".star");
+    if(st){ var f = isFav(k); st.textContent = f ? "★" : "☆"; st.classList.toggle("on", f); }
+    refreshBadge(els[i], k);
+  }
+}
+
+function renderGrid(){
+  var grid = $("grid"); grid.innerHTML = "";
+  var q = $("search").value.trim().toLowerCase();
+
+  if(q){
+    var res = CARDS.filter(function(c){ return matches(c, q); });
+    if(!res.length){
+      var e0 = document.createElement("div");
+      e0.className = "empty"; e0.textContent = "Ничего не найдено / nothing found";
+      grid.appendChild(e0); return;
+    }
+    res.forEach(function(c){
+      var el = cardEl(c);
+      el.addEventListener("dblclick", function(){ currentTab = c.t; renderTabs(); });
+      grid.appendChild(el);
+    });
+    return;
+  }
+
+  if(currentTab === "Избранное"){
+    var l = favList();
+    var res2 = CARDS.filter(function(c){ return l.indexOf(c.k) !== -1; });
+    if(!res2.length){
+      var h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = "Пока пусто: нажмите ★ на карточке, чтобы собрать здесь свои главные модули.";
+      grid.appendChild(h); return;
+    }
+    res2.forEach(function(c){ grid.appendChild(cardEl(c)); });
+    return;
+  }
+  if(currentTab === "Конфиги"){ renderConfigs(grid); return; }
+
+  var list = CARDS.filter(function(c){ return c.t === currentTab; });
+  if(!list.length){
+    var e = document.createElement("div");
+    e.className = "empty"; e.textContent = "Во вкладке пока пусто";
+    grid.appendChild(e); return;
+  }
+  list.forEach(function(c){ grid.appendChild(cardEl(c)); });
+}
+
+/* =========================================================
+   ФЛАГИ / ПОБОЧНЫЕ ЭФФЕКТЫ
+   ========================================================= */
+function setFlag(k, v, silent){
+  CFG[k] = v; save(); refreshCard(k);
+  if(!silent){
+    var c = cardByKey(k);
+    toast((c ? c.ti : k) + (v ? " — вкл" : " — выкл"));
+    log((v ? "<b>on </b>" : "<b>off</b> ") + k);
+  }
+  onChange(k, v);
+  refreshWidgets();
+}
+
+var CHANGE = {
+  AntiAfk: function(on){
+    if(on){ afkLeft = 300; $("afkChip").style.display = "inline"; log("AntiAfk: Player.Idled → VirtualUser Button2Down/Up"); }
+    else { $("afkChip").style.display = "none"; log("AntiAfk: соединение отключено"); }
+  },
+  Spectate: function(on){
+    if(on){ specIndex = -1; specNext(); }
+    else specStop();
+  },
+  Optimize: function(on){
+    log("Optimize: " + (on ? "optApply() — снимаю тени/частицы/текстуры/воду" : "optRestore() — всё возвращено"));
+    fpsFlash();
+  },
+  OptShadows: reopt, OptFx: reopt, OptTex: reopt, OptWater: reopt,
+  ArrayList: function(on){ log("ArrayList: " + (on ? "виден" : "скрыт")); },
+  HpCounter: function(on){ log("HP Counter: " + (on ? "виден" : "скрыт")); },
+  ShowMusicPlayer: function(on){ log("плеер: " + (on ? "виден" : "скрыт")); },
+  MenuScale: function(on){
+    applyScale();
+    log("MenuScale: " + (on ? "окно " + Math.round(CFG.UIScale*100) + "%" : "окно 100%"));
+  },
+  WallHop: function(on){ checkWallHop(); },
+  Fly: function(on){ checkWallHop(); log("Fly: " + (on ? "вкл — WallHop заблокирован" : "выкл")); },
+  PotatoModel: function(on){ log("модель: " + (on ? CFG.ModelType : "выкл")); },
+  Panic: function(on){ if(on) doPanic(); }
+};
+function reopt(){
+  if(!CFG.Optimize) return;
+  log("OpusOptReapply: optRestore() + optApply() [" +
+    ["OptShadows","OptFx","OptTex","OptWater"].filter(function(k){ return CFG[k]; }).join(", ") + "]");
+  fpsFlash();
+}
+function onChange(k, v){ if(CHANGE[k]) CHANGE[k](v); }
+
+function checkWallHop(){
+  var el = document.querySelector('.card[data-key="WallHop"] p');
+  if(el){
+    if(CFG.Fly) el.textContent = "Зажать Пробел. ⚠ отключён: включён Fly (баланс).";
+    else el.textContent = "Зажать Пробел. При включённом Fly отключён.";
+  }
+}
+
+/* =========================================================
+   ПАНЕЛЬ НАСТРОЕК (ГИР)
+   ========================================================= */
+var gearCard = null;
+function openGear(c){
+  gearCard = c;
+  $("gTitle").textContent = c.ti;
+  $("gDesc").textContent = c.d;
+  var rows = $("gRows"); rows.innerHTML = "";
+
+  if(!c.noflag){
+    rows.appendChild(switchRow("Функция включена", c.k, function(v){ setFlag(c.k, v); }));
+  }
+  (c.gear || []).forEach(function(g){
+    if(g.ty === "toggle") rows.appendChild(switchRow(g.n, g.f, function(){ refreshGridKeep(); log(g.f + " = " + CFG[g.f]); }));
+    else if(g.ty === "slider") rows.appendChild(sliderRow(g));
+    else if(g.ty === "choice") rows.appendChild(choiceRow(g));
+    else if(g.ty === "color") rows.appendChild(colorRow(g));
+    else if(g.ty === "action") rows.appendChild(actionRow(g));
+  });
+  if(!c.gear || !c.gear.length){
+    var p = document.createElement("div");
+    p.className = "row"; p.innerHTML = '<span class="lbl sub">У этой карточки нет доп. настроек</span>';
+    rows.appendChild(p);
+  }
+  $("gear").classList.add("open");
+}
+function closeGear(){ $("gear").classList.remove("open"); gearCard = null; }
+
+function switchRow(label, field, cb){
+  var r = document.createElement("div");
+  r.className = "row";
+  r.innerHTML = '<span class="lbl">' + label + '</span>';
+  var b = document.createElement("button");
+  b.className = "sw" + (CFG[field] ? " on" : "");
+  b.innerHTML = "<i></i>";
+  b.onclick = function(){
+    CFG[field] = !CFG[field]; save();
+    b.classList.toggle("on", !!CFG[field]);
+    cb(CFG[field]);
+    refreshWidgets();
+  };
+  r.appendChild(b);
+  return r;
+}
+function sliderRow(g){
+  var r = document.createElement("div");
+  r.className = "row";
+  r.style.flexWrap = "wrap";
+  r.innerHTML = '<span class="lbl">' + g.n + '</span>';
+  var num = document.createElement("input");
+  num.className = "num"; num.type = "text";
+  var range = document.createElement("input");
+  range.type = "range"; range.min = g.min; range.max = g.max; range.step = g.step;
+  if(CFG[g.f] === undefined) CFG[g.f] = (g.def !== undefined ? g.def : g.min);
+  range.value = CFG[g.f]; num.value = CFG[g.f];
+  function commit(v){
+    v = Math.min(g.max, Math.max(g.min, parseFloat(v) || g.min));
+    CFG[g.f] = v; save(); range.value = v; num.value = v;
+    if(g.f === "UIScale") applyScale();
+    refreshWidgets();
+  }
+  range.oninput = function(){ commit(range.value); };
+  num.onchange = function(){ commit(num.value); };
+  r.appendChild(range); r.appendChild(num);
+  return r;
+}
+function choiceRow(g){
+  var r = document.createElement("div");
+  r.className = "row"; r.style.flexWrap = "wrap";
+  r.innerHTML = '<span class="lbl">' + g.n + '</span>';
+  var box = document.createElement("div");
+  box.className = "chips"; box.style.width = "100%";
+  g.opts.forEach(function(o){
+    var b = document.createElement("button");
+    b.className = "chip" + (CFG[g.f] === o ? " on" : "");
+    b.textContent = o;
+    b.onclick = function(){
+      CFG[g.f] = o; save();
+      var all = box.querySelectorAll(".chip");
+      for(var i=0;i<all.length;i++) all[i].classList.remove("on");
+      b.classList.add("on");
+      log(g.f + " = " + o);
+      if(g.f === "ModelType") refreshWidgets();
+    };
+    box.appendChild(b);
+  });
+  r.appendChild(box);
+  return r;
+}
+function colorRow(g){
+  var r = document.createElement("div");
+  r.className = "row";
+  r.innerHTML = '<span class="lbl">' + g.n + '</span>';
+  var i = document.createElement("input");
+  i.type = "color"; i.value = CFG[g.f] || g.def || "#6E91FF";
+  i.oninput = function(){ CFG[g.f] = i.value; save(); applyTheme(); };
+  r.appendChild(i);
+  return r;
+}
+function actionRow(g){
+  var r = document.createElement("div");
+  r.className = "row"; r.style.display = "block";
+  r.innerHTML = '<div class="sub" style="margin-bottom:6px">' + g.n + '</div>';
+  var b = document.createElement("button");
+  b.className = "act"; b.textContent = g.b;
+  b.onclick = function(){ runAction(g.run); };
+  r.appendChild(b);
+  return r;
+}
+function refreshGridKeep(){
+  var g = $("gear");
+  renderGrid();
+  if(gearCard) $("gear").classList.add("open");
+}
+
+function runAction(a){
+  if(a.indexOf("th:") === 0){ applyThemePreset(a.slice(3)); return; }
+  switch(a){
+    case "bat": openBat(); break;
+    case "afk": afkClick("ручная симуляция"); break;
+    case "rejoin": doRejoin(); break;
+    case "specNext": if(!CFG.Spectate) setFlag("Spectate", true); else specNext(); break;
+    case "specStop": if(CFG.Spectate) setFlag("Spectate", false); else specStop(); break;
+    case "panic": setFlag("Panic", true); break;
+    case "syncSend": log("ClientSync: токен отправлен в чат", "warn"); break;
+    case "syncStatus": log("ClientSync: канал «opus-demo», пиров 2, задержка 42 мс"); break;
+    case "acScan": log("ACBypass: скан вкладок и CoreGui — угроз не найдено"); break;
+    case "acStatus": log("ACBypass: blocked=0 · reports=0 · детектор глушится"); break;
+  }
+}
+
+/* =========================================================
+   МАСШТАБ ОКНА
+   ========================================================= */
+function applyScale(){
+  var s = (CFG.MenuScale && CFG.UIScale) ? CFG.UIScale : 1;
+  document.documentElement.style.setProperty("--wscale", s);
+  $("winStatus").textContent = "демо · масштаб " + Math.round(s*100) + "% · RightShift прячет окно";
+}
+
+/* =========================================================
+   ТЕМЫ
+   ========================================================= */
+var THEMES = {
+  "Steel Blue": "#6E91FF",
+  "Violet Night": "#a78bfa",
+  "Emerald": "#3ddc84",
+  "Crimson": "#ff5a6e"
+};
+function applyThemePreset(name){
+  CFG.Theme = name; CFG.FxColor = THEMES[name]; save();
+  applyTheme(); refreshGridKeep();
+  log("тема применена: " + name);
+}
+function applyTheme(){
+  var acc = CFG.FxColor || THEMES[CFG.Theme] || "#6E91FF";
+  document.documentElement.style.setProperty("--accent", acc);
+  var r = parseInt(acc.slice(1,3),16), g2 = parseInt(acc.slice(3,5),16), b = parseInt(acc.slice(5,7),16);
+  document.documentElement.style.setProperty("--accent-soft",
+    "rgba(" + r + "," + g2 + "," + b + ",0.22)");
+}
+
+/* =========================================================
+   HUD: ВИДЖЕТЫ
+   ========================================================= */
+var fps = 60, hp = 100, trackPos = 0;
+function fpsTarget(){
+  if(!CFG.Optimize) return 60;
+  var t = 60;
+  if(CFG.OptShadows) t -= 8;
+  if(CFG.OptFx) t -= 10;
+  if(CFG.OptTex) t -= 12;
+  if(CFG.OptWater) t -= 4;
+  return t;
+}
+var fpsShown = 60;
+function fpsFlash(){ fpsShown = fpsTarget(); }
+
+function refreshWidgets(){
+  $("al").style.display = CFG.ArrayList ? "flex" : "none";
+  $("hp").style.display = CFG.HpCounter ? "flex" : "none";
+  $("np").style.display = CFG.ShowMusicPlayer ? "block" : "none";
+  $("cross").style.display = CFG.Aim ? "block" : "none";
+  checkWallHop();
+}
+
+function renderArrayList(){
+  var box = $("al"); box.innerHTML = "";
+  var keys = Object.keys(CFG).filter(function(k){
+    return CFG[k] === true && DEFAULTS[k] !== undefined && !serviceKey(k);
+  });
+  keys.sort(function(a,b){ return b.length - a.length; });
+  keys.forEach(function(k){
+    var d = document.createElement("div");
+    d.className = "rowa"; d.textContent = k;
+    box.appendChild(d);
+  });
+}
+function serviceKey(k){
+  return ["ArrayList","HpCounter","ShowMusicPlayer","OptShadows","OptFx","OptTex",
+          "OptWater","SahurFling","SahurBatHit","ClientSync","ChatNotifications"].indexOf(k) !== -1;
+}
+
+/* тики */
+var t0 = Date.now();
+setInterval(function(){
+  if(!isAlive) return;
+  var t = Math.floor((Date.now() - t0)/1000);
+  var mm = String(Math.floor(t/60)).padStart(2,"0"), ss = String(t%60).padStart(2,"0");
+  var target = fpsTarget();
+  fpsShown += (target - fpsShown) * 0.3;
+  fps = Math.round(fpsShown + (Math.random()*2 - 1));
+  var wm = "opus.client | " + fps + " fps | " + mm + ":" + ss;
+  if(CFG.Spectate && specList.length) wm += " | 👁 " + specList[specIndex].n;
+  $("wmText").textContent = wm;
+  renderArrayList();
+  if(CFG.ShowMusicPlayer){
+    trackPos = (trackPos + 0.7) % 100;
+    $("npProg").style.width = trackPos + "%";
+  }
+}, 1000);
+
+/* анти-АФК таймер */
+var afkLeft = 300;
+setInterval(function(){
+  if(!CFG.AntiAfk || !isAlive) return;
+  afkLeft--;
+  if(afkLeft <= 0){ afkClick("авто"); afkLeft = 300; }
+  var m = String(Math.floor(afkLeft/60)).padStart(2,"0"), s = String(afkLeft%60).padStart(2,"0");
+  $("afkChip").textContent = "AFK " + m + ":" + s;
+}, 1000);
+function afkClick(why){
+  log("VirtualUser: Button2Down / Button2Up (" + why + ") — кик предотвращён", "warn");
+  toast("Anti-AFK: клик имитирован");
+}
+
+/* HP */
+function paintHp(){
+  var ratio = Math.max(0, Math.min(1, hp/100));
+  $("hpVal").textContent = hp;
+  $("hpFill").style.width = (ratio*100) + "%";
+  var col = ratio > 0.6 ? "#3ddc84" : (ratio > 0.3 ? "#ffc33d" : "#ff5a6e");
+  $("hpFill").style.background = col;
+  $("hpDot").style.background = col;
+  $("hp").style.borderColor = col;
+}
+$("hpMinus").onclick = function(e){ e.stopPropagation(); hp = Math.max(0, hp-25); paintHp(); log("HP: -25 → " + hp, "warn"); };
+$("hpPlus").onclick = function(e){ e.stopPropagation(); hp = Math.min(100, hp+25); paintHp(); log("HP: +25 → " + hp); };
+paintHp();
+
+/* =========================================================
+   SPECTATE
+   ========================================================= */
+var specList = [
+  {n:"xX_Pro_Xx", s:"ping 42 · 100 HP"},
+  {n:"Kolyan2011", s:"ping 87 · 74 HP"},
+  {n:"SahurFan", s:"ping 31 · 100 HP"},
+  {n:"DropTable", s:"ping 120 · 23 HP"},
+  {n:"Настя2007", s:"ping 55 · 91 HP"}
+];
+var specIndex = -1;
+function specNext(){
+  if(!specList.length){ specStop(); return; }
+  specIndex++;
+  if(specIndex >= specList.length){ specStop(); log("Spectate: список кончился → камера к себе"); return; }
+  var p = specList[specIndex];
+  $("spec").style.display = "block";
+  $("specNm").textContent = p.n;
+  $("specSub").textContent = p.s;
+  $("specAv").textContent = p.n.charAt(0).toUpperCase();
+  log("Spectate: CameraSubject = " + p.n);
+}
+function specStop(){
+  specIndex = -1;
+  $("spec").style.display = "none";
+  if(CFG.Spectate){ /* карточка выключается снаружи */ }
+  log("Spectate: CameraSubject = свой Humanoid");
+}
+function specValidate(){
+  if(!CFG.Spectate) return;
+  if(specIndex === -1) specNext();
+}
+
+/* =========================================================
+   ПЕРЕТАСКИВАНИЕ
+   ========================================================= */
+function makeDraggable(el, id, handle){
+  var p = POS[id];
+  if(p){
+    if(el.id === "win"){ el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.transform = "scale(var(--wscale))"; }
+    else { el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.right = "auto"; }
+  }
+  var hd = handle || el;
+  var drag = false, sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
+  hd.addEventListener("pointerdown", function(e){
+    if(e.target.closest("button,input,a")) return;
+    drag = true; moved = false;
+    sx = e.clientX; sy = e.clientY;
+    var r = el.getBoundingClientRect();
+    ox = r.left; oy = r.top;
+    if(el.id !== "win"){ el.style.left = ox + "px"; el.style.top = oy + "px"; el.style.right = "auto"; }
+    el.classList.add("dragging");
+    hd.setPointerCapture(e.pointerId);
+  });
+  hd.addEventListener("pointermove", function(e){
+    if(!drag) return;
+    var dx = e.clientX - sx, dy = e.clientY - sy;
+    if(Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    var nx = ox + dx, ny = oy + dy;
+    nx = Math.max(-40, Math.min(window.innerWidth - 60, nx));
+    ny = Math.max(0, Math.min(window.innerHeight - 30, ny));
+    if(el.id === "win"){ el.style.left = nx + "px"; el.style.top = ny + "px"; el.style.transform = "scale(var(--wscale))"; }
+    else { el.style.left = nx + "px"; el.style.top = ny + "px"; }
+  });
+  hd.addEventListener("pointerup", function(e){
+    if(!drag) return;
+    drag = false;
+    el.classList.remove("dragging");
+    if(moved){
+      var r = el.getBoundingClientRect();
+      POS[id] = {x:Math.round(r.left), y:Math.round(r.top)};
+      savePos();
+      log("HUD: позиция «" + id + "» сохранена (" + POS[id].x + ", " + POS[id].y + ")");
+    }
+  });
+}
+["wm","al","hp","np","spec"].forEach(function(id){ makeDraggable($(id), id); });
+makeDraggable($("win"), "win", $("topbar"));
+
+$("btnResetPos").onclick = function(e){
+  e.stopPropagation();
+  POS = {}; savePos();
+  ["wm","al","hp","np","spec","win"].forEach(function(id){
+    var el = $(id);
+    el.style.left = ""; el.style.top = ""; el.style.right = "";
+    if(id === "win"){ el.style.left = "50%"; el.style.top = "50%"; el.style.transform = "translate(-50%,-50%) scale(var(--wscale))"; }
+    else if(id === "al"){ el.style.right = "12px"; }
+    else if(id === "wm"){ el.style.left = "12px"; el.style.top = "134px"; }
+    else if(id === "hp"){ el.style.left = "12px"; el.style.top = "96px"; }
+    else if(id === "np"){ el.style.left = "12px"; el.style.top = "44px"; }
+    else if(id === "spec"){ el.style.left = "50%"; el.style.top = "24px"; el.style.transform = "translateX(-50%)"; }
+  });
+  toast("Позиции HUD сброшены");
+  log("HUD: все позиции сброшены к умолчанию");
+};
+$("btnHide").onclick = function(e){ e.stopPropagation(); toggleWin(false); };
+
+function toggleWin(show){
+  $("win").style.display = (show === undefined ? ($("win").style.display === "none" ? "flex" : "none") : (show ? "flex" : "none"));
+}
+
+/* =========================================================
+   КЛАВИАТУРА: бинды, N, G, E/F
+   ========================================================= */
+var binding = null;
+var lastSwing = -10;
+
+document.addEventListener("keydown", function(e){
+  if(!isAlive) return;
+  if(e.target.tagName === "INPUT") return;
+
+  if(binding){
+    e.preventDefault();
+    var k = binding.key, el = binding.card;
+    binding = null;
+    if(e.key === "Escape" || e.key === "Backspace"){
+      delete KEYBINDS[k]; saveKeys();
+      toast("Бинд убран"); log("бинд " + k + " убран");
+    }else{
+      KEYBINDS[k] = {code:e.code, label:e.key.length === 1 ? e.key.toUpperCase() : e.key};
+      saveKeys();
+      toast("бинд: " + k + " → [" + KEYBINDS[k].label + "]");
+      log("бинд: " + k + " → [" + KEYBINDS[k].label + "]");
+    }
+    renderGrid();
+    return;
+  }
+
+  /* Spectate: N */
+  if(e.code === "KeyN" && CFG.Spectate){
+    e.preventDefault(); specNext(); specValidate(); return;
+  }
+  /* Aim: G */
+  if(e.code === "KeyG" && !KEYBINDS.Aim){
+    e.preventDefault(); setFlag("Aim", !CFG.Aim); return;
+  }
+  /* Удар битой: E / F */
+  if((e.code === "KeyE" || e.code === "KeyF") && CFG.PotatoModel &&
+     CFG.ModelType === "Тун тун сахур" && CFG.SahurBatHit){
+    e.preventDefault(); swing(); return;
+  }
+  /* Граффити: B */
+  if(e.code === "KeyB" && !KEYBINDS.GraffitiMode && CFG.GraffitiMode){
+    e.preventDefault(); log("Graffiti: стикер placed"); toast("Граффити установлено"); return;
+  }
+  /* бинды карточек */
+  var bind = KEYBINDS[Object.keys(KEYBINDS).filter(function(k){ return KEYBINDS[k].code === e.code; })[0]];
+  if(bind){
+    var target = Object.keys(KEYBINDS).filter(function(k){ return KEYBINDS[k].code === e.code; })[0];
+    var c = cardByKey(target);
+    if(c && !c.noflag){ e.preventDefault(); setFlag(target, !CFG[target]); }
+  }
+  /* меню */
+  if(e.code === "RightShift" || e.code === "Insert"){ e.preventDefault(); toggleWin(); }
+});
+document.addEventListener("mousedown", function(e){
+  if(!isAlive) return;
+  if(CFG.PotatoModel && CFG.ModelType === "Тун тун сахур" && CFG.SahurBatHit &&
+     e.target.closest("#screen") && !e.target.closest("button,input,#gear,#log,#win .card,#win .tab")){
+    swing();
+  }
+});
+
+/* =========================================================
+   ТЕСТ-СЦЕНА УДАРА
+   ========================================================= */
+var dummyHp = 100;
+function openBat(){
+  $("bat").style.display = "block";
+  dummyHp = 100; paintDummy();
+  log("тест-сцена удара открыта");
+}
+function paintDummy(){
+  $("dHpFill").style.width = dummyHp + "%";
+  $("dHpFill").style.background = dummyHp > 60 ? "#3ddc84" : (dummyHp > 30 ? "#ffc33d" : "#ff5a6e");
+  $("batCd").textContent = "цель: " + dummyHp + " HP";
+}
+function swing(){
+  var now = performance.now()/1000;
+  if(now - lastSwing < 0.40){ log("удар на кулдауне (0.40s)", "err"); return; }
+  if($("bat").style.display !== "block"){ openBat(); }
+  lastSwing = now;
+  var m = $("logman");
+  m.classList.remove("swing"); void m.offsetWidth; m.classList.add("swing");
+  $("batCd").textContent = "замах → удар!";
+  setTimeout(function(){
+    if(!$("bat").contains(document.body)) return;
+    var d = $("dummy");
+    d.classList.add("fly");
+    dummyHp = Math.max(0, dummyHp - 34);
+    paintDummy();
+    log("executeKnockback: импульс 78/42, рывок 420/165/140 · цель " + dummyHp + " HP");
+    setTimeout(function(){ d.classList.remove("fly"); }, 500);
+    if(dummyHp <= 0){
+      $("batCd").textContent = "цель уничтожена — сброс через 2 с";
+      setTimeout(function(){ dummyHp = 100; paintDummy(); }, 2000);
+    }
+  }, 130);
+}
+document.addEventListener("click", function(e){
+  if(e.target.id === "bat") $("bat").style.display = "none";
+});
+
+/* =========================================================
+   ПЕРЕЗАХОД / ПАНИКА
+   ========================================================= */
+function doRejoin(){
+  $("tpOv").classList.remove("hidden");
+  $("tpLine").textContent = "TeleportToPlaceInstance(" + (1234567890) + ", \"job-" +
+    Math.random().toString(36).slice(2,10) + "\", Players.LocalPlayer)…";
+  log("TeleportService: перезаход на тот же сервер");
+  setTimeout(function(){
+    $("tpOv").classList.add("hidden");
+    toast("Перезаход выполнен (демо)");
+    log("перезаход завершён — вы вернулись на сервер");
+  }, 1600);
+}
+function doPanic(){
+  log("_G.OpusClientUnload(): tickers · connections · threads · GUI · effects", "err");
+  setTimeout(function(){
+    isAlive = false;
+    $("panicOv").classList.remove("hidden");
+  }, 150);
+}
+$("panicBack").onclick = function(){
+  CFG.Panic = false; save();
+  isAlive = true;
+  $("panicOv").classList.add("hidden");
+  renderTabs(); renderGrid(); refreshWidgets(); refreshCard("Panic");
+  toast("Клиент запущен снова");
+  log("демо перезапущено, конфиг сохранён");
+};
+
+/* =========================================================
+   КОНФИГИ
+   ========================================================= */
+function slots(){
+  try{ return JSON.parse(localStorage.getItem("opus_demo_slots") || "{}"); }catch(e){ return {}; }
+}
+function renderConfigs(grid){
+  var s = slots();
+  var wrap = document.createElement("div");
+  wrap.style.gridColumn = "1/-1";
+  wrap.style.background = "var(--card)";
+  wrap.style.border = "1px solid var(--line)";
+  wrap.style.borderRadius = "14px";
+  wrap.style.padding = "18px";
+
+  var head = document.createElement("div");
+  head.style.cssText = "display:flex;gap:10px;margin-bottom:14px";
+  head.innerHTML = '<input id="slotName" placeholder="имя слота" style="flex:1;height:38px;' +
+    'border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--text);padding:0 12px">';
+  var saveB = document.createElement("button");
+  saveB.className = "act"; saveB.style.width = "auto"; saveB.style.margin = "0";
+  saveB.style.padding = "0 18px"; saveB.textContent = "Сохранить";
+  saveB.onclick = function(){
+    var n = ($("slotName").value || "слот 1").trim();
+    var all = slots(); all[n] = {cfg:JSON.stringify(CFG), at:Date.now()};
+    try{ localStorage.setItem("opus_demo_slots", JSON.stringify(all)); }catch(e){}
+    toast("Слот «" + n + "» сохранён");
+    log("config: слот «" + n + "» сохранён");
+    renderGrid();
+  };
+  head.appendChild(saveB);
+  wrap.appendChild(head);
+
+  var names = Object.keys(slots());
+  if(!names.length){
+    var p = document.createElement("div");
+    p.className = "sub"; p.style.color = "var(--sub)"; p.style.fontSize = "12px";
+    p.textContent = "Слотов нет. Настройте функции и сохраните первый конфиг.";
+    wrap.appendChild(p);
+  }
+  names.forEach(function(n){
+    var row = document.createElement("div");
+    row.className = "row";
+    var d = new Date(slots()[n].at);
+    row.innerHTML = '<span class="lbl">' + n + '<br><span class="sub">сохранён ' +
+      d.toLocaleTimeString("ru-RU") + '</span></span>';
+    var ld = document.createElement("button");
+    ld.className = "chip"; ld.textContent = "Загрузить";
+    ld.onclick = function(){
+      var data = JSON.parse(slots()[n].cfg);
+      for(var k in DEFAULTS) CFG[k] = (data[k] !== undefined ? data[k] : DEFAULTS[k]);
+      save(); applyScale(); applyTheme(); renderTabs(); renderGrid(); refreshWidgets();
+      toast("Слот «" + n + "» загружен");
+      log("config: слот «" + n + "» применён");
+    };
+    var del = document.createElement("button");
+    del.className = "chip"; del.textContent = "Удалить";
+    del.onclick = function(){
+      var all = slots(); delete all[n];
+      try{ localStorage.setItem("opus_demo_slots", JSON.stringify(all)); }catch(e){}
+      log("config: слот «" + n + "» удалён", "warn");
+      renderGrid();
+    };
+    row.appendChild(ld); row.appendChild(del);
+    wrap.appendChild(row);
+  });
+  grid.appendChild(wrap);
+}
+
+/* =========================================================
+   ПОИСК / ПРОЧЕЕ
+   ========================================================= */
+$("search").addEventListener("input", function(){ renderGrid(); });
+$("wizard").onclick = function(){
+  currentTab = "Конфиги"; renderTabs(); renderGrid();
+  toast("Мастер конфига → вкладка «Конфиги»");
+};
+document.addEventListener("click", function(e){
+  if(!$("gear").classList.contains("open")) return;
+  if(e.target.closest("#gear") || e.target.closest(".gear") || e.target.closest(".card")) return;
+  closeGear();
+});
+
+/* =========================================================
+   СТАРТ
+   ========================================================= */
+function boot(){
+  currentTab = "Разное";
+  renderTabs(); renderGrid(); refreshWidgets();
+  applyScale(); applyTheme(); paintHp();
+  log("демо запущено: " + CARDS.length + " карточек, " + TAB_ORDER.length + " вкладок");
+  log("бины: RightShift — меню · G — аим · N — спектейл · E/F — удар битой");
+  if(CFG.AntiAfk){ afkLeft = 300; $("afkChip").style.display = "inline"; }
+  if(CFG.MenuScale) applyScale();
+}
+boot();
+</script>
+</body>
+</html>
