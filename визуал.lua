@@ -85,6 +85,26 @@ local OPUS = {
 }
 _G.OpusRuntime = OPUS
 
+-- Ввод пользователя → рабочий ресурс: цифры → rbxassetid://, URL/asset → как есть,
+-- путь к файлу на диске → getcustomasset (Xeno). nil, если прочитать не удалось.
+function OPUS.resolveAsset(raw)
+	if type(raw) ~= "string" then return nil end
+	local s = raw:gsub("^%s+", ""):gsub("%s+$", "")
+	if s == "" then return nil end
+	if s:match("^%d+$") then return "rbxassetid://" .. s end
+	local low = s:lower()
+	if low:match("^https?://") or low:match("^rbxasset") then return s end
+	if s:match("^%a:[/\\]") or s:match("[/\\]") or low:match("%.[a-z0-9]+$") then
+		local fn = getcustomasset or getsynasset
+		if type(fn) == "function" then
+			local ok, asset = pcall(fn, s)
+			if ok and type(asset) == "string" and asset ~= "" then return asset end
+		end
+		return nil
+	end
+	return s
+end
+
 -- Регистрация тикера возвращает функцию отписки: каждый тикер можно выключить отдельно.
 function OPUS.tick(fn)
 	if type(fn) ~= "function" then
@@ -4577,7 +4597,7 @@ local function OpusPart1Build()
 	pngArt.Size = UDim2.fromOffset(145, 145)
 	pngArt.BackgroundTransparency = 1
 	pngArt.ScaleType = Enum.ScaleType.Fit
-	pngArt.Image = (CFG.PngArtId and CFG.PngArtId ~= "") and CFG.PngArtId or "rbxassetid://6882765159"
+	pngArt.Image = OPUS.resolveAsset(CFG.PngArtId) or "rbxassetid://6882765159"
 	pngArt.Visible = CFG.PngArt
 
 	addCard(tabThemes, "PNG Арт", "Отображает кастомный PNG-арт на экране и в меню.", "PngArt", function(on)
@@ -4610,7 +4630,7 @@ local function OpusPart1Build()
 	pngIdInput.Font = Enum.Font.Gotham
 	pngIdInput.TextSize = 11
 	themeText(pngIdInput, "accent")
-	pngIdInput.PlaceholderText = "rbxassetid://... или цифры ID"
+	pngIdInput.PlaceholderText = "Цифры ID, rbxassetid:// или путь к файлу"
 	pngIdInput.PlaceholderColor3 = THEME.sub
 	pngIdInput.ClearTextOnFocus = false
 	pngIdInput.Text = CFG.PngArtId or ""
@@ -4620,10 +4640,19 @@ local function OpusPart1Build()
 	bind(pngIdInput.FocusLost, function()
 		local raw = pngIdInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
 		if raw == "" then return end
-		if raw:match("^%d+$") then raw = "rbxassetid://" .. raw end
+		local asset = OPUS.resolveAsset(raw)
+		if not asset then
+			showToast("PNG-арт: файл не читается", false)
+			return
+		end
 		pngIdInput.Text = raw
 		CFG.PngArtId = raw
-		pngArt.Image = raw
+		pngArt.Image = asset
+		-- Путь вводят при выключенном модуле — включаем его сразу.
+		if not CFG.PngArt then
+			local toggle = _G.OpusCardToggles and _G.OpusCardToggles["PngArt"]
+			if toggle then toggle() end
+		end
 		saveConfig()
 		showToast("PNG-арт обновлён", true)
 	end)
@@ -6039,10 +6068,7 @@ local function OpusPart4Build()
 	local DEFAULT_BRIGHTNESS = Lighting.Brightness
 
 	local function resolveSkyAsset(raw)
-		local clean = raw:gsub("^%s+", ""):gsub("%s+$", "")
-		if clean == "" then return "rbxassetid://159454299" end
-		if clean:match("^%d+$") then return "rbxassetid://" .. clean end
-		return clean
+		return OPUS.resolveAsset(raw) or "rbxassetid://159454299"
 	end
 
 	local function updateSkyboxAndLighting()
@@ -6107,7 +6133,7 @@ local function OpusSkyIdCardBuild()
 		skyTitle.TextSize = 11
 		skyTitle.TextXAlignment = Enum.TextXAlignment.Left
 		themeText(skyTitle, "text")
-		skyTitle.Text = "ID своего неба (Skybox)"
+		skyTitle.Text = "Путь / ID неба (Skybox)"
 
 		local skyInput = Instance.new("TextBox", skyCard)
 		skyInput.Position = UDim2.fromOffset(10, 25)
@@ -6116,7 +6142,7 @@ local function OpusSkyIdCardBuild()
 		skyInput.Font = Enum.Font.Gotham
 		skyInput.TextSize = 11
 		themeText(skyInput, "accent")
-		skyInput.PlaceholderText = "rbxassetid://... или цифры ID"
+		skyInput.PlaceholderText = "Цифры ID, rbxassetid:// или путь к файлу"
 		skyInput.PlaceholderColor3 = THEME.sub
 		skyInput.ClearTextOnFocus = false
 		skyInput.Text = customSkyboxId
@@ -6124,15 +6150,23 @@ local function OpusSkyIdCardBuild()
 		stroke(skyInput, THEME.stroke, 0.3, 1)
 
 		bind(skyInput.FocusLost, function()
-			if skyInput.Text ~= "" then
-				customSkyboxId = skyInput.Text
-				CFG.SkyboxId = customSkyboxId
-				if CFG.CustomSkybox then
-					updateSkyboxAndLighting()
-					showToast("Skybox обновлен", true)
+			local raw = skyInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
+			if raw == "" then return end
+			customSkyboxId = raw
+			skyInput.Text = raw
+			CFG.SkyboxId = raw
+			if not CFG.CustomSkybox then
+				-- Модуль выключен: включаем карточку «SkyBox» в «Мире» — она же применит небо.
+				local toggle = _G.OpusCardToggles and _G.OpusCardToggles["CustomSkybox"]
+				if toggle then
+					toggle()
+					saveConfig()
+					return
 				end
-				saveConfig()
 			end
+			updateSkyboxAndLighting()
+			showToast("Skybox обновлён", true)
+			saveConfig()
 		end)
 
 		_G.OpusSetSkyboxId = function(raw)
@@ -6297,7 +6331,7 @@ OpusSkyIdCardBuild()
 	end
 
 	-- Подключение карточек в меню
-	addCard(tabWorld, "SkyBox", "Применяет введённый выше ID текстуры на все 6 граней неба.", "CustomSkybox", updateSkyboxAndLighting)
+	addCard(tabWorld, "SkyBox", "Применяет ID/путь из вкладки «Темы» на все 6 граней неба.", "CustomSkybox", updateSkyboxAndLighting)
 	addCard(tabWorld, "Custom Sky: Освещение", "Настраивает цвет освещения мира отдельно от неба.", "CustomLighting", updateSkyboxAndLighting)
 	addCard(tabWorld, "Shaders", "Улучшает картинку мира: размытие фона и солнечные лучи.", "ShadersPro", updateSkyboxAndLighting)
 
@@ -10267,7 +10301,7 @@ local function OpusSettingsBuild()
 			end},
 		},
 		CustomSkybox = {
-			{t = "text", n = "ID неба", f = "SkyboxId", max = 160, cb = function(v)
+			{t = "text", n = "Путь / ID неба", f = "SkyboxId", max = 400, cb = function(v)
 				if _G.OpusSetSkyboxId then _G.OpusSetSkyboxId(v) end
 			end},
 		},
