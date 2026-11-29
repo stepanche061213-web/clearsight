@@ -70,7 +70,7 @@ local OPUS = {
 		StealSkinBtn = true,
 		EspNames = true,
 		SkyboxId = true, CarSpeed = true, StretchRatio = true, GraffitiId = true,
-		PngArtId = true,
+		PngArtId = true, ArtSprite = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -83,7 +83,9 @@ local OPUS = {
 		ACAutoScan = true, ACBlockReports = true, ACKickGuard = true,
 		MigratedLegacy = true, AimIgnore = true, ModelType = true,
 		MenuScale = true, Panic = true, EmotePreset = true,
-		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true,
+		MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
+		UiVisuals = true, BeautyESP = true, EspHighlight = true,
+		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true, WmX = true,
 	BhopAutoJump = true,
 	HaloSpeed = true, HaloHeight = true,
 	CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
@@ -97,15 +99,39 @@ _G.OpusRuntime = OPUS
 function OPUS.resolveAsset(raw)
 	if type(raw) ~= "string" then return nil end
 	local s = raw:gsub("^%s+", ""):gsub("%s+$", "")
+	-- Внешние кавычки Windows «Копировать как путь»: "C:\..." и 'C:\...'
+	s = s:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+	s = s:gsub("^%s+", ""):gsub("%s+$", "")
 	if s == "" then return nil end
 	if s:match("^%d+$") then return "rbxassetid://" .. s end
 	local low = s:lower()
 	if low:match("^https?://") or low:match("^rbxasset") then return s end
-	if s:match("^%a:[/\\]") or s:match("[/\\]") or low:match("%.[a-z0-9]+$") then
+	local looksPath = s:match("^%a:[/\\]") or s:match("^\\\\") or s:match("[/\\]") or low:match("%.[a-z0-9]+$")
+	if looksPath then
 		local fn = getcustomasset or getsynasset
 		if type(fn) == "function" then
 			local ok, asset = pcall(fn, s)
 			if ok and type(asset) == "string" and asset ~= "" then return asset end
+		end
+		-- Абсолютный путь Windows: копируем байты в OpusClient/assets и берём оттуда.
+		local isAbs = s:match("^%a:[/\\]") or s:match("^\\\\")
+		if isAbs and type(readfile) == "function" and type(writefile) == "function" then
+			local name = s:match("([^/\\]+)$") or "asset"
+			local okR, data = pcall(readfile, s)
+			if okR and type(data) == "string" and data ~= "" then
+				local dest = "OpusClient/assets/" .. name
+				local okW = pcall(function()
+					if type(isfolder) == "function" and type(makefolder) == "function"
+						and not isfolder("OpusClient/assets") then
+						makefolder("OpusClient/assets")
+					end
+					writefile(dest, data)
+				end)
+				if okW and type(fn) == "function" then
+					local okA, asset = pcall(fn, dest)
+					if okA and type(asset) == "string" and asset ~= "" then return asset end
+				end
+			end
 		end
 		return nil
 	end
@@ -186,6 +212,7 @@ local DEFAULT_CFG = {
 	EspFill = 65,
 	EspNames = true,
 	EspHpBar = true,
+	EspHighlight = true,
 	EspColor = "#A0BEFF",
 	BeautyESP = false,
 	BeautyEspStyle = "Уголки",
@@ -240,6 +267,12 @@ local DEFAULT_CFG = {
 	SkyboxId = "rbxassetid://159454299",
 	GraffitiId = "rbxassetid://6882765159",
 	PngArtId = "rbxassetid://6882765159",
+	ArtSize = 145,
+	ArtSprite = false,
+	ArtCols = 1,
+	ArtRows = 1,
+	ArtFps = 12,
+	ArtX = -99999, ArtY = -99999,
 	CarSpeed = 95,
 	StretchRatio = 0.72,
 
@@ -249,13 +282,16 @@ local DEFAULT_CFG = {
 	Panic = false,
 	MenuScale = false,
 	UIScale = 0.85,
-	-- Вотермарка (карточка «Настройки визуалов»)
+	MenuSounds = true,
+	MenuSoundPreset = "Мяу",
+	MenuSoundVol = 28,
+	MenuSoundCustom = "",
+	-- Вотермарка (карточка «Ватермарка»)
 	UiVisuals = true,
 	WmAvatar = true,
 	WmName = true,
 	WmPing = true,
 	WmHealth = false,
-	WmY = 100,
 	Favs = "",
 	-- Раздельная оптимизация FPS
 	OptShadows = true,
@@ -263,7 +299,8 @@ local DEFAULT_CFG = {
 	OptTex = true,
 	OptWater = true,
 	-- Сохранённые позиции HUD; -99999 = «пользователь не двигал»
-	WmX = -99999, WmY = -99999,
+	-- WmY — и позиция перетаскивания, и высота: дефолт 100 валиден, X остаётся -99999 до перетаскивания.
+	WmX = -99999, WmY = 100,
 	AlX = -99999, AlY = -99999,
 	HpX = -99999, HpY = -99999,
 	WdwX = -99999, WdwY = -99999,
@@ -474,8 +511,35 @@ clickSound.SoundId = "rbxassetid://5104257032"
 clickSound.Volume = 0.28
 clickSound.PlaybackSpeed = 2.6
 
+-- Пресеты звука меню: id, базовая скорость, громкость по умолчанию.
+OPUS.clickPresets = {
+	["Мяу"] = {id = "rbxassetid://5104257032", speed = 2.6, vol = 28},
+	["Клик"] = {id = "rbxassetid://6895079853", speed = 1, vol = 50},
+	["Щелчок"] = {id = "rbxassetid://12222216", speed = 1, vol = 50},
+	["Пузырёк"] = {id = "rbxassetid://113457728400315", speed = 1, vol = 50},
+	["Мягкий"] = {id = "rbxassetid://552900451", speed = 1, vol = 35},
+	["Свой звук"] = {custom = true, speed = 1, vol = 50},
+}
+
+-- Применить пресет и громкость из конфига к звуку клика.
+local function applyMenuSound()
+	local p = OPUS.clickPresets[CFG.MenuSoundPreset] or OPUS.clickPresets["Мяу"]
+	local id = p.id
+	if p.custom then
+		id = OPUS.resolveAsset(CFG.MenuSoundCustom) or id
+	end
+	if id then clickSound.SoundId = id end
+	clickSound.Volume = math.clamp((tonumber(CFG.MenuSoundVol) or p.vol) / 100, 0, 1)
+	clickSound.PlaybackSpeed = p.speed or 1
+	OPUS.clickBaseSpeed = p.speed or 1
+end
+OPUS.applyMenuSound = applyMenuSound
+applyMenuSound()
+
 local function playSound(on)
-	clickSound.PlaybackSpeed = on and 2.6 or 2.1
+	if CFG.MenuSounds == false then return end
+	local base = OPUS.clickBaseSpeed or 1
+	clickSound.PlaybackSpeed = on and base or base * 0.88
 	clickSound:Play()
 end
 
@@ -627,14 +691,33 @@ UI.wmText.RichText = true
 themeText(UI.wmText, "text")
 UI.wmText.Text = "ClearSight  |  60 fps  |  00:00"
 
--- Применение настроек вотермарки (карточка «Настройки визуалов»)
+-- Применение настроек вотермарки (карточка «Ватермарка»)
+local TextService = game:GetService("TextService")
+
+-- Ширина рамки под реальный текст: без RichText-тегов + аватарка + правый край.
+local function sizeWatermark()
+	local raw = UI.wmText.Text or ""
+	local plain = raw:gsub("<[^>]+>", "")
+	local okSize, tsz = pcall(function()
+		return TextService:GetTextSize(plain, UI.wmText.TextSize, UI.wmText.Font, Vector2.new(1000, 40))
+	end)
+	local textW = (okSize and tsz.X) or 160
+	local avPad = (CFG.WmAvatar ~= false) and 36 or 16
+	UI.watermark.Size = UDim2.fromOffset(math.ceil(textW) + avPad + 10, 26)
+end
+
 local function applyWatermark()
 	UI.watermark.Visible = CFG.UiVisuals ~= false
 	local avOn = CFG.WmAvatar ~= false
 	UI.wmAv.Visible = avOn
 	UI.wmText.Position = avOn and UDim2.fromOffset(30, 0) or UDim2.fromOffset(10, 0)
 	UI.wmText.Size = avOn and UDim2.new(1, -36, 1, 0) or UDim2.new(1, -16, 1, 0)
-	UI.watermark.Position = UDim2.fromOffset(12, CFG.WmY or 100)
+	-- X не трогаем: слайдер высоты меняет только Y.
+	local wy = CFG.WmY
+	if type(wy) ~= "number" or wy < -99999 then wy = 100 end
+	local wx = (type(CFG.WmX) == "number" and CFG.WmX > -99999) and CFG.WmX or 12
+	UI.watermark.Position = UDim2.fromOffset(wx, wy)
+	sizeWatermark()
 end
 applyWatermark()
 
@@ -719,7 +802,7 @@ end
 -- Главное окно
 UI.window = Instance.new("Frame", gui)
 UI.window.AnchorPoint = Vector2.new(0.5, 0.5)
-UI.window.Position = UDim2.new(0.5, 0, 0.5, 24)
+UI.window.Position = UDim2.new(0.5, 0, 0.5, 0)
 UI.window.Size = UDim2.fromOffset(1080, 650)
 UI.window.BackgroundColor3 = Color3.new(1, 1, 1)
 UI.window.BackgroundTransparency = 0
@@ -921,6 +1004,86 @@ UI.shatterApply = function(piece, tau)
 	piece.shard.GroupTransparency = math.clamp((flyProgress - 0.35) / 0.65, 0, 1)
 end
 
+-- Быстрый клон окна для снимка: скрытые вкладки, панели и ViewportFrame
+-- не копируются — осколки собираются за один кадр без подвисания.
+local function shatterClone(src, skipUIScale)
+	if src:IsA("GuiObject") and not src.Visible then return nil end
+	if src:IsA("UIScale") and skipUIScale then return nil end
+	if src:IsA("ViewportFrame") then
+		-- Тяжёлая 3D-сцена в снимок не нужна: плейсхолдер того же размера.
+		local ph = Instance.new("Frame")
+		ph.Name = src.Name
+		ph.Size = src.Size
+		ph.Position = src.Position
+		ph.AnchorPoint = src.AnchorPoint
+		ph.BackgroundColor3 = src.BackgroundColor3
+		ph.BackgroundTransparency = src.BackgroundTransparency
+		ph.BorderSizePixel = 0
+		ph.Visible = src.Visible
+		return ph
+	end
+	if not src:IsA("GuiObject") then
+		return src:Clone() -- скругления, обводки, градиенты, раскладки
+	end
+	local dst = Instance.new(src.ClassName)
+	dst.Name = src.Name
+	dst.AnchorPoint = src.AnchorPoint
+	dst.Position = src.Position
+	dst.Size = src.Size
+	dst.Rotation = src.Rotation
+	dst.Visible = src.Visible
+	dst.ZIndex = src.ZIndex
+	dst.LayoutOrder = src.LayoutOrder
+	dst.BackgroundColor3 = src.BackgroundColor3
+	dst.BackgroundTransparency = src.BackgroundTransparency
+	dst.BorderSizePixel = src.BorderSizePixel
+	dst.BorderColor3 = src.BorderColor3
+	dst.ClipsDescendants = src.ClipsDescendants
+	dst.Active = src.Active
+	dst.Selectable = src.Selectable
+	if src:IsA("GuiButton") then dst.AutoButtonColor = src.AutoButtonColor end
+	if src:IsA("TextLabel") or src:IsA("TextButton") or src:IsA("TextBox") then
+		dst.Text = src.Text
+		dst.Font = src.Font
+		dst.TextSize = src.TextSize
+		dst.TextColor3 = src.TextColor3
+		dst.TextTransparency = src.TextTransparency
+		dst.TextStrokeColor3 = src.TextStrokeColor3
+		dst.TextStrokeTransparency = src.TextStrokeTransparency
+		dst.TextWrapped = src.TextWrapped
+		dst.TextScaled = src.TextScaled
+		dst.RichText = src.RichText
+		dst.TextXAlignment = src.TextXAlignment
+		dst.TextYAlignment = src.TextYAlignment
+		dst.TextTruncate = src.TextTruncate
+	end
+	if src:IsA("TextBox") then
+		dst.PlaceholderText = src.PlaceholderText
+		dst.PlaceholderColor3 = src.PlaceholderColor3
+		dst.ClearTextOnFocus = src.ClearTextOnFocus
+	end
+	if src:IsA("ImageLabel") or src:IsA("ImageButton") then
+		dst.Image = src.Image
+		dst.ImageColor3 = src.ImageColor3
+		dst.ImageTransparency = src.ImageTransparency
+		dst.ImageRectOffset = src.ImageRectOffset
+		dst.ImageRectSize = src.ImageRectSize
+		dst.ScaleType = src.ScaleType
+	end
+	if src:IsA("ScrollingFrame") then
+		dst.CanvasSize = src.CanvasSize
+		dst.CanvasPosition = src.CanvasPosition
+		dst.ScrollBarThickness = src.ScrollBarThickness
+		dst.ScrollingEnabled = src.ScrollingEnabled
+		dst.AutomaticCanvasSize = src.AutomaticCanvasSize
+	end
+	for _, child in ipairs(src:GetChildren()) do
+		local c = shatterClone(child, false)
+		if c then c.Parent = dst end
+	end
+	return dst
+end
+
 -- Снимок окна, разрезанный на осколки CanvasGroup с копией содержимого.
 UI.shatterBuild = function()
 	UI.shatterClear()
@@ -941,23 +1104,13 @@ UI.shatterBuild = function()
 	UI.shatterScale.Scale = UI.uiScale.Scale
 	layer.Visible = true
 
-	-- Снимок: полная копия окна без UIScale (масштаб уже на слое осколков).
-	local snap = UI.window:Clone()
+	-- Снимок: копия окна без UIScale (масштаб уже на слое осколков),
+	-- только видимое содержимое — скрытые вкладки и ViewportFrame не клонируются.
+	local snap = shatterClone(UI.window, true)
 	snap.Name = "Snapshot"
 	snap.Visible = true
 	snap.AnchorPoint = Vector2.new(0, 0)
 	snap.Position = UDim2.fromOffset(0, 0)
-	for _, child in ipairs(snap:GetChildren()) do
-		if child:IsA("UIScale") then
-			child:Destroy()
-		end
-	end
-	-- Скрытые вкладки и страницы из снимка выкидываем: так проще и легче.
-	for _, d in ipairs(snap:GetDescendants()) do
-		if d.Parent and d:IsA("GuiObject") and not d.Visible then
-			d:Destroy()
-		end
-	end
 
 	-- Разрезы с джиттером: трещины идут неровно, не сеткой.
 	local function randomCuts(count, jitter)
@@ -1241,31 +1394,16 @@ searchPad.PaddingLeft = UDim.new(0, 10)
 UI.searchBox.Focused:Connect(function() searchStroke.Transparency = 0 end)
 UI.searchBox.FocusLost:Connect(function() searchStroke.Transparency = 0.35 end)
 
--- Кнопка мастера конфига
-UI.wizardBtn = Instance.new("TextButton", UI.sidebar)
-UI.wizardBtn.Position = UDim2.fromOffset(14, 60)
-UI.wizardBtn.Size = UDim2.new(1, -28, 0, 38)
-themeBg(UI.wizardBtn, "accent")
-UI.wizardBtn.BackgroundTransparency = 0
-UI.wizardBtn.BorderSizePixel = 0
-UI.wizardBtn.AutoButtonColor = false
-UI.wizardBtn.Font = Enum.Font.GothamBold
-UI.wizardBtn.TextSize = 12
-UI.wizardBtn.Text = "Сделать конфиг"
-UI.wizardBtn.TextColor3 = contrastText(THEME.accent)
-corner(UI.wizardBtn, 24)
-UI.wizardBtn.MouseEnter:Connect(function() UI.wizardBtn.BackgroundTransparency = 0.12 end)
-UI.wizardBtn.MouseLeave:Connect(function() UI.wizardBtn.BackgroundTransparency = 0 end)
-
+-- Кнопка мастера конфига удалена: освободили место под список вкладок.
 UI.sideSplit = Instance.new("Frame", UI.sidebar)
-UI.sideSplit.Position = UDim2.fromOffset(14, 114)
+UI.sideSplit.Position = UDim2.fromOffset(14, 60)
 UI.sideSplit.Size = UDim2.new(1, -28, 0, 1)
 themeBg(UI.sideSplit, "stroke")
 UI.sideSplit.BackgroundTransparency = 0.45
 UI.sideSplit.BorderSizePixel = 0
 
 UI.tabsLbl = Instance.new("TextLabel", UI.sidebar)
-UI.tabsLbl.Position = UDim2.fromOffset(18, 126)
+UI.tabsLbl.Position = UDim2.fromOffset(18, 72)
 UI.tabsLbl.Size = UDim2.new(1, -36, 0, 14)
 UI.tabsLbl.BackgroundTransparency = 1
 UI.tabsLbl.Font = Enum.Font.GothamBold
@@ -1275,8 +1413,8 @@ themeText(UI.tabsLbl, "sub")
 UI.tabsLbl.Text = "ФУНКЦИИ"
 
 UI.tabHolder = Instance.new("ScrollingFrame", UI.sidebar)
-UI.tabHolder.Position = UDim2.fromOffset(10, 146)
-UI.tabHolder.Size = UDim2.new(1, -20, 1, -206)
+UI.tabHolder.Position = UDim2.fromOffset(10, 92)
+UI.tabHolder.Size = UDim2.new(1, -20, 1, -152)
 UI.tabHolder.BackgroundTransparency = 1
 UI.tabHolder.BorderSizePixel = 0
 UI.tabHolder.ScrollBarThickness = 0
@@ -1351,7 +1489,7 @@ local function OpusSearchBuild()
 	MagicCircle = "magic circle",
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
-	PngArt = "png art image",
+	PngArt = "png art image картинка на экране изображение picture photo",
 	ClientSync = "sync synchronization",
 	BeautyESP = "esp beauty beautiful box skeleton health",
 	WorldColor = "world color fog clouds atmosphere sky weather",
@@ -1368,7 +1506,7 @@ local function OpusSearchBuild()
 	ShadersPro = "shaders lighting graphics",
 	ScreenStretch = "stretch aspect screen",
 	HyperFOV = "fov zoom",
-	UiVisuals = "watermark вотермарка hud визуалы интерфейс avatar аватарка ping пинг health здоровье",
+	UiVisuals = "watermark вотермарка ватермарка hud визуалы интерфейс avatar аватарка ping пинг health здоровье",
 	WorldScanner = "scanner scan list",
 	Stand = "stand jojo",
 	SelfChams = "chams color character",
@@ -1382,6 +1520,7 @@ local function OpusSearchBuild()
 	Arraylist = "arraylist list active",
 	ArrayList = "arraylist list active",
 	StealSkinBtn = "skin steal",
+	MenuSounds = "sound звук меню click клик щелчок",
 	Optimize = "optimization optimize fps boost performance lag shadows",
 	ACBypass = "anticheat anti cheat bypass protection kick reports",
 	ACAutoScan = "anticheat autoscan detect scripts",
@@ -1444,6 +1583,33 @@ local function searchMatch(entry, normQuery, latQuery)
 	return searchLatin(hay):find(latQuery, 1, true) ~= nil
 end
 
+-- Подсветка карточки после клика по результату: яркая обводка и импульс
+-- фона, через 1.8 с плавный возврат к текущему состоянию карточки.
+local hlTok = setmetatable({}, {__mode = "k"})
+local function searchHighlight(card)
+	if not card or not card.Parent then return end
+	hlTok[card] = (hlTok[card] or 0) + 1
+	local tok = hlTok[card]
+	local cs = card:FindFirstChildOfClass("UIStroke")
+	local oldBg = card.BackgroundColor3
+	if cs then
+		cs.Color = THEME.accent
+		cs.Transparency = 0.05
+	end
+	TweenService:Create(card, TweenInfo.new(0.15, Enum.EasingStyle.Quad), {BackgroundColor3 = THEME.accent}):Play()
+	task.delay(1.8, function()
+		if hlTok[card] ~= tok or not card.Parent then return end
+		local key = card:GetAttribute("OpusCfgKey")
+		local on = key and CFG[key]
+		if cs and cs.Parent then
+			local backC = on and THEME.accent or (key and THEME.stroke or cs.Color)
+			local backT = on and 0.35 or (key and 0.55 or cs.Transparency)
+			TweenService:Create(cs, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {Color = backC, Transparency = backT}):Play()
+		end
+		TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {BackgroundColor3 = oldBg}):Play()
+	end)
+end
+
 local function searchRun(raw)
 	local normQuery = searchNorm(raw):gsub("^%s+", ""):gsub("%s+$", "")
 	UI.searchActive = normQuery ~= ""
@@ -1502,15 +1668,66 @@ local function searchRun(raw)
 
 			local tagLbl = Instance.new("TextLabel", row)
 			tagLbl.AnchorPoint = Vector2.new(1, 0)
-			tagLbl.Position = UDim2.new(1, -14, 0, 10)
-			tagLbl.Size = UDim2.fromOffset(110, 16)
+			tagLbl.Position = UDim2.new(1, -98, 0, 3)
+			tagLbl.Size = UDim2.fromOffset(86, 13)
 			tagLbl.BackgroundTransparency = 1
 			tagLbl.Font = Enum.Font.Gotham
-			tagLbl.TextSize = 10
+			tagLbl.TextSize = 9
 			tagLbl.TextXAlignment = Enum.TextXAlignment.Right
 			themeText(tagLbl, "sub")
 			tagLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			tagLbl.Text = entry.tab.name or ""
+
+			-- Быстрое вкл/выкл найденной функции, если у карточки есть тумблер.
+			local tog = entry.key and _G.OpusCardToggles and _G.OpusCardToggles[entry.key]
+			if tog then
+				local togBtn = Instance.new("TextButton", row)
+				togBtn.AnchorPoint = Vector2.new(1, 0)
+				togBtn.Position = UDim2.new(1, -50, 0, 17)
+				togBtn.Size = UDim2.fromOffset(36, 28)
+				themeBg(togBtn, "off")
+				togBtn.BackgroundTransparency = 0.35
+				togBtn.AutoButtonColor = false
+				togBtn.Font = Enum.Font.GothamBold
+				togBtn.TextSize = 9
+				togBtn.Text = CFG[entry.key] and "Вкл" or "Выкл"
+				themeText(togBtn, CFG[entry.key] and "accent" or "sub")
+				corner(togBtn, 7)
+				togBtn.ZIndex = 2
+				togBtn.MouseButton1Click:Connect(function()
+					tog()
+					togBtn.Text = CFG[entry.key] and "Вкл" or "Выкл"
+					themeText(togBtn, CFG[entry.key] and "accent" or "sub")
+				end)
+				togBtn.MouseEnter:Connect(function() togBtn.BackgroundTransparency = 0.1 end)
+				togBtn.MouseLeave:Connect(function() togBtn.BackgroundTransparency = 0.35 end)
+			end
+
+			-- «···»: открыть настройки найденной функции.
+			local dots = Instance.new("TextButton", row)
+			dots.AnchorPoint = Vector2.new(1, 0)
+			dots.Position = UDim2.new(1, -12, 0, 17)
+			dots.Size = UDim2.fromOffset(32, 28)
+			themeBg(dots, "off")
+			dots.BackgroundTransparency = 0.35
+			dots.AutoButtonColor = false
+			dots.Font = Enum.Font.GothamBold
+			dots.TextSize = 12
+			dots.Text = "···"
+			themeText(dots, "sub")
+			corner(dots, 7)
+			dots.ZIndex = 2
+			dots.MouseButton1Click:Connect(function()
+				if entry.card.Parent and _G.OpusOpenSettings then _G.OpusOpenSettings(entry.card) end
+			end)
+			dots.MouseEnter:Connect(function()
+				themeText(dots, "accent")
+				dots.BackgroundTransparency = 0.1
+			end)
+			dots.MouseLeave:Connect(function()
+				themeText(dots, "sub")
+				dots.BackgroundTransparency = 0.35
+			end)
 
 			row.MouseEnter:Connect(function()
 				themeBg(row, "cardHover")
@@ -1528,6 +1745,7 @@ local function searchRun(raw)
 						local page = entry.tab.page
 						local offset = entry.card.AbsolutePosition.Y - page.AbsolutePosition.Y
 						page.CanvasPosition = Vector2.new(0, math.max(0, page.CanvasPosition.Y + offset - 8))
+						searchHighlight(entry.card)
 					end)
 				end
 			end)
@@ -2580,7 +2798,7 @@ local function rebuildCharacterVisuals()
 
 	if CFG.Headgear and CFG.HeadType == "Нимб" then
 		local halo = Instance.new("Part", charExtras)
-		halo.Name = "ColorPart"
+		halo.Name = "HeadColorPart"
 		halo.Shape = Enum.PartType.Cylinder
 		halo.Size = Vector3.new(0.1, 2.2, 2.2)
 		halo.Material = Enum.Material.Neon
@@ -2593,7 +2811,7 @@ local function rebuildCharacterVisuals()
 	if CFG.Headgear and CFG.HeadType == "Шляпа" then
 		for i = 1, 6 do
 			local disk = Instance.new("Part", charExtras)
-			disk.Name = "ColorPart"
+			disk.Name = "HeadColorPart"
 			disk.Shape = Enum.PartType.Cylinder
 			local r = 3.0 - (i * 0.42)
 			disk.Size = Vector3.new(0.08, r, r)
@@ -2610,7 +2828,7 @@ local function rebuildCharacterVisuals()
 		for _, side in ipairs({-1, 1}) do
 			for i = 1, 6 do
 				local feather = Instance.new("Part", charExtras)
-				feather.Name = "ColorPart"
+				feather.Name = "WingColorPart"
 				feather.Size = Vector3.new(0.08, 0.32, 2.5 - i * 0.28)
 				feather.Material = Enum.Material.Neon
 				feather.Transparency = 0.2
@@ -2818,7 +3036,12 @@ local function OpusTabsCardsBuild()
 			end
 		end
 		for _, e in ipairs(toCopy) do
-			addCard(OPUS.favTab, e.title, e.desc, e.key, _G.OpusCardChange and _G.OpusCardChange[e.key])
+			local builder = _G.OpusCardBuilders and _G.OpusCardBuilders[e.key]
+			if builder then
+				builder(OPUS.favTab, e.title, e.desc, e.key)
+			else
+				addCard(OPUS.favTab, e.title, e.desc, e.key, _G.OpusCardChange and _G.OpusCardChange[e.key])
+			end
 			local ce = UI.cardIndex[#UI.cardIndex]
 			if ce then ce.favCopy = true end
 		end
@@ -3260,8 +3483,6 @@ local function applyColorTheme(preset, silent)
 		t.lbl.TextColor3 = active and THEME.text or THEME.sub
 	end
 
-	if UI.wizardBtn then UI.wizardBtn.TextColor3 = contrastText(THEME.accent) end
-	if UI.wizardDone then UI.wizardDone.TextColor3 = contrastText(THEME.accent) end
 	if UI.chatSendBtn then UI.chatSendBtn.TextColor3 = contrastText(THEME.accent) end
 
 	refreshAllCards()
@@ -3338,6 +3559,7 @@ local fpsCount, fpsTimer, curFps = 0, 0, 60
 local cursorHidByScript = false
 local bhopTimer = nil
 local bhopIdle = 0
+local bhopGround = 0
 local lastAimScan = 0
 
 -- Сброс разгона при выключении BunnyHop (иначе WalkSpeed остается до 48)
@@ -3496,6 +3718,7 @@ bind(RunService.RenderStepped, function(dt)
 		end
 		seg[#seg + 1] = os.date("%H:%M")
 		UI.wmText.Text = table.concat(seg, "  |  ")
+		sizeWatermark()
 	end
 	UI.wmDot.BackgroundColor3 = col
 	UI.wmStroke.Color = col
@@ -3513,6 +3736,18 @@ bind(RunService.RenderStepped, function(dt)
 			end
 			if hum.MoveDirection.Magnitude > 0.05 then
 				bhopIdle = 0
+				-- Разгон держится только серией прыжков: бег по земле без
+				-- прыжков дольше 0.28 с — сбрасываем скорость.
+				if hum.FloorMaterial ~= Enum.Material.Air then
+					bhopGround += dt
+					if bhopGround > 0.28 and speed > BASE_SPEED then
+						speed = BASE_SPEED
+						hum.WalkSpeed = BASE_SPEED
+						bhopGround = 0
+					end
+				else
+					bhopGround = 0
+				end
 				if hum.WalkSpeed < cap then hum.WalkSpeed = cap end
 				-- Автопрыжок — только по тумблеру «Автоматически прыгать»:
 				-- включён — прыгаем сразу, как встали на землю при движении (WASD);
@@ -3522,6 +3757,7 @@ bind(RunService.RenderStepped, function(dt)
 				end
 			else
 				bhopIdle += dt
+				bhopGround = 0
 				if bhopIdle > 0.6 and speed > BASE_SPEED then
 					speed = BASE_SPEED
 					hum.WalkSpeed = BASE_SPEED
@@ -3533,8 +3769,8 @@ bind(RunService.RenderStepped, function(dt)
 	-- Полет: WASD в плоскости камеры, Space вверх, LeftShift вниз.
 	updateFly(char, hrp)
 
-	-- 1. Гипер-FOV (уступает ScreenStretch из Части 5: оба пишут FieldOfView)
-	if CFG.HyperFOV and not CFG.ScreenStretch then
+	-- 1. Гипер-FOV (растяжение экрана больше не пишет FieldOfView — конфликта нет)
+	if CFG.HyperFOV then
 		local bonus = dashBusy and 15 or math.max(0, (speed - BASE_SPEED) * 0.45)
 		camera.FieldOfView = camera.FieldOfView + (((CFG.FovValue or 108) + bonus) - camera.FieldOfView) * 0.2
 	end
@@ -3580,7 +3816,7 @@ bind(RunService.RenderStepped, function(dt)
 				local ang = (i - 0.5) / 6 * math.pi * 2 + rot
 				part.Size = Vector3.new(0.18, 0.06, edge)
 				part.CFrame = CFrame.new(center) * CFrame.Angles(0, ang, 0) * CFrame.new(apothem, 0, 0)
-				part.Color = g == 1 and col or col2
+				part.Color = g == 1 and getVisualColor(0, "MagicCircleColor") or getVisualColor(0.35, "MagicCircleColor")
 				part.Transparency = 0.1
 			end
 		end
@@ -3755,7 +3991,15 @@ bind(RunService.RenderStepped, function(dt)
 		end
 		if charExtras then
 			for _, p in ipairs(charExtras:GetChildren()) do
-				if p:IsA("BasePart") and p.Name == "ColorPart" then p.Color = col end
+				if p:IsA("BasePart") then
+					if p.Name == "HeadColorPart" then
+						p.Color = getVisualColor(0, "HeadgearColor")
+					elseif p.Name == "WingColorPart" then
+						p.Color = getVisualColor(0, "WingsColor")
+					elseif p.Name == "ColorPart" then
+						p.Color = col
+					end
+				end
 			end
 		end
 		if charTrail then charTrail.Color = ColorSequence.new(getVisualColor(0, "TrailColor"), SECOND_COLOR) end
@@ -3835,7 +4079,7 @@ bind(RunService.RenderStepped, function(dt)
 					espCache[model] = data
 				end
 
-				data.hl.Enabled = CFG.ESP
+				data.hl.Enabled = CFG.ESP and CFG.EspHighlight ~= false
 				data.bb.Enabled = CFG.ESP and CFG.EspHpBar ~= false
 				data.hl.FillTransparency = 1 - math.clamp(CFG.EspFill or 65, 0, 95) / 100
 				data.hl.FillColor = espCol
@@ -4221,24 +4465,25 @@ local function OpusPart1Build()
 		end
 	end)
 
-	-- 3. PNG-АРТ: карточка во вкладке «Разное», путь/ID — в настройках (···)
+	-- 3. КАРТИНКА НА ЭКРАНЕ: перетаскивается, размер — слайдер в настройках (···)
 	local pngArt = Instance.new("ImageLabel", gui)
 	pngArt.AnchorPoint = Vector2.new(0, 1)
 	pngArt.Position = UDim2.new(0, 14, 1, -14)
-	pngArt.Size = UDim2.fromOffset(145, 145)
+	pngArt.Size = UDim2.fromOffset(CFG.ArtSize or 145, CFG.ArtSize or 145)
 	pngArt.BackgroundTransparency = 1
 	pngArt.ScaleType = Enum.ScaleType.Fit
 	pngArt.Image = OPUS.resolveAsset(CFG.PngArtId) or "rbxassetid://6882765159"
 	pngArt.Visible = CFG.PngArt
+	UI.makeHudDraggable(pngArt, "ArtX", "ArtY")
 
-	addCard(tabs["Разное"] or createTab("Разное", ""), "PNG Арт", "Кастомный PNG-арт на экране и в меню. Путь/ID — в настройках (···).", "PngArt", function(on)
+	addCard(tabs["Разное"] or createTab("Разное", ""), "Картинка на экране", "Любое изображение на экране: путь/ID, размер и спрайт-лист — в настройках (···). Перетаскивается мышью.", "PngArt", function(on)
 		pngArt.Visible = on
 	end)
 
 	_G.OpusSetPngArtId = function(raw)
 		local asset = OPUS.resolveAsset(raw)
 		if not asset then
-			showToast("PNG-арт: файл не читается", false)
+			showToast("Картинка: файл не читается", false)
 			return
 		end
 		pngArt.Image = asset
@@ -4247,6 +4492,37 @@ local function OpusPart1Build()
 			if toggle then toggle() end
 		end
 	end
+
+	_G.OpusSetArtSize = function(v)
+		local size = math.clamp(math.floor(v + 0.5), 40, 600)
+		CFG.ArtSize = size
+		pngArt.Size = UDim2.fromOffset(size, size)
+		saveConfig()
+	end
+
+	-- Опциональная анимация спрайт-листа: столбцы × строки кадров.
+	local artFrameIdx, artFrameT = 0, 0
+	OPUS.tick(function(dt)
+		if not CFG.PngArt or not CFG.ArtSprite then return end
+		local cols = math.max(1, math.floor(tonumber(CFG.ArtCols) or 1))
+		local rows = math.max(1, math.floor(tonumber(CFG.ArtRows) or 1))
+		local total = cols * rows
+		if total <= 1 then
+			pngArt.ImageRectOffset = UDim2.fromOffset(0, 0)
+			pngArt.ImageRectSize = UDim2.fromScale(1, 1)
+			return
+		end
+		local fps = math.clamp(tonumber(CFG.ArtFps) or 12, 1, 60)
+		artFrameT += dt
+		if artFrameT >= 1 / fps then
+			artFrameT = 0
+			artFrameIdx = (artFrameIdx % total) + 1
+			local col = (artFrameIdx - 1) % cols
+			local row = math.floor((artFrameIdx - 1) / cols)
+			pngArt.ImageRectSize = UDim2.fromScale(1 / cols, 1 / rows)
+			pngArt.ImageRectOffset = UDim2.fromScale(col / cols, row / rows)
+		end
+	end)
 
 end
 OpusPart1Build()
@@ -4942,22 +5218,28 @@ local function OpusPart2Build()
 	end
 
 	-- 3. СКИН-ЧЕЙНДЖЕР: КРАЖА СКИНА У ИГРОКОВ НА СЕРВЕРЕ
-	local function stealPlayerSkin()
+	local function stealPlayerSkin(onlyPlr)
 		local char = player.Character
 		if not char then return end
-		local others = {}
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= player and plr.Character then
-				table.insert(others, plr)
+		local targetPlr = onlyPlr
+		if not targetPlr then
+			local others = {}
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= player and plr.Character then
+					table.insert(others, plr)
+				end
 			end
+			if #others == 0 then
+				showToast("Нет других игроков на сервере", false)
+				return
+			end
+			targetPlr = others[math.random(1, #others)]
 		end
-		if #others == 0 then
-			showToast("Нет других игроков на сервере", false)
+		local tChar = targetPlr.Character
+		if not tChar then
+			showToast("У игрока нет персонажа", false)
 			return
 		end
-
-		local targetPlr = others[math.random(1, #others)]
-		local tChar = targetPlr.Character
 
 		for _, ch in ipairs(char:GetChildren()) do
 			if ch:IsA("Shirt") or ch:IsA("Pants") or ch:IsA("ShirtGraphic") or ch:IsA("BodyColors") or ch:IsA("CharacterMesh") then
@@ -4971,6 +5253,9 @@ local function OpusPart2Build()
 			end
 		end
 		showToast("Скопирован скин: " .. targetPlr.DisplayName, true)
+	end
+	_G.OpusStealSkinFrom = function(plr)
+		if plr and plr ~= player and plr.Character then stealPlayerSkin(plr) end
 	end
 
 	-- Добавление карточек во вкладку «Персонаж»
@@ -5534,8 +5819,8 @@ local function OpusPart3Build()
 			end
 		end
 
-		-- 3. Bottom (Круг под ногами)
-		if CFG.BottomCircle and hrp then
+		-- 3. Bottom (Круг под ногами) — только тип «Кольцо», «Пульс земли» рисуется отдельно.
+		if CFG.BottomCircle and CFG.BottomType == "Кольцо" and hrp then
 			p3Active.bottom = true
 			local targetGround = Vector3.new(hrp.Position.X, hrp.Position.Y - 2.92, hrp.Position.Z)
 			if (targetGround - bottomPos).Magnitude > 40 then
@@ -5890,7 +6175,7 @@ local function OpusPart4Build()
 			end
 		end
 
-		if CFG.TargetEspShards and bestTarget and bestTarget.Parent then
+		if CFG.ESP and CFG.TargetEspShards and bestTarget and bestTarget.Parent then
 			local tRoot = bestTarget:FindFirstChild("HumanoidRootPart") or bestTarget:FindFirstChild("Head")
 			local tHum = bestTarget:FindFirstChildOfClass("Humanoid")
 			if tRoot and tHum and tHum.Health > 0 then
@@ -6039,6 +6324,29 @@ local function OpusPart5Build()
 	local CAR_SPEED = CFG.CarSpeed or 95
 	local GRAFFITI_ID = CFG.GraffitiId or "rbxassetid://6882765159"
 
+	-- Настоящее растяжение 4:3 через матрицу камеры. Базис нормализуется
+	-- перед умножением, поэтому матрица не накапливается между кадрами.
+	local STRETCH_NAME = "OpusScreenStretch"
+	local stretchBound = false
+
+	local function stretchRender()
+		if not CFG.ScreenStretch or not camera then return end
+		local cf = camera.CFrame
+		local base = CFrame.fromMatrix(cf.Position, cf.XVector.Unit, cf.YVector.Unit, cf.ZVector.Unit)
+		camera.CFrame = base * CFrame.new(0, 0, 0, 1, 0, 0, 0, STRETCH_RATIO, 0, 0, 0, 1)
+	end
+
+	local function setStretch(on)
+		if on and not stretchBound then
+			RunService:BindToRenderStep(STRETCH_NAME, Enum.RenderPriority.Camera.Value + 1, stretchRender)
+			stretchBound = true
+		elseif not on and stretchBound then
+			RunService:UnbindFromRenderStep(STRETCH_NAME)
+			stretchBound = false
+		end
+	end
+	setStretch(CFG.ScreenStretch)
+
 	-- ==========================================
 	-- 1. WALL HOP (Прыжки по ровным вертикальным стенам)
 	-- ==========================================
@@ -6153,6 +6461,32 @@ local function OpusPart5Build()
 			saveConfig()
 		end
 		specStop()
+	end
+	-- Наблюдение за конкретным игроком из списка в настройках (···).
+	_G.OpusSpectateTo = function(plr)
+		if not plr or plr == player then return end
+		local h = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+		if not h or h.Health <= 0 then
+			showToast("Игрок недоступен", false)
+			return
+		end
+		if not CFG.Spectate then
+			CFG.Spectate = true
+			refreshAllCards()
+		end
+		table.clear(specList)
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player and p.Character then
+				local ph = p.Character:FindFirstChildOfClass("Humanoid")
+				if ph and ph.Health > 0 then specList[#specList + 1] = p end
+			end
+		end
+		for i, p in ipairs(specList) do
+			if p == plr then specIndex = i break end
+		end
+		specSubject = plr
+		_G.OpusSpectating = true
+		if camera then camera.CameraSubject = h end
 	end
 
 	-- ==========================================
@@ -6609,7 +6943,9 @@ local function OpusPart5Build()
 		if not on and _G.OpusAntiflingRestore then _G.OpusAntiflingRestore() end
 	end)
 addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со шкалой: точное число HP, цвет по проценту.", "HpCounter")
-	addCard(tabMisc, "Растяжение экрана", "Растягивает экран через матрицу камеры без потери качества.", "ScreenStretch")
+	addCard(tabMisc, "Растяжение экрана", "Настоящее растяжение 4:3 через матрицу камеры без потери качества.", "ScreenStretch", function(on)
+		setStretch(on)
+	end)
 	addCard(tabMisc, "Car", "Добавляет управляемую машину с настраиваемой скоростью.", "SpawnCar", function(on)
 		if on then buildCar() else destroyCar() end
 	end)
@@ -6663,6 +6999,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		themeBg(act, "accent")
 		act.Font = Enum.Font.GothamBold
 		act.TextSize = 10
+		act.TextColor3 = contrastText(THEME.accent)
 		act.Text = "ЗАПУСК"
 		corner(act, 9)
 
@@ -6671,6 +7008,11 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		_G.OpusCardChange[key] = run
 		_G.OpusCardDesc = _G.OpusCardDesc or {}
 		_G.OpusCardDesc[key] = descText
+		-- Избранное: билдер action-карточки, чтобы «Паника» осталась кнопкой.
+		_G.OpusCardBuilders = _G.OpusCardBuilders or {}
+		_G.OpusCardBuilders[key] = function(tab, title, desc, k)
+			addActionCard(tab, title, desc, k, run)
+		end
 		card:SetAttribute("OpusCfgKey", key)
 		card.MouseButton1Click:Connect(run)
 		UI.cardIndex[#UI.cardIndex + 1] = {card = card, tab = tabObj, title = titleText, desc = descText, key = key}
@@ -6721,7 +7063,9 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		UI.applyMenuScale()
 	end)
 
-	addCard(tabMisc, "Настройки визуалов", "Настраивает вотермарку: аватарка, название, пинг, здоровье и высота. Всё — в гире карточки (···).", "UiVisuals", function()
+	addCard(tabMisc, "Звуки меню", "Щелчки при нажатиях карточек. Пресет, громкость и свой звук — в настройках (···).", "MenuSounds", function() end)
+
+	addCard(tabMisc, "Ватермарка", "Настраивает ватермарку: аватарка, название, пинг, здоровье и высота. Всё — в гире карточки (···).", "UiVisuals", function()
 		applyWatermark()
 	end)
 
@@ -6788,7 +7132,6 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	-- ==========================================
 	-- ГЛАВНЫЙ ЦИКЛ ЧАСТИ 5
 	-- ==========================================
-	local savedStretchFov = nil
 
 	OPUS.tick(function()
 		if not isAlive then return end
@@ -6830,19 +7173,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 			end
 		end
 
-		-- 3. Имитация растяжения 4:3 через FOV.
-		-- Исходная формула camera.CFrame * CFrame.new(... R11=STRETCH_RATIO ...) применялась
-		-- КАЖДЫЙ кадр: матрица возводилась в степень и камера «схлопывалась»/дрейфовала.
-		-- Roblox не даёт менять aspect ratio из LocalScript, поэтому безопасный аналог —
-		-- плавный широкий FOV с обязательным возвратом при выключении.
-		if CFG.ScreenStretch and camera then
-			if savedStretchFov == nil then savedStretchFov = camera.FieldOfView end
-			local targetFov = math.clamp(DEFAULT_FOV / STRETCH_RATIO, 60, 120)
-			camera.FieldOfView = camera.FieldOfView + (targetFov - camera.FieldOfView) * 0.18
-		elseif savedStretchFov ~= nil then
-			if camera then camera.FieldOfView = savedStretchFov end
-			savedStretchFov = nil
-		end
+		-- 3. Растяжение экрана живёт в OpusScreenStretch (BindToRenderStep после камеры).
 	end)
 
 	bind(player.CharacterAdded, function()
@@ -6869,8 +7200,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 			if part and part.Parent then part.CanCollide = true end
 		end
 		table.clear(savedCollide)
-		if savedStretchFov ~= nil and camera then camera.FieldOfView = savedStretchFov end
-		savedStretchFov = nil
+		setStretch(false)
 		if _G.OpusSpectating then specStop() end
 		table.clear(_G.OpusPlacedGraffiti)
 	end
@@ -7287,6 +7617,10 @@ local function OpusPart6Build()
 				local ang = (i / 6) * math.pi * 2
 				syncPart(holder, head, Vector3.new(0.14, 0.45, 0.14), col, CFrame.new(math.cos(ang) * 0.68, 1.12, math.sin(ang) * 0.68) * CFrame.Angles(0, -ang, 0))
 			end
+		elseif t == 5 then
+			-- Ореол: два покачивающихся кольца над головой.
+			syncPart(holder, head, Vector3.new(0.06, 3.4, 3.4), col, CFrame.new(0, 1.6, 0) * CFrame.Angles(math.rad(12), 0, math.rad(90)), Enum.PartType.Cylinder, 0.12)
+			syncPart(holder, head, Vector3.new(0.04, 2.2, 2.2), SECOND_COLOR, CFrame.new(0, 1.44, 0) * CFrame.Angles(math.rad(-10), 0, math.rad(90)), Enum.PartType.Cylinder, 0.3)
 		else
 			for _, side in ipairs({-1, 1}) do
 				for seg = 1, 5 do
@@ -7331,6 +7665,13 @@ local function OpusPart6Build()
 						CFrame.new(side * (0.5 + i * 0.3), 1.0 - i * 0.2, 0.6)
 						* CFrame.Angles(0, side * math.rad(72), side * math.rad(28 - i * 7)), nil, 0.05)
 				end
+			end
+		elseif t == 5 then
+			-- Плащ света: вертикальные полосы за спиной.
+			for i = 1, 6 do
+				local wave = math.sin(i * 0.8) * 0.12
+				syncPart(holder, torso, Vector3.new(0.14, 3.2, 0.05), (i % 2 == 0) and SECOND_COLOR or col,
+					CFrame.new((i - 3) * 0.5, -0.2, 0.85 + wave) * CFrame.Angles(0, 0, math.rad(wave * 40)), nil, 0.35)
 			end
 		else
 			for _, side in ipairs({-1, 1}) do
@@ -7708,9 +8049,6 @@ local function OpusPart6Build()
 	end
 
 	_G.OpusPart6Unload = function()
-		lyrics2D.Visible = false
-		lyrics3DGui.Enabled = false
-		nowPlayingFrame.Visible = false
 		syncedVisualsFolder:ClearAllChildren()
 		table.clear(syncState)
 		table.clear(syncHolders)
@@ -7967,7 +8305,7 @@ local function OpusPart7ESP()
 
 	OPUS.tick(function()
 		if not isAlive then return end
-		if not CFG.BeautyESP then
+		if not CFG.ESP or not CFG.BeautyESP then
 			for model in pairs(cache) do destroyEntry(model) end
 			return
 		end
@@ -8141,276 +8479,6 @@ local function OpusPart8World()
 	end
 end
 OpusPart8World()
-
--- ==========================================
--- 9. МАСТЕР КОНФИГА: ВОПРОСЫ → ГОТОВЫЙ КОНФИГ
--- ==========================================
-local function OpusWizardBuild()
-	local steps = {
-		{key = "focus", q = "Что важнее всего?", opts = {"PvP", "Визуал", "Производительность", "Всё сразу"}},
-		{key = "level", q = "Насколько заметно?", opts = {"Минимум", "Средне", "Максимум"}},
-		{key = "extras", q = "Аксессуары: нимб, крылья, шлейф, питомец?", opts = {"Включить", "Выключить"}},
-		{key = "perf", q = "Оптимизация FPS (туман, частицы, тени)?", opts = {"Включить", "Выключить"}},
-		{key = "sync", q = "Синхронизация эффектов с друзьями?", opts = {"Включить", "Выключить"}},
-		{key = "theme", q = "Цветовая тема", opts = {"Steel Blue", "Cyan", "Crimson", "Emerald", "Violet", "Amber", "Monochrome", "Furry"}},
-	}
-	local answers = {}
-	local index = 1
-
-	local panel = Instance.new("Frame", UI.contentArea)
-	panel.Size = UDim2.fromScale(1, 1)
-	themeBg(panel, "bgBottom")
-	panel.BackgroundTransparency = 0.02
-	panel.Visible = false
-	panel.ZIndex = 30
-	corner(panel, 12)
-	stroke(panel, THEME.stroke, 0.2, 1)
-	UI.wizardPanel = panel
-
-	local titleLbl = Instance.new("TextLabel", panel)
-	titleLbl.Position = UDim2.fromOffset(16, 14)
-	titleLbl.Size = UDim2.new(1, -120, 0, 26)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 17
-	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(titleLbl, "text")
-	titleLbl.Text = "Мастер конфига"
-
-	local subLbl = Instance.new("TextLabel", panel)
-	subLbl.Position = UDim2.fromOffset(16, 40)
-	subLbl.Size = UDim2.new(1, -120, 0, 18)
-	subLbl.BackgroundTransparency = 1
-	subLbl.Font = Enum.Font.Gotham
-	subLbl.TextSize = 12
-	subLbl.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(subLbl, "sub")
-	subLbl.Text = "Ответьте на вопросы — настройки соберутся сами."
-
-	local progressLbl = Instance.new("TextLabel", panel)
-	progressLbl.AnchorPoint = Vector2.new(1, 0)
-	-- Справа от заголовка, но левее closeBtn (1, -12, ширина 22).
-	progressLbl.Position = UDim2.new(1, -44, 0, 15)
-	progressLbl.Size = UDim2.fromOffset(96, 26)
-	progressLbl.BackgroundTransparency = 1
-	progressLbl.Font = Enum.Font.GothamBold
-	progressLbl.TextSize = 13
-	progressLbl.TextXAlignment = Enum.TextXAlignment.Right
-	themeText(progressLbl, "accent")
-	progressLbl.Text = "1 / 7"
-
-	local qLbl = Instance.new("TextLabel", panel)
-	qLbl.Position = UDim2.fromOffset(16, 78)
-	qLbl.Size = UDim2.new(1, -32, 0, 26)
-	qLbl.BackgroundTransparency = 1
-	qLbl.Font = Enum.Font.GothamBold
-	qLbl.TextSize = 14
-	qLbl.TextWrapped = true
-	qLbl.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(qLbl, "text")
-	qLbl.Text = ""
-
-	local optHolder = Instance.new("ScrollingFrame", panel)
-	optHolder.Position = UDim2.fromOffset(16, 112)
-	optHolder.Size = UDim2.new(1, -32, 1, -176)
-	optHolder.BackgroundTransparency = 1
-	optHolder.BorderSizePixel = 0
-	optHolder.ScrollBarThickness = 2
-	themeScroll(optHolder, "accent")
-	optHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	optHolder.CanvasSize = UDim2.new()
-	local optGrid = Instance.new("UIGridLayout", optHolder)
-	optGrid.CellSize = UDim2.new(0.5, -5, 0, 46)
-	optGrid.CellPadding = UDim2.fromOffset(10, 10)
-	optGrid.SortOrder = Enum.SortOrder.LayoutOrder
-
-	local backBtn = Instance.new("TextButton", panel)
-	backBtn.Position = UDim2.new(0, 16, 1, -50)
-	backBtn.Size = UDim2.fromOffset(110, 32)
-	themeBg(backBtn, "card")
-	backBtn.BorderSizePixel = 0
-	backBtn.AutoButtonColor = false
-	backBtn.Font = Enum.Font.GothamMedium
-	backBtn.TextSize = 12
-	themeText(backBtn, "sub")
-	backBtn.Text = "Назад"
-	corner(backBtn, 4)
-	stroke(backBtn, THEME.stroke, 0.25, 1)
-
-	local skipBtn = Instance.new("TextButton", panel)
-	skipBtn.Position = UDim2.new(0, 136, 1, -50)
-	skipBtn.Size = UDim2.fromOffset(130, 32)
-	themeBg(skipBtn, "card")
-	skipBtn.BorderSizePixel = 0
-	skipBtn.AutoButtonColor = false
-	skipBtn.Font = Enum.Font.GothamMedium
-	skipBtn.TextSize = 12
-	themeText(skipBtn, "sub")
-	skipBtn.Text = "Пропустить"
-	corner(skipBtn, 4)
-	stroke(skipBtn, THEME.stroke, 0.25, 1)
-
-	local doneBtn = Instance.new("TextButton", panel)
-	doneBtn.AnchorPoint = Vector2.new(1, 1)
-	doneBtn.Position = UDim2.new(1, -16, 1, -14)
-	doneBtn.Size = UDim2.fromOffset(160, 36)
-	themeBg(doneBtn, "accent")
-	doneBtn.BorderSizePixel = 0
-	doneBtn.AutoButtonColor = false
-	doneBtn.Font = Enum.Font.GothamBold
-	doneBtn.TextSize = 13
-	doneBtn.TextColor3 = contrastText(THEME.accent)
-	doneBtn.Text = "Готово"
-	corner(doneBtn, 4)
-	UI.wizardDone = doneBtn
-
-	local closeBtn = Instance.new("TextButton", panel)
-	closeBtn.AnchorPoint = Vector2.new(1, 0)
-	closeBtn.Position = UDim2.new(1, -12, 0, 10)
-	closeBtn.Size = UDim2.fromOffset(22, 22)
-	themeBg(closeBtn, "card")
-	closeBtn.BorderSizePixel = 0
-	closeBtn.AutoButtonColor = false
-	closeBtn.Font = Enum.Font.GothamMedium
-	closeBtn.TextSize = 11
-	themeText(closeBtn, "sub")
-	closeBtn.Text = "X"
-	corner(closeBtn, 4)
-
-	local function clearOptions()
-		for _, ch in ipairs(optHolder:GetChildren()) do
-			if ch:IsA("TextButton") then ch:Destroy() end
-		end
-	end
-
-	local function applyAnswers()
-		local pvp = answers.focus == "PvP" or answers.focus == "Всё сразу"
-		local vis = answers.focus == "Визуал" or answers.focus == "Всё сразу"
-		local perf = answers.focus == "Производительность"
-		local lvl = answers.level or "Средне"
-
-		CFG.Aim = pvp
-		-- «Максимум» = максимально заметная наводка (alpha 0.45), «Минимум» = едва заметная (0.12).
-		CFG.AimSmooth = (lvl == "Максимум") and 45 or ((lvl == "Минимум") and 12 or 25)
-		CFG.ESP = pvp
-		CFG.BeautyESP = pvp or vis
-		CFG.Tracers = pvp and lvl == "Максимум"
-		CFG.BeautyEspSkeleton = lvl ~= "Минимум"
-		CFG.BeautyEspAlpha = (lvl == "Максимум") and 100 or 80
-		CFG.BeautyEspRange = (lvl == "Максимум") and 1200 or 600
-		CFG.Bhop = pvp
-		CFG.SuperDash = pvp
-		CFG.WallHop = pvp
-
-		local extras = answers.extras == "Включить"
-		CFG.Headgear, CFG.Wings, CFG.Trail, CFG.Pets = extras, extras, extras, extras
-		CFG.Aura = extras and vis
-		if extras then
-			CFG.HeadType = CFG.HeadType or "Нимб"
-			CFG.WingType = CFG.WingType or "Ангел"
-			CFG.TrailType = CFG.TrailType or "Неон"
-			CFG.PetType = CFG.PetType or "Смайлик"
-		end
-
-		CFG.Optimize = (answers.perf == "Включить") or perf
-		CFG.ClientSync = answers.sync == "Включить"
-
-		if answers.theme then
-			for _, preset in ipairs(COLOR_THEMES) do
-				if preset.name == answers.theme then
-					applyColorTheme(preset, true)
-				end
-			end
-		end
-
-		for _, key in ipairs({
-			"Optimize", "ClientSync",
-			"Aim", "ESP", "Tracers", "BeautyESP", "Hitboxes", "TargetEspShards",
-			"HitEffectMyHits", "WorldColor", "CustomSkybox", "SpaceNight",
-			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
-			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
-			"CustomModel", "HpCounter", "Antifling", "SuperDash", "Dash",
-		}) do
-			local fn = _G.OpusCardChange and _G.OpusCardChange[key]
-			if typeof(fn) == "function" then
-				pcall(fn, CFG[key])
-			end
-		end
-		-- Списки/эффекты вне карточек.
-		if IGNORE and IGNORE.reload then IGNORE.reload() end
-		if _G.OpusParticlesApply and CFG.Particles then _G.OpusParticlesApply() end
-
-		refreshAllCards()
-		saveConfig()
-		panel.Visible = false
-		showToast("Конфиг собран: " .. (answers.focus or "вручную") .. ", " .. lvl, true)
-	end
-
-	local function render()
-		local step = steps[index]
-		qLbl.Text = step.q
-		progressLbl.Text = string.format("%d / %d", index, #steps)
-		backBtn.Visible = index > 1
-		clearOptions()
-		for i, opt in ipairs(step.opts) do
-			local b = Instance.new("TextButton", optHolder)
-			b.LayoutOrder = i
-			themeBg(b, "card")
-			b.BorderSizePixel = 0
-			b.AutoButtonColor = false
-			b.Font = Enum.Font.GothamMedium
-			b.TextSize = 13
-			themeText(b, "text")
-			b.Text = opt
-			b.TextTruncate = Enum.TextTruncate.AtEnd
-			corner(b, 4)
-			stroke(b, THEME.stroke, 0.25, 1)
-			b.MouseEnter:Connect(function() themeBg(b, "cardHover") end)
-			b.MouseLeave:Connect(function() themeBg(b, "card") end)
-			b.MouseButton1Click:Connect(function()
-				playSound(true)
-				answers[step.key] = opt
-				if index < #steps then
-					index += 1
-					render()
-				else
-					applyAnswers()
-				end
-			end)
-		end
-	end
-
-	backBtn.MouseButton1Click:Connect(function()
-		if index > 1 then
-			index -= 1
-			render()
-		end
-	end)
-
-	skipBtn.MouseButton1Click:Connect(function()
-		if index < #steps then
-			index += 1
-			render()
-		end
-	end)
-
-	doneBtn.MouseButton1Click:Connect(function()
-		applyAnswers()
-	end)
-
-	closeBtn.MouseButton1Click:Connect(function()
-		panel.Visible = false
-	end)
-
-	UI.wizardBtn.MouseButton1Click:Connect(function()
-		playSound(true)
-		index = 1
-		answers = {}
-		render()
-		panel.Visible = true
-	end)
-end
-OpusWizardBuild()
 
 -- ==========================================
 -- 10. ПАРТИКЛЫ: ВСЁ В ОДНОЙ ФУНКЦИИ
@@ -8892,10 +8960,18 @@ local function OpusSettingsBuild()
 	panel.BorderSizePixel = 0
 	panel.Visible = false
 	panel.Active = true
-	panel.ZIndex = 5
+	panel.ZIndex = 20
 	corner(panel, 8)
 	stroke(panel, THEME.stroke, 0.1, 1)
 	UI.settingsPanel = panel
+
+	-- Блокер: клики не проходят сквозь панель на карточки позади.
+	local panelBlocker = Instance.new("TextButton", panel)
+	panelBlocker.Size = UDim2.fromScale(1, 1)
+	panelBlocker.AutoButtonColor = false
+	panelBlocker.BackgroundTransparency = 1
+	panelBlocker.Text = ""
+	panelBlocker.ZIndex = 1
 
 	local backBtn = Instance.new("TextButton", panel)
 	backBtn.Position = UDim2.fromOffset(16, 14)
@@ -9097,8 +9173,12 @@ local function OpusSettingsBuild()
 			local alpha = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
 			local value = minValue + alpha * range
 			value = math.floor(value / step + 0.5) * step
-			CFG[field] = math.clamp(value, minValue, maxValue)
+			local clamped = math.clamp(value, minValue, maxValue)
+			local changed = CFG[field] ~= clamped
+			CFG[field] = clamped
 			refresh()
+			-- Живой предпросмотр: cb сразу, запись на диск — только на отпускании.
+			if changed and cb then cb(clamped) end
 		end
 
 		track.InputBegan:Connect(function(input)
@@ -9188,7 +9268,7 @@ local function OpusSettingsBuild()
 	local function rColor(label, field, cb)
 		-- 22 цвета в две строки: 2 ряда по 20 px + зазор 5 = 45 px сетки.
 		local row = makeRow(78)
-		makeLabel(row, label, 10, 4, -20, 16)
+		makeLabel(row, label, 10, 4, -110, 16)
 
 		local grid = Instance.new("Frame", row)
 		grid.Position = UDim2.fromOffset(10, 26)
@@ -9209,6 +9289,27 @@ local function OpusSettingsBuild()
 				s.stroke.Thickness = selected and 2 or 1
 			end
 		end
+
+		-- Сброс к акценту текущей темы.
+		local resetBtn = Instance.new("TextButton", row)
+		resetBtn.AnchorPoint = Vector2.new(1, 0)
+		resetBtn.Position = UDim2.new(1, -10, 0, 3)
+		resetBtn.Size = UDim2.fromOffset(92, 18)
+		themeBg(resetBtn, "off")
+		resetBtn.BorderSizePixel = 0
+		resetBtn.AutoButtonColor = false
+		resetBtn.Font = Enum.Font.GothamMedium
+		resetBtn.TextSize = 10
+		themeText(resetBtn, "sub")
+		resetBtn.Text = "Сброс (тема)"
+		corner(resetBtn, 4)
+		resetBtn.MouseButton1Click:Connect(function()
+			CFG[field] = ""
+			refresh()
+			playSound(true)
+			if cb then cb("") end
+			saveConfig()
+		end)
 
 		for index, hex in ipairs(PALETTE) do
 			local swatch = Instance.new("TextButton", grid)
@@ -9335,6 +9436,7 @@ local function OpusSettingsBuild()
 			{t = "color", n = "Цвет рывка", f = "DashColor"},
 		},
 		ESP = {
+			{t = "toggle", n = "Подсветка модели (Highlight)", f = "EspHighlight"},
 			{t = "slider", n = "Прозрачность заливки", f = "EspFill", min = 0, max = 95, step = 1},
 			{t = "color", n = "Цвет подсветки", f = "EspColor"},
 			{t = "toggle", n = "Полоска HP над головой", f = "EspHpBar"},
@@ -9467,6 +9569,9 @@ local function OpusSettingsBuild()
 			end},
 			{t = "action", n = "Остановить проигрывание", b = "Стоп", run = function()
 				if _G.OpusEmoteStop then _G.OpusEmoteStop() end
+				CFG.Emotes = false
+				refreshAllCards()
+				saveConfig()
 			end},
 		},
 		SpawnCar = {
@@ -9496,6 +9601,13 @@ local function OpusSettingsBuild()
 			{t = "text", n = "Путь / ID", f = "PngArtId", max = 400, cb = function(v)
 				if _G.OpusSetPngArtId then _G.OpusSetPngArtId(v) end
 			end},
+			{t = "slider", n = "Размер (px)", f = "ArtSize", min = 40, max = 600, step = 5, cb = function(v)
+				if _G.OpusSetArtSize then _G.OpusSetArtSize(v) end
+			end},
+			{t = "toggle", n = "Спрайт-лист (анимация)", f = "ArtSprite"},
+			{t = "slider", n = "Столбцов кадров", f = "ArtCols", min = 1, max = 16, step = 1},
+			{t = "slider", n = "Строк кадров", f = "ArtRows", min = 1, max = 16, step = 1},
+			{t = "slider", n = "FPS спрайта", f = "ArtFps", min = 1, max = 60, step = 1},
 		},
 		ACBypass = {
 			{t = "action", n = "Полный скан вкладок и CoreGui", b = "Скан", run = function()
@@ -9530,10 +9642,30 @@ local function OpusSettingsBuild()
 		Spectate = {
 			{t = "action", n = "Следующий игрок", b = "Далее", run = function() if _G.OpusSpectateNext then _G.OpusSpectateNext() end end},
 			{t = "action", n = "Вернуть камеру к себе", b = "К себе", run = function() if _G.OpusSpectateStop then _G.OpusSpectateStop() end end},
+			{t = "players", n = "Смотреть игрока", b = "Смотреть", run = function(plr)
+				if _G.OpusSpectateTo then _G.OpusSpectateTo(plr) end
+			end},
+		},
+		StealSkinBtn = {
+			{t = "players", n = "Украсть скин игрока", b = "Украсть", run = function(plr)
+				if _G.OpusStealSkinFrom then _G.OpusStealSkinFrom(plr) end
+			end},
 		},
 		MenuScale = {
 			{t = "slider", n = "Масштаб окна (%)", f = "UIScale", min = 0.6, max = 1.2, step = 0.05, cb = function()
 				if UI.applyMenuScale then UI.applyMenuScale() end
+			end},
+		},
+		MenuSounds = {
+			{t = "choice", n = "Пресет клика", f = "MenuSoundPreset", opts = {"Мяу", "Клик", "Щелчок", "Пузырёк", "Мягкий", "Свой звук"}, cb = function()
+				if OPUS.applyMenuSound then OPUS.applyMenuSound() end
+			end},
+			{t = "slider", n = "Громкость (%)", f = "MenuSoundVol", min = 0, max = 100, step = 1, cb = function()
+				if OPUS.applyMenuSound then OPUS.applyMenuSound() end
+			end},
+			{t = "text", n = "Свой звук (ID / путь)", f = "MenuSoundCustom", max = 400, cb = function(v)
+				if OPUS.applyMenuSound then OPUS.applyMenuSound() end
+				if v and v ~= "" then playSound(true) end
 			end},
 		},
 		UiVisuals = {
@@ -9556,6 +9688,9 @@ local function OpusSettingsBuild()
 		headLbl.Text = title
 		subLbl.Text = (_G.OpusCardDesc and _G.OpusCardDesc[key]) or ""
 		panel.Visible = true
+		-- Пока настройки открыты, страница вкладки и поиск скрыты — клики не уходят назад.
+		if tabs[currentTab] then tabs[currentTab].page.Visible = false end
+		if UI.searchResults then UI.searchResults.Visible = false end
 
 		local toggler = _G.OpusCardToggles and _G.OpusCardToggles[key]
 		rToggle("Функция включена", key, nil, toggler)
@@ -9575,6 +9710,18 @@ local function OpusSettingsBuild()
 					rText(d.n, d.f, d.max or 64, d.cb)
 				elseif d.t == "action" then
 					rAction(d.n, d.b or "Выполнить", d.run)
+				elseif d.t == "players" then
+					-- Список игроков сервера: кнопка рядом с каждым ником.
+					local any = false
+					for _, plr in ipairs(Players:GetPlayers()) do
+						if plr ~= player then
+							any = true
+							rAction(plr.DisplayName .. "  @" .. plr.Name, d.b or "Смотреть", function()
+								if d.run then d.run(plr) end
+							end)
+						end
+					end
+					if not any then rNote("На сервере больше нет игроков.") end
 				end
 			end
 		else
@@ -9725,6 +9872,7 @@ local function OpusSettingsBuild()
 
 	backBtn.MouseButton1Click:Connect(function()
 		panel.Visible = false
+		if tabs[currentTab] then tabs[currentTab].page.Visible = true end
 	end)
 
 	bind(UIS.InputChanged, function(input)
@@ -9819,7 +9967,7 @@ local function OpusConfigsBuild()
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "SuperDash", "Dash",
-			"AntiAfk", "Spectate", "MenuScale", "UiVisuals",
+			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
@@ -10434,10 +10582,12 @@ OpusAntiCheat()
 
 
 -- ==========================================
--- Заставка запуска удалена: меню открывается сразу.
+-- Заставка запуска удалена: меню открывается сразу по центру
+-- и проигрывает стандартную анимацию раскрытия из осколков.
 -- Сохранённый масштаб меню применяем здесь.
 -- ==========================================
 UI.applyMenuScale()
+pcall(UI.shatterPlay, true)
 
 _G.OpusClientUnload = function()
 	isAlive = false
