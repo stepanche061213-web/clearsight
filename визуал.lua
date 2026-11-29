@@ -63,11 +63,11 @@ local OPUS = {
 		"OpusAntiCheatUnload", "OpusFlyStop", "OpusAntiflingRestore",
 	},
 	serviceKeys = {
-		Theme = true, FurryTheme = true, FurryPrevTheme = true, PngArt = true,
-		ArrayList = true, ShowMusicPlayer = true, NowPlayingWidget = true, SongLyrics = true,
+		Theme = true, PngArt = true,
+		ArrayList = true,
 		ClientSync = true, ChatNotifications = true, ChatRainbowNick = true, ChatStarNick = true,
-		StealSkinBtn = true, SyncDemoBtn = true,
-		EspNames = true, MusicLoop = true,
+		StealSkinBtn = true,
+		EspNames = true,
 		SkyboxId = true, CarSpeed = true, StretchRatio = true, GraffitiId = true,
 		PngArtId = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
@@ -76,10 +76,15 @@ local OPUS = {
 		BatFling = true, BatHit = true, EspHpBar = true,
 		BeautyEspHealth = true, BeautyEspNames = true, BeautyEspDist = true,
 		BeautyEspSkeleton = true, BeautyEspGlow = true,
+		BeautyEspStyle = true, BeautyEspAlpha = true, BeautyEspRange = true,
+		TargetEspShards = true,
 		WorldClouds = true, ParticleGlow = true,
 		ACAutoScan = true, ACBlockReports = true, ACKickGuard = true,
 		MigratedLegacy = true, AimIgnore = true, ModelType = true,
-		MenuScale = true, Panic = true,
+		MenuScale = true, Panic = true, EmotePreset = true,
+	BhopAutoJump = true,
+	HaloSpeed = true, HaloHeight = true,
+	CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
@@ -146,7 +151,6 @@ local DEFAULT_CFG = {
 	BatFling = true,
 	BatHit = true,
 	HpCounter = true,
-	AuraOrbs = false,
 	Trail = false,
 	TrailType = "Неон",
 	JumpCircle = false,
@@ -161,7 +165,6 @@ local DEFAULT_CFG = {
 	ESP = false,
 	Tracers = false,
 	CustomCrosshair = false,
-	ShowMusicPlayer = true,
 	Theme = "Steel Blue",
 
 	-- Параметры функций (шестерёнка на карточке)
@@ -174,6 +177,7 @@ local DEFAULT_CFG = {
 	FovValue = 108,
 	BhopMax = 48,
 	BhopBoost = 3.5,
+	BhopAutoJump = false,
 	DashDist = 26,
 	DashTime = 0.3,
 	SuperDashDist = 55,
@@ -181,19 +185,56 @@ local DEFAULT_CFG = {
 	EspNames = true,
 	EspHpBar = true,
 	EspColor = "#A0BEFF",
+	BeautyESP = false,
+	BeautyEspStyle = "Уголки",
+	BeautyEspColor = "#FF4D4D",
+	BeautyEspAlpha = 90,
+	BeautyEspRange = 600,
+	BeautyEspHealth = true,
+	BeautyEspNames = true,
+	BeautyEspDist = true,
+	BeautyEspSkeleton = true,
+	BeautyEspGlow = true,
+	TargetEspShards = false,
+	TargetEspColor = "",
 	TracerThick = 2,
 	TracerColor = "#A0BEFF",
 	TracerOrigin = "Низ экрана",
 	HitboxTrans = 65,
 	JumpCircleSize = 100,
 	TrailLife = 0.9,
+	-- Собственные цвета эффектов: "" = акцент темы (см. getVisualColor).
 	FxColor = "#6E91FF",
+	LightningColor = "",
+	ScannerColor = "",
+	MagicCircleColor = "",
+	CubesColor = "",
+	RainColor = "",
+	GridColor = "",
+	BlackHoleColor = "",
+	WingsColor = "",
+	HeadgearColor = "",
+	AuraColor = "",
+	TrailColor = "",
+	BottomColor = "",
+	JumpCircleColor = "",
+	PetsColor = "",
+	SelfChamsColor = "",
+	HitEffectColor = "",
+	DashColor = "",
+	StandColor = "",
 	Aura = false,
 	AuraType = "Спираль",
 	AuraSpeed = 100,
 	AuraScale = 100,
-	MusicVolume = 70,
-	MusicLoop = false,
+	BottomType = "Кольцо",
+	HaloSpeed = 100,
+	HaloHeight = 1.6,
+	CrystalCount = 6,
+	CrystalRadius = 2.6,
+	VfxScale = 100,
+	Emotes = false,
+	EmotePreset = "Floss",
 	SkyboxId = "rbxassetid://159454299",
 	GraffitiId = "rbxassetid://6882765159",
 	PngArtId = "rbxassetid://6882765159",
@@ -216,7 +257,6 @@ local DEFAULT_CFG = {
 	WmX = -99999, WmY = -99999,
 	AlX = -99999, AlY = -99999,
 	HpX = -99999, HpY = -99999,
-	NpX = -99999, NpY = -99999,
 	WdwX = -99999, WdwY = -99999,
 }
 
@@ -386,12 +426,14 @@ local function hexToColor3(hex, fallback)
 	return fallback or MAIN_COLOR
 end
 
-local function getVisualColor(offset)
+-- offset — фаза радуги, key — собственный ключ цвета функции в CFG:
+-- заданный вручную цвет важнее темы, пустая строка = акцент темы.
+local function getVisualColor(offset, key)
 	if CFG.RainbowMode then
 		return Color3.fromHSV(((os.clock() * 0.22) + (offset or 0)) % 1, 0.75, 1)
 	end
-	if CFG.FxColor then
-		return hexToColor3(CFG.FxColor, MAIN_COLOR)
+	if key then
+		return hexToColor3(CFG[key], MAIN_COLOR)
 	end
 	return MAIN_COLOR
 end
@@ -1262,30 +1304,21 @@ local function OpusSearchBuild()
 	SuperDash = "dash boost",
 	WallHop = "wall jump climb",
 	Antifling = "fling antifling",
-	Headgear = "hat halo crown horns headgear",
-	Wings = "wings angel demon",
+	Headgear = "hat halo crown horns headgear oreol ореол",
+	Wings = "wings angel demon cloak плащ крылья спин",
 	Trail = "trail trace",
 	Pets = "pet companion",
-	Aura = "aura glow",
-	Halo = "halo ring crown head glow",
-	Crystals = "crystals orbit gems diamonds",
-	EnergySphere = "sphere energy ring orb",
-	LightCloak = "cloak light ribbons cape",
-	GroundPulse = "pulse ground ring wave",
-	AuraOrbs = "aura orbs",
+	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы",
 	JumpCircle = "jump circle ring",
-	BottomCircle = "circle ring",
+	BottomCircle = "circle ring bottom pulse ground",
 	MagicCircle = "magic circle",
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
 	PngArt = "png art image",
 	ClientSync = "sync synchronization",
-	SyncDemoBtn = "sync demo test",
-	SyncStatusBtn = "sync status channel",
 	BeautyESP = "esp beauty beautiful box skeleton health",
 	WorldColor = "world color fog clouds atmosphere sky weather",
 	Particles = "particles sparks fire smoke dust snow stars emitter",
-	HideCoreGui = "hide roblox topbar coregui chat backpack icons",
 	CustomSkybox = "skybox sky",
 	SpaceNight = "space night stars",
 	NeonRain = "rain neon",
@@ -1294,10 +1327,8 @@ local function OpusSearchBuild()
 	FloatingCubes = "cubes floating",
 	GroundCards = "cards ground",
 	WorldParticles = "particles world",
-	FurryTheme = "theme furry",
 	RainbowMode = "rainbow theme",
 	ShadersPro = "shaders lighting graphics",
-	CustomLighting = "lighting brightness",
 	ScreenStretch = "stretch aspect screen",
 	HyperFOV = "fov zoom",
 	WorldScanner = "scanner scan list",
@@ -1308,9 +1339,6 @@ local function OpusSearchBuild()
 	ParticleText = "text particles dollars binary code one zero",
 	LimbFlow = "limbs flow",
 	HeadlessKorblox = "headless korblox",
-	NowPlayingWidget = "music now playing",
-	SongLyrics = "lyrics words",
-	ShowMusicPlayer = "music player",
 	CustomCrosshair = "crosshair aim",
 	HitEffectMyHits = "hit effect sound",
 	Arraylist = "arraylist list active",
@@ -1336,7 +1364,6 @@ local TAB_ALIAS = {
 	["Персонаж"] = "character",
 	["Бой и Мувмент"] = "combat movement",
 	["Темы"] = "themes colors",
-	["Музыка"] = "music",
 	["Разное"] = "misc other",
 	["Чат"] = "chat",
 	["Конфиги"] = "configs config presets save load files",
@@ -1957,7 +1984,7 @@ local function spawnLightningBolt(originPos)
 	local groundPos = hit and hit.Position or Vector3.new(strikeX, originPos.Y - 3, strikeZ)
 	local skyPos = groundPos + Vector3.new((math.random() - 0.5) * 15, 95, (math.random() - 0.5) * 15)
 
-	local col = getVisualColor(math.random() * 0.3)
+	local col = getVisualColor(math.random() * 0.3, "LightningColor")
 	local segments = 10
 	local prev = skyPos
 
@@ -2007,7 +2034,7 @@ local function spawnScannerPulse(centerPos)
 	pulse.Shape = Enum.PartType.Ball
 	pulse.Anchored, pulse.CanCollide, pulse.CanQuery = true, false, false
 	pulse.Material = Enum.Material.ForceField
-	pulse.Color = getVisualColor()
+	pulse.Color = getVisualColor(0, "ScannerColor")
 	pulse.Transparency = 0.2
 	pulse.Size = Vector3.new(2, 2, 2)
 	pulse.CFrame = CFrame.new(centerPos)
@@ -2332,7 +2359,7 @@ local function spawnJumpVisuals(char)
 			part.Shape = Enum.PartType.Cylinder
 			part.Anchored, part.CanCollide, part.CanQuery = true, false, false
 			part.Material = Enum.Material.Neon
-			part.Color = i == 1 and getVisualColor() or SECOND_COLOR
+			part.Color = i == 1 and getVisualColor(0, "JumpCircleColor") or SECOND_COLOR
 			part.Size = Vector3.new(0.05, 0.5, 0.5)
 			part.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
 
@@ -2438,7 +2465,7 @@ bind(UIS.InputBegan, function(input, gpe)
 		local att = Instance.new("Attachment", hrp)
 		local pe = Instance.new("ParticleEmitter", att)
 		pe.Texture = "rbxassetid://9119048717"
-		pe.Color = ColorSequence.new(getVisualColor())
+		pe.Color = ColorSequence.new(getVisualColor(0, "DashColor"))
 		pe.LightEmission = 1
 		pe.Rate = 300
 		pe.Lifetime = NumberRange.new(0.25)
@@ -2669,6 +2696,28 @@ do
 		CFG.MigratedLegacy = true
 		saveConfig()
 	end
+
+	-- Миграция одиночных ключей эффектов в типы объединённых карточек:
+	-- Ореол → Головное, Плащ света → Крылья, Кристаллы/Энергосфера/Орбы → Аура,
+	-- Пульс земли → Эффекты под ногами.
+	if CFG.Halo then
+		CFG.Headgear, CFG.HeadType, CFG.Halo = true, "Ореол", false
+	end
+	if CFG.LightCloak then
+		CFG.Wings, CFG.WingType, CFG.LightCloak = true, "Плащ света", false
+	end
+	if CFG.Crystals then
+		CFG.Aura, CFG.AuraType, CFG.Crystals = true, "Кристаллы", false
+	end
+	if CFG.EnergySphere then
+		CFG.Aura, CFG.AuraType, CFG.EnergySphere = true, "Энергосфера", false
+	end
+	if CFG.AuraOrbs then
+		CFG.Aura, CFG.AuraType, CFG.AuraOrbs = true, "Орбы", false
+	end
+	if CFG.GroundPulse then
+		CFG.BottomCircle, CFG.BottomType, CFG.GroundPulse = true, "Пульс земли", false
+	end
 end
 
 -- ==========================================
@@ -2766,18 +2815,17 @@ local function OpusTabsCardsBuild()
 
 	addCard(tabChar, "Rainbow RGB", "Плавное радужное переливание абсолютно всех эффектов.", "RainbowMode")
 	addCard(tabChar, "Self Chams", "Прозрачный силуэт персонажа с яркой неоновой обводкой.", "SelfChams", rebuildCharacterVisuals)
-	addCard(tabChar, "Крылья", "Ангел, тьма, свет или демон — тип выбирается в настройках.", "Wings", function(on)
+	addCard(tabChar, "Крылья и плащ", "Ангел, тьма, свет, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
 		rebuildCharacterVisuals()
 		if _G.OpusRebuildP2 then _G.OpusRebuildP2() end
 	end)
-	addCard(tabChar, "Головное", "Нимб, шляпа, корона или рога — тип выбирается в настройках.", "Headgear", function(on)
+	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога или ореол — тип выбирается в настройках.", "Headgear", function(on)
 		rebuildCharacterVisuals()
 		if _G.OpusRebuildP2 then _G.OpusRebuildP2() end
 	end)
 	addCard(tabChar, "Питомец", "Смайлик или заяц — тип выбирается в настройках.", "Pets", function(on)
 		if _G.OpusRebuildP2 then _G.OpusRebuildP2() end
 	end)
-	addCard(tabChar, "Aura Orbs", "Четыре светящихся сгустка энергии со шлейфом.", "AuraOrbs")
 	addCard(tabChar, "Шлейф", "Неон, силуэт, дым или кристаллы — тип выбирается в настройках.", "Trail", function(on)
 		rebuildCharacterVisuals()
 		if _G.OpusRebuildP3FX then _G.OpusRebuildP3FX() end
@@ -2790,7 +2838,7 @@ local function OpusTabsCardsBuild()
 	addCard(tabCombat, "BunnyHop", "Разгон на прыжках: каждый прыжок на ходу добавляет скорость до предела. Скорость держится, пока бежишь.", "Bhop", function(on) if onBhopChanged then onBhopChanged(on) end end)
 	addCard(tabCombat, "Fly", "Свободный полёт: WASD по камере, Space вверх, LeftShift вниз. Скорость — в шестерёнке.", "Fly", function(on) if not on and _G.OpusFlyStop then _G.OpusFlyStop() end end)
 	addCard(tabCombat, "Smooth Dash", "Плавный рывок на LeftCtrl + WASD с потоком ветра.", "Dash")
-	addCard(tabCombat, "Player ESP", "Подсветка всех игроков и NPC сквозь стены + HP.", "ESP", function(on) if on then refreshTrackedModels() end end)
+	addCard(tabCombat, "ESP", "Подсветка моделей, 2D-рамка и Target ESP — режимы и цвета в настройках (···).", "ESP", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Tracers", "Линии от низа экрана к каждому противнику.", "Tracers", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Spin Crosshair", "Кастомный вращающийся неоновый прицел.", "CustomCrosshair")
 end
@@ -3118,27 +3166,10 @@ local function applyColorTheme(preset, silent)
 	if not silent then
 		CFG.RainbowMode = false
 	end
-	local prevTheme = CFG.Theme
 	CFG.Theme = preset.name
-
-	-- FxColor следует за темой, пока пользователь не задал свой цвет вручную:
-	-- совпадение с акцентом предыдущей темы (или дефолт) значит «цвет эффектов = цвет темы».
-	local fxFollowsTheme = CFG.FxColor == nil or CFG.FxColor == DEFAULT_CFG.FxColor
-	if not fxFollowsTheme then
-		for _, p in ipairs(COLOR_THEMES) do
-			if p.name == prevTheme and CFG.FxColor == colorToHex(p.main) then
-				fxFollowsTheme = true
-				break
-			end
-		end
-	end
 
 	MAIN_COLOR = preset.main
 	SECOND_COLOR = preset.second
-
-	if fxFollowsTheme then
-		CFG.FxColor = colorToHex(preset.main)
-	end
 
 	THEME.bgTop = preset.bgTop
 	THEME.bgBottom = preset.bgBottom
@@ -3259,447 +3290,6 @@ if CFG.Theme and CFG.Theme ~= "Steel Blue" then
 	end
 end
 
--- ==========================================
--- 9. МОДУЛЬ МУЗЫКИ И СТРОГИЙ МИНИ-ПЛЕЕР СПРАВА СНИЗУ
--- ==========================================
-local musicSound = SoundService:FindFirstChild("OpusMusicPlayerSound") or Instance.new("Sound", SoundService)
-musicSound.Name = "OpusMusicPlayerSound"
-musicSound.Volume = (CFG.MusicVolume or 70) / 100
-musicSound.Looped = CFG.MusicLoop or false
-
-local playlist = {
-	{ name = "Track 01 - Phonk", path = "rbxassetid://1848354536" },
-	{ name = "Track 02 - Synthwave", path = "rbxassetid://1837879082" },
-}
-local currentIndex = 1
-local isPlaying = false
-local isLooping = CFG.MusicLoop or false
-
-local function resolveSoundId(rawPath)
-	local clean = rawPath:gsub("^%s+", ""):gsub("%s+$", "")
-	if clean == "" then return nil end
-	if clean:match("^%d+$") then return "rbxassetid://" .. clean end
-	if clean:find("^rbxassetid://") or clean:find("^rbxasset://") then return clean end
-
-	local parts = {}
-	for part in clean:gmatch("[^%.%/]+") do table.insert(parts, part) end
-
-	local currentObj = game
-	if parts[1] then
-		local firstLower = parts[1]:lower()
-		if firstLower == "game" then table.remove(parts, 1)
-		elseif firstLower == "workspace" then currentObj = workspace; table.remove(parts, 1) end
-	end
-
-	for _, partName in ipairs(parts) do
-		if currentObj then currentObj = currentObj:FindFirstChild(partName) end
-	end
-	if currentObj and currentObj:IsA("Sound") and currentObj.SoundId ~= "" then
-		return currentObj.SoundId, currentObj.Name
-	end
-
-	local found = workspace:FindFirstChild(clean, true)
-		or SoundService:FindFirstChild(clean, true)
-		or game:GetService("ReplicatedStorage"):FindFirstChild(clean, true)
-	if found and found:IsA("Sound") and found.SoundId ~= "" then
-		return found.SoundId, found.Name
-	end
-	return nil
-end
-
-local rebuildPlaylistUI, playTrack
-local tabMusic, nameInput, pathInput
-
--- Мини-плеер и вкладка «Музыка»: кнопки, плейлист и карточки треков.
-local function OpusMusicBuild()
-	UI.playerFrame = Instance.new("Frame", gui)
-	UI.playerFrame.Name = "OpusMiniPlayer"
-	UI.playerFrame.AnchorPoint = Vector2.new(1, 1)
-	UI.playerFrame.Position = UDim2.new(1, -14, 1, -14)
-	UI.playerFrame.Size = UDim2.fromOffset(260, 78)
-	themeBg(UI.playerFrame, "bgBottom")
-	UI.playerFrame.BackgroundTransparency = 0.04
-	UI.playerFrame.Visible = CFG.ShowMusicPlayer
-	UI.playerFrame.Active = true
-	UI.playerFrame.Draggable = true
-	corner(UI.playerFrame, 5)
-	UI.plStroke = stroke(UI.playerFrame, THEME.stroke, 0.15, 1)
-
-	UI.trackTitleLbl = Instance.new("TextLabel", UI.playerFrame)
-	UI.trackTitleLbl.Position = UDim2.fromOffset(10, 7)
-	UI.trackTitleLbl.Size = UDim2.new(1, -20, 0, 16)
-	UI.trackTitleLbl.BackgroundTransparency = 1
-	UI.trackTitleLbl.Font = Enum.Font.GothamMedium
-	UI.trackTitleLbl.TextSize = 12
-	UI.trackTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	UI.trackTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	themeText(UI.trackTitleLbl, "text")
-	UI.trackTitleLbl.Text = "Ожидание трека"
-
-	UI.trackTimeLbl = Instance.new("TextLabel", UI.playerFrame)
-	UI.trackTimeLbl.Position = UDim2.fromOffset(10, 23)
-	UI.trackTimeLbl.Size = UDim2.new(1, -20, 0, 12)
-	UI.trackTimeLbl.BackgroundTransparency = 1
-	UI.trackTimeLbl.Font = Enum.Font.Gotham
-	UI.trackTimeLbl.TextSize = 10
-	UI.trackTimeLbl.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(UI.trackTimeLbl, "sub")
-	UI.trackTimeLbl.Text = "00:00 / 00:00  ·  70%"
-
-	UI.progBg = Instance.new("TextButton", UI.playerFrame)
-	UI.progBg.Position = UDim2.fromOffset(10, 40)
-	UI.progBg.Size = UDim2.new(1, -20, 0, 4)
-	themeBg(UI.progBg, "off")
-	UI.progBg.AutoButtonColor = false
-	UI.progBg.Text = ""
-	corner(UI.progBg, 2)
-
-	UI.progFill = Instance.new("Frame", UI.progBg)
-	UI.progFill.Size = UDim2.fromScale(0, 1)
-	themeBg(UI.progFill, "accent")
-	corner(UI.progFill, 2)
-
-	UI.progBg.InputBegan:Connect(function(inp)
-		if inp.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-		if musicSound.TimeLength > 0 then
-			local rel = math.clamp((inp.Position.X - UI.progBg.AbsolutePosition.X) / math.max(UI.progBg.AbsoluteSize.X, 1), 0, 1)
-			musicSound.TimePosition = rel * musicSound.TimeLength
-		end
-	end)
-
-	UI.ctrlHolder = Instance.new("Frame", UI.playerFrame)
-	UI.ctrlHolder.Position = UDim2.fromOffset(10, 50)
-	UI.ctrlHolder.Size = UDim2.new(1, -20, 0, 20)
-	UI.ctrlHolder.BackgroundTransparency = 1
-
-	UI.ctrlLayout = Instance.new("UIListLayout", UI.ctrlHolder)
-	UI.ctrlLayout.FillDirection = Enum.FillDirection.Horizontal
-	UI.ctrlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-	UI.ctrlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	UI.ctrlLayout.Padding = UDim.new(0, 4)
-
-	local function makeCtrlBtn(txt, w)
-		local b = Instance.new("TextButton", UI.ctrlHolder)
-		b.Size = UDim2.fromOffset(w or 36, 20)
-		themeBg(b, "card")
-		b.Font = Enum.Font.GothamMedium
-		b.TextSize = 10
-		themeText(b, "text")
-		b.Text = txt
-		corner(b, 3)
-		stroke(b, THEME.stroke, 0.3, 1)
-		return b
-	end
-
-	UI.btnPrev = makeCtrlBtn("|<", 30)
-	UI.btnPlay = makeCtrlBtn("PLAY", 48)
-	UI.btnNext = makeCtrlBtn(">|", 30)
-	UI.btnLoop = makeCtrlBtn("LOOP", 42)
-	if isLooping then UI.btnLoop.TextColor3 = THEME.accent end
-	UI.btnVolDown = makeCtrlBtn("VOL -", 40)
-	UI.btnVolUp = makeCtrlBtn("VOL +", 40)
-
-	playTrack = function(index)
-		if #playlist == 0 then
-			musicSound:Stop()
-			isPlaying = false
-			UI.btnPlay.Text = "PLAY"
-			UI.trackTitleLbl.Text = "Плейлист пуст"
-			return
-		end
-		if index < 1 then index = #playlist end
-		if index > #playlist then index = 1 end
-		currentIndex = index
-
-		local item = playlist[currentIndex]
-		local resolvedId = resolveSoundId(item.path)
-		if not resolvedId then
-			musicSound:Stop()
-			isPlaying = false
-			UI.btnPlay.Text = "PLAY"
-			UI.trackTitleLbl.Text = "Звук не найден: " .. item.name
-			showToast("Не найден звук: " .. item.name, false)
-			if rebuildPlaylistUI then rebuildPlaylistUI() end
-			return
-		end
-		musicSound.SoundId = resolvedId
-		musicSound.TimePosition = 0
-		musicSound:Play()
-		isPlaying = true
-		UI.btnPlay.Text = "PAUSE"
-		UI.trackTitleLbl.Text = string.format("%02d. %s", currentIndex, item.name)
-		if rebuildPlaylistUI then rebuildPlaylistUI() end
-	end
-
-	UI.btnPlay.MouseButton1Click:Connect(function()
-		if #playlist == 0 then return end
-		if isPlaying then
-			musicSound:Pause()
-			isPlaying = false
-			UI.btnPlay.Text = "PLAY"
-		else
-			if musicSound.SoundId == "" then playTrack(currentIndex)
-			else musicSound:Resume(); isPlaying = true; UI.btnPlay.Text = "PAUSE" end
-		end
-	end)
-	UI.btnPrev.MouseButton1Click:Connect(function() playTrack(currentIndex - 1) end)
-	UI.btnNext.MouseButton1Click:Connect(function() playTrack(currentIndex + 1) end)
-	UI.btnLoop.MouseButton1Click:Connect(function()
-		isLooping = not isLooping
-		musicSound.Looped = isLooping
-		CFG.MusicLoop = isLooping
-		saveConfig()
-		UI.btnLoop.TextColor3 = isLooping and THEME.accent or THEME.text
-		showToast("Loop", isLooping)
-	end)
-	UI.btnVolDown.MouseButton1Click:Connect(function()
-		musicSound.Volume = math.clamp(musicSound.Volume - 0.1, 0, 2)
-		CFG.MusicVolume = math.floor(musicSound.Volume * 100 + 0.5)
-	end)
-	UI.btnVolUp.MouseButton1Click:Connect(function()
-		musicSound.Volume = math.clamp(musicSound.Volume + 0.1, 0, 2)
-		CFG.MusicVolume = math.floor(musicSound.Volume * 100 + 0.5)
-	end)
-	bind(musicSound.Ended, function()
-		if not isLooping and isPlaying then playTrack(currentIndex + 1) end
-	end)
-
-	tabMusic = createTab("Музыка", "")
-
-	local inputCard = Instance.new("Frame", tabMusic.page)
-	inputCard.LayoutOrder = 1
-	themeBg(inputCard, "card")
-	corner(inputCard, 4)
-	stroke(inputCard, THEME.stroke, 0.25, 1)
-
-	nameInput = Instance.new("TextBox", inputCard)
-	nameInput.Position = UDim2.fromOffset(8, 6)
-	nameInput.Size = UDim2.new(1, -16, 0, 20)
-	themeBg(nameInput, "bgBottom")
-	nameInput.Font = Enum.Font.Gotham
-	nameInput.TextSize = 11
-	themeText(nameInput, "text")
-	nameInput.PlaceholderText = "Название трека..."
-	nameInput.PlaceholderColor3 = THEME.sub
-	nameInput.ClearTextOnFocus = false
-	nameInput.Text = ""
-	corner(nameInput, 3)
-
-	pathInput = Instance.new("TextBox", inputCard)
-	pathInput.Position = UDim2.fromOffset(8, 30)
-	pathInput.Size = UDim2.new(1, -16, 0, 20)
-	themeBg(pathInput, "bgBottom")
-	pathInput.Font = Enum.Font.Gotham
-	pathInput.TextSize = 11
-	themeText(pathInput, "accent")
-	pathInput.PlaceholderText = "Путь (workspace.Sound) или ID..."
-	pathInput.PlaceholderColor3 = THEME.sub
-	pathInput.ClearTextOnFocus = false
-	pathInput.Text = ""
-	corner(pathInput, 3)
-
-	local addTrackCard = Instance.new("TextButton", tabMusic.page)
-	addTrackCard.LayoutOrder = 2
-	themeBg(addTrackCard, "card")
-	addTrackCard.AutoButtonColor = false
-	addTrackCard.Text = ""
-	corner(addTrackCard, 4)
-	stroke(addTrackCard, THEME.stroke, 0.25, 1)
-
-	local addTitle = Instance.new("TextLabel", addTrackCard)
-	addTitle.Position = UDim2.fromOffset(10, 7)
-	addTitle.Size = UDim2.new(1, -20, 0, 16)
-	addTitle.BackgroundTransparency = 1
-	addTitle.Font = Enum.Font.GothamMedium
-	addTitle.TextSize = 12
-	addTitle.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(addTitle, "text")
-	addTitle.Text = "+ Добавить в плейлист"
-
-	local addDesc = Instance.new("TextLabel", addTrackCard)
-	addDesc.Position = UDim2.fromOffset(10, 24)
-	addDesc.Size = UDim2.new(1, -20, 0, 26)
-	addDesc.BackgroundTransparency = 1
-	addDesc.Font = Enum.Font.Gotham
-	addDesc.TextSize = 10
-	addDesc.TextWrapped = true
-	addDesc.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(addDesc, "sub")
-	addDesc.Text = "Добавить указанный путь или ID в список треков."
-
-	local scanCard = Instance.new("TextButton", tabMusic.page)
-	scanCard.LayoutOrder = 3
-	themeBg(scanCard, "card")
-	scanCard.AutoButtonColor = false
-	scanCard.Text = ""
-	corner(scanCard, 4)
-	stroke(scanCard, THEME.stroke, 0.25, 1)
-
-	local scanTitle = Instance.new("TextLabel", scanCard)
-	scanTitle.Position = UDim2.fromOffset(10, 7)
-	scanTitle.Size = UDim2.new(1, -20, 0, 16)
-	scanTitle.BackgroundTransparency = 1
-	scanTitle.Font = Enum.Font.GothamMedium
-	scanTitle.TextSize = 12
-	scanTitle.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(scanTitle, "text")
-	scanTitle.Text = "Сканировать звуки игры"
-
-	local scanDesc = Instance.new("TextLabel", scanCard)
-	scanDesc.Position = UDim2.fromOffset(10, 24)
-	scanDesc.Size = UDim2.new(1, -20, 0, 26)
-	scanDesc.BackgroundTransparency = 1
-	scanDesc.Font = Enum.Font.Gotham
-	scanDesc.TextSize = 10
-	scanDesc.TextWrapped = true
-	scanDesc.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(scanDesc, "sub")
-	scanDesc.Text = "Найти все объекты Sound в Workspace и SoundService."
-
-	tabMusic.count = 3
-	addCard(tabMusic, "Окно плеера", "Отображать компактный плеер в правом нижнем углу.", "ShowMusicPlayer", function(on)
-		UI.playerFrame.Visible = on
-	end)
-
-	local trackCards = {}
-	rebuildPlaylistUI = function()
-		for _, c in ipairs(trackCards) do
-			if c and c.Parent then c:Destroy() end
-		end
-		table.clear(trackCards)
-
-		for idx, item in ipairs(playlist) do
-			local isCurrent = (idx == currentIndex and isPlaying)
-			local tCard = Instance.new("TextButton", tabMusic.page)
-			tCard.LayoutOrder = 10 + idx
-			themeBg(tCard, "card")
-			tCard.AutoButtonColor = false
-			tCard.Text = ""
-			corner(tCard, 4)
-			stroke(tCard, isCurrent and THEME.accent or THEME.stroke, isCurrent and 0.1 or 0.25, 1)
-
-			local tName = Instance.new("TextLabel", tCard)
-			tName.Position = UDim2.fromOffset(10, 7)
-			tName.Size = UDim2.new(1, -42, 0, 16)
-			tName.BackgroundTransparency = 1
-			tName.Font = Enum.Font.GothamMedium
-			tName.TextSize = 12
-			tName.TextXAlignment = Enum.TextXAlignment.Left
-			tName.TextTruncate = Enum.TextTruncate.AtEnd
-			tName.TextColor3 = isCurrent and THEME.accent or THEME.text
-			tName.Text = string.format("%02d. %s", idx, item.name)
-
-			local tPath = Instance.new("TextLabel", tCard)
-			tPath.Position = UDim2.fromOffset(10, 24)
-			tPath.Size = UDim2.new(1, -42, 0, 24)
-			tPath.BackgroundTransparency = 1
-			tPath.Font = Enum.Font.Gotham
-			tPath.TextSize = 10
-			tPath.TextWrapped = true
-			tPath.TextXAlignment = Enum.TextXAlignment.Left
-			themeText(tPath, "sub")
-			tPath.Text = item.path
-
-			local delBtn = Instance.new("TextButton", tCard)
-			delBtn.Position = UDim2.new(1, -28, 0, 7)
-			delBtn.Size = UDim2.fromOffset(20, 20)
-			themeBg(delBtn, "bgBottom")
-			delBtn.Font = Enum.Font.GothamMedium
-			delBtn.TextSize = 10
-			themeText(delBtn, "sub")
-			delBtn.Text = "X"
-			corner(delBtn, 3)
-
-			delBtn.MouseButton1Click:Connect(function()
-				local wasCurrent = (idx == currentIndex)
-				local wasPlaying = isPlaying
-				table.remove(playlist, idx)
-				if idx < currentIndex then currentIndex -= 1 end
-				if currentIndex > #playlist then currentIndex = math.max(1, #playlist) end
-
-				if #playlist == 0 then
-					musicSound:Stop()
-					musicSound.SoundId = ""
-					isPlaying = false
-					UI.btnPlay.Text = "PLAY"
-					UI.trackTitleLbl.Text = "Плейлист пуст"
-					rebuildPlaylistUI()
-				elseif wasCurrent then
-					musicSound:Stop()
-					musicSound.SoundId = ""
-					isPlaying = false
-					UI.btnPlay.Text = "PLAY"
-					if wasPlaying then
-						playTrack(currentIndex)
-					else
-						rebuildPlaylistUI()
-					end
-				else
-					rebuildPlaylistUI()
-				end
-				showToast("Трек удален", false)
-			end)
-
-			tCard.MouseButton1Click:Connect(function()
-				playTrack(idx)
-				playSound(true)
-			end)
-
-			table.insert(trackCards, tCard)
-		end
-	end
-
-	addTrackCard.MouseButton1Click:Connect(function()
-		local rawPath = pathInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
-		if rawPath == "" then return end
-		local resolvedId, autoName = resolveSoundId(rawPath)
-		if not resolvedId then
-			showToast("Звук не найден: " .. rawPath, false)
-			return
-		end
-		local customName = nameInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
-		if customName == "" then customName = autoName or ("Track " .. tostring(#playlist + 1)) end
-
-		table.insert(playlist, { name = customName, path = rawPath })
-		pathInput.Text = ""
-		nameInput.Text = ""
-		rebuildPlaylistUI()
-		playTrack(#playlist)
-		playSound(true)
-	end)
-
-	scanCard.MouseButton1Click:Connect(function()
-		local added = 0
-		for _, container in ipairs({workspace, SoundService, game:GetService("ReplicatedStorage")}) do
-			for _, obj in ipairs(container:GetDescendants()) do
-				-- Лимит на весь обход, не только на один контейнер.
-				if added >= 12 then break end
-				if obj:IsA("Sound") and obj.SoundId ~= "" and obj ~= musicSound and obj ~= clickSound then
-					local full = obj:GetFullName()
-					local dup = false
-					for _, item in ipairs(playlist) do
-						if item.path == full then dup = true break end
-					end
-					if not dup then
-						table.insert(playlist, { name = obj.Name, path = full })
-						added += 1
-					end
-				end
-			end
-			if added >= 12 then break end
-		end
-		rebuildPlaylistUI()
-		showToast("Найдено: " .. added, added > 0)
-	end)
-
-	rebuildPlaylistUI()
-end
-OpusMusicBuild()
-
-local function fmtTime(sec)
-	sec = math.max(0, math.floor(sec or 0))
-	return string.format("%02d:%02d", math.floor(sec / 60), sec % 60)
-end
 
 -- ==========================================
 -- 10. ЕДИНЫЙ ГЛАВНЫЙ ЦИКЛ RENDERSTEPPED (БЕЗ ЛИШНИХ ЗАПИСЕЙ В ОТКЛЮЧЕННЫЕ ОБЪЕКТЫ)
@@ -3790,7 +3380,6 @@ local visActive = {
 	FloatingCubes = false,
 	NeonRain = false,
 	SmileyPet = false,
-	AuraOrbs = false,
 }
 
 -- connections/threads — массивы с числовыми индексами: мёртвые записи не
@@ -3865,9 +3454,10 @@ bind(RunService.RenderStepped, function(dt)
 			if hum.MoveDirection.Magnitude > 0.05 then
 				bhopIdle = 0
 				if hum.WalkSpeed < cap then hum.WalkSpeed = cap end
-				-- Автопрыжок: пока двигаешься (WASD) — прыгаем сразу,
-				-- как встали на землю. Остановился — прыжки прекращаются.
-				if hum.FloorMaterial ~= Enum.Material.Air then
+				-- Автопрыжок — только по тумблеру «Автоматически прыгать»:
+				-- включён — прыгаем сразу, как встали на землю при движении (WASD);
+				-- выключен — прыгает сам игрок, модуль лишь ускоряет прыжки.
+				if CFG.BhopAutoJump and hum.FloorMaterial ~= Enum.Material.Air then
 					hum.Jump = true
 				end
 			else
@@ -3900,7 +3490,7 @@ bind(RunService.RenderStepped, function(dt)
 			local count = #ring
 			local segLen = 2 * math.pi * radius / count * 1.08
 			local tilt = CFrame.Angles(math.rad(25 * r), now * (0.6 + r * 0.25) * (r % 2 == 0 and 1 or -1), math.rad(15))
-			local rColor = getVisualColor(r * 0.2)
+			local rColor = getVisualColor(r * 0.2, "BlackHoleColor")
 			for i, seg in ipairs(ring) do
 				local ang = (i - 1) / count * math.pi * 2
 				seg.Size = Vector3.new(2.2, 1.2, segLen)
@@ -3950,7 +3540,7 @@ bind(RunService.RenderStepped, function(dt)
 			local yBob = math.sin(now * 2 + i) * 2.5
 			local pos = hrp.Position + Vector3.new(math.cos(a) * m.dist, m.height + yBob, math.sin(a) * m.dist)
 			m.part.CFrame = CFrame.new(pos) * CFrame.Angles(now + i, now * 0.7, 0)
-			m.part.Color = getVisualColor(i * 0.08)
+			m.part.Color = getVisualColor(i * 0.08, "CubesColor")
 			m.part.Transparency = 0.2
 		end
 	elseif visActive.FloatingCubes then
@@ -3967,7 +3557,7 @@ bind(RunService.RenderStepped, function(dt)
 				drop.offset = Vector3.new((math.random() - 0.5) * 90, 35, (math.random() - 0.5) * 90)
 			end
 			drop.part.CFrame = CFrame.new(camPos + drop.offset)
-			drop.part.Color = i % 2 == 0 and col or SECOND_COLOR
+			drop.part.Color = i % 2 == 0 and getVisualColor(0, "RainColor") or SECOND_COLOR
 			drop.part.Transparency = 0.25
 		end
 	elseif visActive.NeonRain then
@@ -3979,8 +3569,8 @@ bind(RunService.RenderStepped, function(dt)
 	if CFG.CyberGridWorld then
 		for obj, box in pairs(gridBoxes) do
 			if obj and obj.Parent and box and box.Parent then
-				box.Color3 = col
-				box.SurfaceColor3 = col2
+				box.Color3 = getVisualColor(0, "GridColor")
+				box.SurfaceColor3 = getVisualColor(0.35, "GridColor")
 			else
 				if box then box:Destroy() end
 				gridBoxes[obj] = nil
@@ -4099,13 +3689,16 @@ bind(RunService.RenderStepped, function(dt)
 	-- 9. Персонаж, Смайлик и Орбиты
 	if char then
 		local hl = char:FindFirstChild("SelfChams")
-		if hl then hl.FillColor, hl.OutlineColor = col, col end
+		if hl then
+			local chamsCol = getVisualColor(0, "SelfChamsColor")
+			hl.FillColor, hl.OutlineColor = chamsCol, chamsCol
+		end
 		if charExtras then
 			for _, p in ipairs(charExtras:GetChildren()) do
 				if p:IsA("BasePart") and p.Name == "ColorPart" then p.Color = col end
 			end
 		end
-		if charTrail then charTrail.Color = ColorSequence.new(col, SECOND_COLOR) end
+		if charTrail then charTrail.Color = ColorSequence.new(getVisualColor(0, "TrailColor"), SECOND_COLOR) end
 		for _, w in ipairs(wingParts) do
 			local flap = math.sin(now * 3.5 + w.idx * 0.3) * math.rad(16)
 			w.weld.C0 = w.base * CFrame.Angles(0, w.side * flap, 0)
@@ -4226,19 +3819,6 @@ bind(RunService.RenderStepped, function(dt)
 		clearEsp()
 	end
 
-	-- 11. Мини-плеер
-	if UI.playerFrame.Visible then
-		UI.plStroke.Color = col
-		UI.progFill.BackgroundColor3 = col
-		UI.btnPlay.BackgroundColor3 = isPlaying and col or THEME.card
-
-		local cur = musicSound.TimePosition
-		local len = musicSound.TimeLength
-		local ratio = (len > 0) and math.clamp(cur / len, 0, 1) or 0
-		UI.progFill.Size = UDim2.fromScale(ratio, 1)
-		UI.trackTimeLbl.Text = string.format("%s / %s  •  Громк: %d%%", fmtTime(cur), fmtTime(len), math.floor(musicSound.Volume * 100 + 0.5))
-	end
-
 	-- 12. 3D-Превью персонажа в меню
 	if UI.window.Visible then
 		if not cloneModel or not cloneModel.Parent then
@@ -4258,7 +3838,7 @@ bind(RunService.RenderStepped, function(dt)
 					if p and p.Parent then
 						if CFG.SelfChams then
 							p.Material = Enum.Material.ForceField
-							p.Color = col
+							p.Color = getVisualColor(0, "SelfChamsColor")
 							p.Transparency = 0.35
 						else
 							p.Material = mat
@@ -4269,20 +3849,20 @@ bind(RunService.RenderStepped, function(dt)
 				end
 				for _, item in ipairs(chamsShells) do
 					if item.shell and item.shell.Parent then
-						item.shell.Color = col
+						item.shell.Color = getVisualColor(0, "SelfChamsColor")
 						item.shell.Transparency = CFG.SelfChams and 0.65 or 1
 					end
 				end
 
 				if pHalo then
 					pHalo.CFrame = cHead.CFrame * CFrame.new(0, 1.45, 0) * CFrame.Angles(0, 0, math.rad(90))
-					pHalo.Color = col
+					pHalo.Color = getVisualColor(0, "HeadgearColor")
 					pHalo.Transparency = (CFG.Headgear and CFG.HeadType == "Нимб") and 0 or 1
 				end
 
 				for i, disk in ipairs(pHatDisks) do
 					disk.CFrame = cHead.CFrame * CFrame.new(0, 0.75 + i * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90))
-					disk.Color = col
+					disk.Color = getVisualColor(0, "HeadgearColor")
 					disk.Transparency = (CFG.Headgear and CFG.HeadType == "Шляпа") and 0.3 or 1
 				end
 
@@ -4290,7 +3870,7 @@ bind(RunService.RenderStepped, function(dt)
 					local flap = math.sin(now * 3.5 + w.idx * 0.3) * math.rad(16)
 					w.part.CFrame = cTorso.CFrame * CFrame.new(w.side * (0.35 + w.idx * 0.32), 0.7 - w.idx * 0.2, 0.6)
 						* CFrame.Angles(0, w.side * (math.rad(65) + flap), w.side * math.rad(18 - w.idx * 7))
-					w.part.Color = col
+					w.part.Color = getVisualColor(0, "WingsColor")
 					w.part.Transparency = (CFG.Wings and CFG.WingType == "Ангел") and 0.15 or 1
 				end
 
@@ -4298,8 +3878,8 @@ bind(RunService.RenderStepped, function(dt)
 					local ang = now * 2.5 + (i * math.pi / 2)
 					local yOff = math.sin(now * 3 + i) * 1.5
 					orb.CFrame = CFrame.new(math.cos(ang) * 2.6, yOff, math.sin(ang) * 2.6)
-					orb.Color = getVisualColor(i * 0.15)
-					orb.Transparency = CFG.AuraOrbs and 0 or 1
+					orb.Color = getVisualColor(i * 0.15, "AuraColor")
+					orb.Transparency = (CFG.Aura and CFG.AuraType == "Орбы") and 0 or 1
 				end
 
 				local sealCenter = Vector3.new(0, -2.9, 0)
@@ -4312,7 +3892,7 @@ bind(RunService.RenderStepped, function(dt)
 						local ang = (i - 0.5) / 6 * math.pi * 2 + rot
 						part.Size = Vector3.new(0.14, 0.05, edge)
 						part.CFrame = CFrame.new(sealCenter) * CFrame.Angles(0, ang, 0) * CFrame.new(apothem, 0, 0)
-						part.Color = g == 1 and col or col2
+						part.Color = g == 1 and getVisualColor(0, "MagicCircleColor") or getVisualColor(0.35, "MagicCircleColor")
 						part.Transparency = CFG.MagicCircle and 0.1 or 1
 					end
 				end
@@ -4332,7 +3912,7 @@ bind(RunService.RenderStepped, function(dt)
 				end
 
 				local activeCount = 0
-				for _, k in ipairs({"SelfChams", "Wings", "Headgear", "Pets", "AuraOrbs", "MagicCircle"}) do
+				for _, k in ipairs({"SelfChams", "Wings", "Headgear", "Pets", "Aura", "MagicCircle"}) do
 					if CFG[k] then activeCount += 1 end
 				end
 				UI.prevStatus.Text = string.format("Активно на скине: %d / 6", activeCount)
@@ -4581,16 +4161,7 @@ local function OpusPart1Build()
 		end
 	end)
 
-	-- Синхронизация тумблера «Фурри» при ручном выборе другой темы (микс без рассинхрона)
-	OPUS.tick(function()
-		if CFG.FurryTheme and CFG.Theme ~= "Furry" then
-			CFG.FurryTheme = false
-			refreshAllCards()
-			saveConfig()
-		end
-	end)
-
-	-- 3. ТЕМА «ФУРРИ» (Ч/Б) И PNG-АРТ В МЕНЮ
+	-- 3. PNG-АРТ: карточка во вкладке «Разное», путь/ID — в настройках (···)
 	local pngArt = Instance.new("ImageLabel", gui)
 	pngArt.AnchorPoint = Vector2.new(0, 1)
 	pngArt.Position = UDim2.new(0, 14, 1, -14)
@@ -4600,92 +4171,23 @@ local function OpusPart1Build()
 	pngArt.Image = OPUS.resolveAsset(CFG.PngArtId) or "rbxassetid://6882765159"
 	pngArt.Visible = CFG.PngArt
 
-	addCard(tabThemes, "PNG Арт", "Отображает кастомный PNG-арт на экране и в меню.", "PngArt", function(on)
+	addCard(tabs["Разное"] or createTab("Разное", ""), "PNG Арт", "Кастомный PNG-арт на экране и в меню. Путь/ID — в настройках (···).", "PngArt", function(on)
 		pngArt.Visible = on
 	end)
 
-	-- Путь/ID PNG-арта: ввод сохраняется в конфиг и применяется сразу
-	tabThemes.count += 1
-	local pngIdCard = Instance.new("Frame", tabThemes.page)
-	pngIdCard.LayoutOrder = tabThemes.count
-	themeBg(pngIdCard, "card")
-	pngIdCard.BackgroundTransparency = 0
-	corner(pngIdCard, 10)
-	stroke(pngIdCard, THEME.stroke, 0.35, 1)
-
-	local pngIdTitle = Instance.new("TextLabel", pngIdCard)
-	pngIdTitle.Position = UDim2.fromOffset(16, 14)
-	pngIdTitle.Size = UDim2.new(1, -32, 0, 16)
-	pngIdTitle.BackgroundTransparency = 1
-	pngIdTitle.Font = Enum.Font.GothamMedium
-	pngIdTitle.TextSize = 13
-	pngIdTitle.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(pngIdTitle, "text")
-	pngIdTitle.Text = "Путь PNG-арта"
-
-	local pngIdInput = Instance.new("TextBox", pngIdCard)
-	pngIdInput.Position = UDim2.fromOffset(16, 38)
-	pngIdInput.Size = UDim2.new(1, -32, 0, 24)
-	themeBg(pngIdInput, "bgBottom")
-	pngIdInput.Font = Enum.Font.Gotham
-	pngIdInput.TextSize = 11
-	themeText(pngIdInput, "accent")
-	pngIdInput.PlaceholderText = "Цифры ID, rbxassetid:// или путь к файлу"
-	pngIdInput.PlaceholderColor3 = THEME.sub
-	pngIdInput.ClearTextOnFocus = false
-	pngIdInput.Text = CFG.PngArtId or ""
-	corner(pngIdInput, 3)
-	stroke(pngIdInput, THEME.stroke, 0.3, 1)
-
-	bind(pngIdInput.FocusLost, function()
-		local raw = pngIdInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
-		if raw == "" then return end
+	_G.OpusSetPngArtId = function(raw)
 		local asset = OPUS.resolveAsset(raw)
 		if not asset then
 			showToast("PNG-арт: файл не читается", false)
 			return
 		end
-		pngIdInput.Text = raw
-		CFG.PngArtId = raw
 		pngArt.Image = asset
-		-- Путь вводят при выключенном модуле — включаем его сразу.
 		if not CFG.PngArt then
 			local toggle = _G.OpusCardToggles and _G.OpusCardToggles["PngArt"]
 			if toggle then toggle() end
 		end
-		saveConfig()
-		showToast("PNG-арт обновлён", true)
-	end)
-
-	-- Пресет добавлен в COLOR_THEMES: applyColorTheme перекрашивает ВСЕ существующие
-	-- элементы по старым цветам, поэтому переключение Фурри <-> любая тема не оставляет артефактов.
-	local furryPreset = nil
-	for _, preset in ipairs(COLOR_THEMES) do
-		if preset.name == "Furry" then
-			furryPreset = preset
-			break
-		end
 	end
 
-	CFG.FurryTheme = CFG.FurryTheme or false
-	addCard(tabThemes, "Тема «Фурри»", "Чёрно-белая контрастная тема (можно миксовать с другими).", "FurryTheme", function(on)
-		if not furryPreset then return end
-		if on then
-			CFG.FurryPrevTheme = CFG.Theme or "Steel Blue"
-			MAIN_COLOR = furryPreset.main
-			SECOND_COLOR = furryPreset.second
-			applyColorTheme(furryPreset)
-		else
-			local back = CFG.FurryPrevTheme or "Steel Blue"
-			for _, preset in ipairs(COLOR_THEMES) do
-				if preset.name == back and preset.name ~= "Furry" then
-					applyColorTheme(preset, true)
-					break
-				end
-			end
-			refreshAllCards()
-		end
-	end)
 end
 OpusPart1Build()
 
@@ -5190,15 +4692,16 @@ local function OpusPart2Build()
 		p2CharFolder = Instance.new("Folder", char)
 		p2CharFolder.Name = "OpusPart2CharFX"
 
-		local col = getVisualColor()
+		local wingCol = getVisualColor(0, "WingsColor")
+		local headCol = getVisualColor(0, "HeadgearColor")
 
 		-- А) Крылья Тьмы (Черно-неоновые лезвия)
 		if CFG.Wings and CFG.WingType == "Тьма" then
 			for _, side in ipairs({-1, 1}) do
 				for i = 1, 7 do
 					local blade = makePart(p2CharFolder, Vector3.new(0.1, 0.38, 3.0 - i * 0.32), Enum.Material.Neon, Color3.fromRGB(18, 12, 25), 0.1)
-					local edge = makePart(p2CharFolder, Vector3.new(0.12, 0.08, 3.0 - i * 0.32), Enum.Material.Neon, col, 0)
-					edge.Name = "ThemeColored"
+					local edge = makePart(p2CharFolder, Vector3.new(0.12, 0.08, 3.0 - i * 0.32), Enum.Material.Neon, wingCol, 0)
+					edge.Name = "WingColored"
 					weldTo(blade, edge, CFrame.new(0, 0.18, 0))
 
 					local baseC0 = CFrame.new(side * (0.4 + i * 0.34), 0.85 - i * 0.22, 0.65)
@@ -5228,8 +4731,8 @@ local function OpusPart2Build()
 		if CFG.Wings and CFG.WingType == "Демон" then
 			for _, side in ipairs({-1, 1}) do
 				for i = 1, 5 do
-					local bone = makePart(p2CharFolder, Vector3.new(0.12, 0.12, 2.6 - i * 0.3), Enum.Material.Neon, col, 0)
-					bone.Name = "ThemeColored"
+					local bone = makePart(p2CharFolder, Vector3.new(0.12, 0.12, 2.6 - i * 0.3), Enum.Material.Neon, wingCol, 0)
+					bone.Name = "WingColored"
 					local web = makePart(p2CharFolder, Vector3.new(0.04, 0.55, 2.4 - i * 0.3), Enum.Material.SmoothPlastic, Color3.fromRGB(30, 10, 15), 0.35)
 					weldTo(bone, web, CFrame.new(0, -0.28, 0))
 
@@ -5243,13 +4746,13 @@ local function OpusPart2Build()
 
 		-- Г) Hat: Корона
 		if CFG.Headgear and CFG.HeadType == "Корона" then
-			local ring = makePart(p2CharFolder, Vector3.new(0.18, 1.5, 1.5), Enum.Material.Neon, col, 0.05, Enum.PartType.Cylinder)
-			ring.Name = "ThemeColored"
+			local ring = makePart(p2CharFolder, Vector3.new(0.18, 1.5, 1.5), Enum.Material.Neon, headCol, 0.05, Enum.PartType.Cylinder)
+			ring.Name = "HeadColored"
 			weldTo(head, ring, CFrame.new(0, 0.85, 0) * CFrame.Angles(0, 0, math.rad(90)))
 			for i = 1, 6 do
 				local ang = (i / 6) * math.pi * 2
-				local spike = makePart(p2CharFolder, Vector3.new(0.14, 0.45, 0.14), Enum.Material.Neon, col, 0)
-				spike.Name = "ThemeColored"
+				local spike = makePart(p2CharFolder, Vector3.new(0.14, 0.45, 0.14), Enum.Material.Neon, headCol, 0)
+				spike.Name = "HeadColored"
 				weldTo(head, spike, CFrame.new(math.cos(ang) * 0.68, 1.12, math.sin(ang) * 0.68) * CFrame.Angles(0, -ang, 0))
 			end
 		end
@@ -5260,8 +4763,8 @@ local function OpusPart2Build()
 				for seg = 1, 5 do
 					local t = seg / 5
 					local s = 0.26 * (1 - t * 0.65)
-					local hornPart = makePart(p2CharFolder, Vector3.new(s, 0.32, s), Enum.Material.Neon, col, 0)
-					hornPart.Name = "ThemeColored"
+					local hornPart = makePart(p2CharFolder, Vector3.new(s, 0.32, s), Enum.Material.Neon, headCol, 0)
+					hornPart.Name = "HeadColored"
 					local cf = CFrame.new(side * (0.45 + t * 0.55), 0.55 + t * 0.95, -0.05 - t * 0.25)
 						* CFrame.Angles(math.rad(-15 * t), 0, side * math.rad(-28 * t))
 					weldTo(head, hornPart, cf)
@@ -5432,14 +4935,21 @@ local function OpusPart2Build()
 	OPUS.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
-		local col = getVisualColor()
+		local wingCol = getVisualColor(0, "WingsColor")
+		local headCol = getVisualColor(0, "HeadgearColor")
+		local standCol = getVisualColor(0, "StandColor")
+		local petCol = getVisualColor(0, "PetsColor")
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 
 		if p2CharFolder and p2CharFolder.Parent then
 			for _, obj in ipairs(p2CharFolder:GetChildren()) do
-				if obj:IsA("BasePart") and obj.Name == "ThemeColored" then
-					obj.Color = col
+				if obj:IsA("BasePart") then
+					if obj.Name == "WingColored" then
+						obj.Color = wingCol
+					elseif obj.Name == "HeadColored" then
+						obj.Color = headCol
+					end
 				end
 			end
 			for _, m in ipairs(p2WingMotors) do
@@ -5464,7 +4974,7 @@ local function OpusPart2Build()
 			standCF = standCF:Lerp(targetCF, math.clamp(dt * 10, 0, 1))
 			for _, sp in ipairs(standParts) do
 				sp.part.CFrame = standCF * sp.offset
-				sp.part.Color = col
+				sp.part.Color = standCol
 			end
 		end
 
@@ -5481,7 +4991,7 @@ local function OpusPart2Build()
 			local bCF = CFrame.lookAt(bunnyPos + Vector3.new(0, hop, 0), bunnyPos + Vector3.new(hrp.CFrame.LookVector.X, hop, hrp.CFrame.LookVector.Z))
 			for k, p in pairs(bunnyParts) do
 				p.CFrame = bCF * bunnyOffsets[k].cf
-				p.Color = col
+				p.Color = petCol
 				p.Transparency = 0.05
 			end
 		elseif bunnyWasVisible then
@@ -5623,7 +5133,8 @@ local function OpusPart3Build()
 		if not char then return end
 		local hrp = char:FindFirstChild("HumanoidRootPart")
 		if not hrp then return end
-		local col = getVisualColor()
+		local auraCol = getVisualColor(0, "AuraColor")
+		local trailCol = getVisualColor(0, "TrailColor")
 
 		-- Аура «Энергия» (пламя и искры вокруг частей тела)
 		if CFG.Aura and CFG.AuraType == "Энергия" then
@@ -5644,7 +5155,7 @@ local function OpusPart3Build()
 						NumberSequenceKeypoint.new(1, 0),
 					})
 					flame.Transparency = NumberSequence.new(0.35, 1)
-					flame.Color = ColorSequence.new(col)
+					flame.Color = ColorSequence.new(auraCol)
 					table.insert(charFxObjects, flame)
 				end
 			end
@@ -5668,7 +5179,7 @@ local function OpusPart3Build()
 				NumberSequenceKeypoint.new(0, 0.45),
 				NumberSequenceKeypoint.new(1, 1),
 			})
-			smoke.Color = ColorSequence.new(col)
+			smoke.Color = ColorSequence.new(trailCol)
 			table.insert(charFxObjects, smoke)
 		end
 
@@ -5698,7 +5209,7 @@ local function OpusPart3Build()
 						NumberSequenceKeypoint.new(1, 0),
 					})
 					tr.Transparency = NumberSequence.new(0.15, 1)
-					tr.Color = ColorSequence.new(col)
+					tr.Color = ColorSequence.new(trailCol)
 
 					table.insert(charFxObjects, a0)
 					table.insert(charFxObjects, a1)
@@ -5746,7 +5257,7 @@ local function OpusPart3Build()
 			shard.CanTouch = false
 			shard.CastShadow = false
 			shard.Material = Enum.Material.Neon
-			shard.Color = (i == 1) and col or getVisualColor(0.35)
+			shard.Color = (i == 1) and col or getVisualColor(0.35, "TrailColor")
 			shard.Transparency = i == 1 and 0.05 or 0.25
 
 			local spread = (math.random() - 0.5) * (2.2 + i * 0.6)
@@ -5775,7 +5286,7 @@ local function OpusPart3Build()
 		rp.FilterType = Enum.RaycastFilterType.Exclude
 		local hit = workspace:Raycast(hrp.Position, Vector3.new(0, -14, 0), rp)
 		local center = (hit and hit.Position or (hrp.Position - Vector3.new(0, 3, 0))) + Vector3.new(0, 0.06, 0)
-		local col = getVisualColor()
+		local col = getVisualColor(0, "JumpCircleColor")
 
 		local holder = Instance.new("Folder", p3Folder)
 		local hexParts = {}
@@ -5849,9 +5360,9 @@ local function OpusPart3Build()
 	end)
 
 	-- Добавление карточек в меню
-	addCard(tabChar, "Аура", "Спираль, энергия или созвездие Ореон — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
+	addCard(tabChar, "Аура", "Спираль, энергия, Ореон, кристаллы, энергосфера или орбы — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
 	addCard(tabChar, "Поток", "Энергетические линии, идущие от рук и ног.", "LimbFlow", rebuildCharP3FX)
-	addCard(tabChar, "Bottom", "Плавное неоновое кольцо на земле, следующее за вами.", "BottomCircle")
+	addCard(tabChar, "Эффекты под ногами", "Кольцо или пульс земли — тип выбирается в настройках.", "BottomCircle")
 
 	-- Цикл рендера Части 3 (с защитой от лишних записей при выключенных модулях)
 	local p3Active = {spiral = false, oreon = false, bottom = false}
@@ -5859,8 +5370,12 @@ local function OpusPart3Build()
 	OPUS.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
-		local col = getVisualColor()
-		local col2 = getVisualColor(0.35)
+		local auraCol = getVisualColor(0, "AuraColor")
+		local auraCol2 = getVisualColor(0.35, "AuraColor")
+		local trailCol = getVisualColor(0, "TrailColor")
+		local trailCol2 = getVisualColor(0.35, "TrailColor")
+		local bottomCol = getVisualColor(0, "BottomColor")
+		local bottomCol2 = getVisualColor(0.35, "BottomColor")
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -5869,7 +5384,12 @@ local function OpusPart3Build()
 		if #charFxObjects > 0 then
 			for _, obj in ipairs(charFxObjects) do
 				if obj and obj.Parent and (obj:IsA("ParticleEmitter") or obj:IsA("Trail")) then
-					obj.Color = ColorSequence.new(col, col2)
+					-- Пламя «Энергии» — свой цвет ауры, остальное — шлейфы/поток.
+					if obj.Name == "OpusEnergyEmitter" then
+						obj.Color = ColorSequence.new(auraCol)
+					else
+						obj.Color = ColorSequence.new(trailCol, trailCol2)
+					end
 				end
 			end
 		end
@@ -5896,12 +5416,12 @@ local function OpusPart3Build()
 
 				helixA[i].Size = Vector3.new(0.11, 0.11, (a2 - a1).Magnitude + 0.05)
 				helixA[i].CFrame = CFrame.lookAt((a1 + a2) / 2, a2)
-				helixA[i].Color = col
+				helixA[i].Color = auraCol
 				helixA[i].Transparency = 0.1
 
 				helixB[i].Size = Vector3.new(0.11, 0.11, (b2 - b1).Magnitude + 0.05)
 				helixB[i].CFrame = CFrame.lookAt((b1 + b2) / 2, b2)
-				helixB[i].Color = col2
+				helixB[i].Color = auraCol2
 				helixB[i].Transparency = 0.1
 			end
 
@@ -5910,7 +5430,7 @@ local function OpusPart3Build()
 				local pA, pB = getHelixPt(h, 0), getHelixPt(h, math.pi)
 				rung.Size = Vector3.new(0.05, 0.05, (pB - pA).Magnitude)
 				rung.CFrame = CFrame.lookAt((pA + pB) / 2, pB)
-				rung.Color = col
+				rung.Color = auraCol
 				rung.Transparency = 0.45
 			end
 		elseif p3Active.spiral then
@@ -5935,7 +5455,7 @@ local function OpusPart3Build()
 				local y = math.cos(now * 2.0 + i * 1.3) * 1.6 * aScale
 				pts[i] = center + Vector3.new(math.cos(ang) * r, y, math.sin(ang) * r)
 				oreonStars[i].CFrame = CFrame.new(pts[i])
-				oreonStars[i].Color = col
+				oreonStars[i].Color = auraCol
 				oreonStars[i].Transparency = 0.05
 			end
 			for i = 1, OREON_COUNT do
@@ -5943,7 +5463,7 @@ local function OpusPart3Build()
 				local cur = pts[i]
 				oreonLinks[i].Size = Vector3.new(0.05, 0.05, (nxt - cur).Magnitude)
 				oreonLinks[i].CFrame = CFrame.lookAt((cur + nxt) / 2, nxt)
-				oreonLinks[i].Color = col2
+				oreonLinks[i].Color = auraCol2
 				oreonLinks[i].Transparency = 0.35
 			end
 		elseif p3Active.oreon then
@@ -5970,12 +5490,12 @@ local function OpusPart3Build()
 				local ang = (i - 1) / BOTTOM_SEGS * math.pi * 2 + now * 0.8
 				seg.Size = Vector3.new(0.16, 0.05, segLen)
 				seg.CFrame = CFrame.new(bottomPos) * CFrame.Angles(0, ang, 0) * CFrame.new(rad, 0, 0)
-				seg.Color = col
+				seg.Color = bottomCol
 				seg.Transparency = 0.1
 			end
 			bottomDisk.Size = Vector3.new(0.03, rad * 1.95, rad * 1.95)
 			bottomDisk.CFrame = CFrame.new(bottomPos - Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
-			bottomDisk.Color = col2
+			bottomDisk.Color = bottomCol2
 			bottomDisk.Transparency = 0.78
 		elseif p3Active.bottom then
 			p3Active.bottom = false
@@ -5988,11 +5508,11 @@ local function OpusPart3Build()
 		if isMoving and hrp and char then
 			if CFG.Trail and CFG.TrailType == "Силуэт" and (now - lastSilhouetteTime >= 0.14) then
 				lastSilhouetteTime = now
-				spawnSilhouette(char, col)
+				spawnSilhouette(char, trailCol)
 			end
 			if CFG.Trail and CFG.TrailType == "Кристаллы" and (now - lastCrystalTime >= 0.1) then
 				lastCrystalTime = now
-				spawnCrystalShard(hrp, col)
+				spawnCrystalShard(hrp, trailCol)
 			end
 		end
 	end)
@@ -6017,7 +5537,6 @@ OpusPart3Build()
 -- ==========================================
 local function OpusPart4Build()
 	CFG.CustomSkybox = CFG.CustomSkybox or false
-	CFG.CustomLighting = CFG.CustomLighting or false
 	CFG.ShadersPro = CFG.ShadersPro or false
 	CFG.TargetEspShards = CFG.TargetEspShards or false
 	CFG.Hitboxes = CFG.Hitboxes or false
@@ -6100,12 +5619,7 @@ local function OpusPart4Build()
 		end
 
 		-- Цвет мира владеет Ambient/Outdoor/Brightness, пока включён.
-		if CFG.CustomLighting and not CFG.WorldColor then
-			local col = getVisualColor()
-			Lighting.Ambient = col:Lerp(Color3.new(0, 0, 0), 0.55)
-			Lighting.OutdoorAmbient = col:Lerp(Color3.new(0, 0, 0), 0.35)
-			Lighting.Brightness = 2.6
-		elseif not CFG.WorldColor then
+		if not CFG.WorldColor then
 			Lighting.Ambient = DEFAULT_AMBIENT
 			Lighting.OutdoorAmbient = DEFAULT_OUTDOOR
 			Lighting.Brightness = DEFAULT_BRIGHTNESS
@@ -6116,68 +5630,13 @@ local function OpusPart4Build()
 	end
 	_G.OpusReapplySkybox = updateSkyboxAndLighting
 
-	-- Карточка ввода своего Skybox ID во вкладке «Темы»
-local function OpusSkyIdCardBuild()
-		tabThemes.count += 1
-		local skyCard = Instance.new("Frame", tabThemes.page)
-		skyCard.LayoutOrder = tabThemes.count
-		themeBg(skyCard, "card")
-		corner(skyCard, 4)
-		stroke(skyCard, THEME.stroke, 0.2, 1)
-
-		local skyTitle = Instance.new("TextLabel", skyCard)
-		skyTitle.Position = UDim2.fromOffset(10, 6)
-		skyTitle.Size = UDim2.new(1, -20, 0, 15)
-		skyTitle.BackgroundTransparency = 1
-		skyTitle.Font = Enum.Font.GothamMedium
-		skyTitle.TextSize = 11
-		skyTitle.TextXAlignment = Enum.TextXAlignment.Left
-		themeText(skyTitle, "text")
-		skyTitle.Text = "Путь / ID неба (Skybox)"
-
-		local skyInput = Instance.new("TextBox", skyCard)
-		skyInput.Position = UDim2.fromOffset(10, 25)
-		skyInput.Size = UDim2.new(1, -20, 0, 22)
-		themeBg(skyInput, "bgBottom")
-		skyInput.Font = Enum.Font.Gotham
-		skyInput.TextSize = 11
-		themeText(skyInput, "accent")
-		skyInput.PlaceholderText = "Цифры ID, rbxassetid:// или путь к файлу"
-		skyInput.PlaceholderColor3 = THEME.sub
-		skyInput.ClearTextOnFocus = false
-		skyInput.Text = customSkyboxId
-		corner(skyInput, 3)
-		stroke(skyInput, THEME.stroke, 0.3, 1)
-
-		bind(skyInput.FocusLost, function()
-			local raw = skyInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
-			if raw == "" then return end
-			customSkyboxId = raw
-			skyInput.Text = raw
-			CFG.SkyboxId = raw
-			if not CFG.CustomSkybox then
-				-- Модуль выключен: включаем карточку «SkyBox» в «Мире» — она же применит небо.
-				local toggle = _G.OpusCardToggles and _G.OpusCardToggles["CustomSkybox"]
-				if toggle then
-					toggle()
-					saveConfig()
-					return
-				end
-			end
-			updateSkyboxAndLighting()
-			showToast("Skybox обновлён", true)
-			saveConfig()
-		end)
-
-		_G.OpusSetSkyboxId = function(raw)
-			customSkyboxId = raw
-			skyInput.Text = raw
-			CFG.SkyboxId = raw
-			if CFG.CustomSkybox then updateSkyboxAndLighting() end
-			saveConfig()
-		end
-end
-OpusSkyIdCardBuild()
+	-- Skybox ID задаётся только в настройках (···) карточки SkyBox.
+	_G.OpusSetSkyboxId = function(raw)
+		customSkyboxId = raw
+		CFG.SkyboxId = raw
+		if CFG.CustomSkybox then updateSkyboxAndLighting() end
+		saveConfig()
+	end
 
 	-- ==========================================
 	-- 4. TARGET ESP: ВАРИАЦИЯ «ОСКОЛКИ» + 3D ДИСПЛЕЙ ИНФОРМАЦИИ
@@ -6289,7 +5748,7 @@ OpusSkyIdCardBuild()
 	local function spawnHitEffectOnTarget(model, damage)
 		local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
 		if not root then return end
-		local col = getVisualColor()
+		local col = getVisualColor(0, "HitEffectColor")
 
 		-- 1. Вспышка силуэта цели
 		local hl = Instance.new("Highlight", p4Folder)
@@ -6331,11 +5790,9 @@ OpusSkyIdCardBuild()
 	end
 
 	-- Подключение карточек в меню
-	addCard(tabWorld, "SkyBox", "Применяет ID/путь из вкладки «Темы» на все 6 граней неба.", "CustomSkybox", updateSkyboxAndLighting)
-	addCard(tabWorld, "Custom Sky: Освещение", "Настраивает цвет освещения мира отдельно от неба.", "CustomLighting", updateSkyboxAndLighting)
+	addCard(tabWorld, "SkyBox", "Своё небо по ID или пути — значение задаётся в настройках (···), на все 6 граней.", "CustomSkybox", updateSkyboxAndLighting)
 	addCard(tabWorld, "Shaders", "Улучшает картинку мира: размытие фона и солнечные лучи.", "ShadersPro", updateSkyboxAndLighting)
 
-	addCard(tabCombat, "Target ESP: Осколки + Инфо", "Вращающиеся осколки вокруг цели и 3D-дисплей информации.", "TargetEspShards", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Hitbox", "Отрисовка полупрозрачных хитбоксов на всех игроках и NPC.", "Hitboxes", function(on)
 		if not on then clearAllHitboxes() end
 		if on then refreshTrackedModels() end
@@ -6351,14 +5808,10 @@ OpusSkyIdCardBuild()
 		if not isAlive then return end
 		local now = os.clock()
 		local col = getVisualColor()
-		local col2 = getVisualColor(0.35)
+		local tgtCol = getVisualColor(0, "TargetEspColor")
+		local tgtCol2 = getVisualColor(0.35, "TargetEspColor")
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-
-		if CFG.CustomLighting then
-			Lighting.Ambient = col:Lerp(Color3.new(0, 0, 0), 0.55)
-			Lighting.OutdoorAmbient = col:Lerp(Color3.new(0, 0, 0), 0.35)
-		end
 
 		-- 1. Партиклы, текстовые частицы и созвездия — в OpusPart9Particles.
 
@@ -6394,14 +5847,14 @@ OpusSkyIdCardBuild()
 					local yBob = math.sin(now * 4 + i * 1.3) * (outer and 1.5 or 0.7)
 					local pos = center + Vector3.new(math.cos(ang) * radius, yBob, math.sin(ang) * radius)
 					shard.CFrame = CFrame.lookAt(pos, center) * CFrame.Angles(math.rad(90), now * (outer and 2 or -3), 0)
-					shard.Color = (i % 2 == 0) and col or col2
+					shard.Color = (i % 2 == 0) and tgtCol or tgtCol2
 					shard.Transparency = outer and 0.08 or 0.2
 					shard.Size = Vector3.new(0.22, (outer and 0.75 or 0.5) * pulse, 0.42)
 				end
 
 				targetDisplayAnchor.CFrame = CFrame.new(center)
 				targetDisplayGui.Enabled = true
-				tdStroke.Color = col
+				tdStroke.Color = tgtCol
 				tdName.Text = bestTarget.Name
 
 				local distStuds = hrp and math.floor((center - hrp.Position).Magnitude) or 0
@@ -6409,7 +5862,7 @@ OpusSkyIdCardBuild()
 
 				local equippedTool = bestTarget:FindFirstChildOfClass("Tool")
 				tdTool.Text = "Оружие: " .. (equippedTool and equippedTool.Name or "Нет")
-				tdTool.TextColor3 = col
+				tdTool.TextColor3 = tgtCol
 			else
 				-- Цель умерла: прячем и дисплей, и осколки.
 				p4State.targetShards = false
@@ -6851,8 +6304,11 @@ local function OpusPart5Build()
 		img.Size = UDim2.fromScale(1, 1)
 		img.BackgroundTransparency = 1
 		img.ScaleType = Enum.ScaleType.Fit
-		local cleanId = GRAFFITI_ID:gsub("^%s+", ""):gsub("%s+$", "")
-		if cleanId:match("^%d+$") then cleanId = "rbxassetid://" .. cleanId end
+		local cleanId = OPUS.resolveAsset(GRAFFITI_ID)
+		if not cleanId then
+			showToast("Стикер: файл не читается", false)
+			cleanId = GRAFFITI_ID
+		end
 		img.Image = cleanId
 
 		local border = stroke(img, getVisualColor(), 0.1, 4)
@@ -7105,9 +6561,96 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	addCard(tabMisc, "Наблюдение [Клавиша N]", "Камера следует за любым игроком сервера. N — следующий, после последнего — возврат к себе.", "Spectate", function(on)
 		if on then specNext(1) else specStop() end
 	end)
+	-- Карточка-кнопка действия: без состояния и ползунка, бинд на ПКМ работает.
+	local function addActionCard(tabObj, titleText, descText, key, run)
+		tabObj.count += 1
+		local card = Instance.new("TextButton", tabObj.page)
+		card.LayoutOrder = tabObj.count
+		themeBg(card, "card")
+		card.BackgroundTransparency = 0
+		card.AutoButtonColor = false
+		card.Text = ""
+		corner(card, 10)
+		local cStroke = stroke(card, THEME.stroke, 0.35, 1)
+
+		local tLbl = Instance.new("TextLabel", card)
+		tLbl.Position = UDim2.fromOffset(16, 15)
+		tLbl.Size = UDim2.new(1, -84, 0, 18)
+		tLbl.BackgroundTransparency = 1
+		tLbl.Font = Enum.Font.GothamMedium
+		tLbl.TextSize = 13
+		tLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		themeText(tLbl, "text")
+		tLbl.Text = titleText
+
+		local dLbl = Instance.new("TextLabel", card)
+		dLbl.Position = UDim2.fromOffset(16, 38)
+		dLbl.Size = UDim2.new(1, -32, 0, 48)
+		dLbl.BackgroundTransparency = 1
+		dLbl.Font = Enum.Font.Gotham
+		dLbl.TextSize = 11
+		dLbl.TextWrapped = true
+		dLbl.TextXAlignment = Enum.TextXAlignment.Left
+		dLbl.TextYAlignment = Enum.TextYAlignment.Top
+		themeText(dLbl, "sub")
+		dLbl.Text = descText
+
+		local act = Instance.new("TextLabel", card)
+		act.AnchorPoint = Vector2.new(1, 0)
+		act.Position = UDim2.new(1, -16, 0, 16)
+		act.Size = UDim2.fromOffset(52, 18)
+		themeBg(act, "accent")
+		act.Font = Enum.Font.GothamBold
+		act.TextSize = 10
+		act.Text = "ЗАПУСК"
+		corner(act, 9)
+
+		_G.OpusCardToggles[key] = run
+		_G.OpusCardChange = _G.OpusCardChange or {}
+		_G.OpusCardChange[key] = run
+		_G.OpusCardDesc = _G.OpusCardDesc or {}
+		_G.OpusCardDesc[key] = descText
+		card:SetAttribute("OpusCfgKey", key)
+		card.MouseButton1Click:Connect(run)
+		UI.cardIndex[#UI.cardIndex + 1] = {card = card, tab = tabObj, title = titleText, desc = descText, key = key}
+
+		local star = Instance.new("TextButton", card)
+		star.Name = "FavStar"
+		star.Position = UDim2.new(1, -68, 0, 16)
+		star.Size = UDim2.fromOffset(16, 16)
+		star.BackgroundTransparency = 1
+		star.AutoButtonColor = false
+		star.Font = Enum.Font.GothamBold
+		star.TextSize = 14
+		star.Text = "☆"
+		star.ZIndex = 3
+		local function refreshStar()
+			if OPUS.fav and OPUS.fav.has(key) then
+				star.Text = "★"
+				themeText(star, "accent")
+			else
+				star.Text = "☆"
+				themeText(star, "sub")
+			end
+		end
+		star.MouseButton1Click:Connect(function()
+			if OPUS.fav and key then OPUS.fav.toggle(key) end
+		end)
+		refreshStar()
+
+		card.MouseEnter:Connect(function()
+			themeBg(card, "cardHover")
+			cStroke.Transparency = 0.15
+		end)
+		card.MouseLeave:Connect(function()
+			themeBg(card, "card")
+			cStroke.Transparency = 0.35
+		end)
+	end
+
 	-- Паника: одна кнопка выгружает клиент через штатный выгрузчик.
-	addCard(tabMisc, "Паника [ПКМ — бинд]", "Одной кнопкой выгружает клиент и чистит все эффекты, не выходя из игры. Сам в выключенном состоянии не остаётся.", "Panic", function(on)
-		if not on then return end
+	addActionCard(tabMisc, "Паника [ПКМ — бинд]", "Одной кнопкой выгружает клиент и чистит все эффекты, не выходя из игры.", "Panic", function()
 		CFG.Panic = false
 		task.defer(function()
 			if type(_G.OpusClientUnload) == "function" then pcall(_G.OpusClientUnload) end
@@ -7122,156 +6665,48 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	if CFG.AntiAfk then task.defer(function() setAfk(true) end) end
 	if CFG.Spectate then task.defer(function() specNext(1) end) end
 
-	-- Карточка настройки параметров (Скорость машины, Коэффициент растяжения, ID граффити)
-local function OpusParamCardBuild()
-		tabMisc.count += 1
-		local paramCard = Instance.new("Frame", tabMisc.page)
-		paramCard.LayoutOrder = tabMisc.count
-		themeBg(paramCard, "card")
-		corner(paramCard, 4)
-		stroke(paramCard, THEME.stroke, 0.2, 1)
-
-		local pmTitle = Instance.new("TextLabel", paramCard)
-		pmTitle.Position = UDim2.fromOffset(10, 5)
-		pmTitle.Size = UDim2.new(1, -20, 0, 15)
-		pmTitle.BackgroundTransparency = 1
-		pmTitle.Font = Enum.Font.GothamMedium
-		pmTitle.TextSize = 11
-		pmTitle.TextXAlignment = Enum.TextXAlignment.Left
-		themeText(pmTitle, "text")
-		pmTitle.Text = "Настройки: Скорость Car / Stretch / ID Граффити"
-
-		local carSpdBox = Instance.new("TextBox", paramCard)
-		carSpdBox.Position = UDim2.fromOffset(10, 25)
-		carSpdBox.Size = UDim2.new(0.28, -4, 0, 22)
-		themeBg(carSpdBox, "bgBottom")
-		carSpdBox.Font = Enum.Font.GothamMedium
-		carSpdBox.TextSize = 11
-		themeText(carSpdBox, "accent")
-		carSpdBox.PlaceholderText = "Car (95)"
-		carSpdBox.ClearTextOnFocus = false
-		carSpdBox.Text = tostring(CAR_SPEED)
-		corner(carSpdBox, 3)
-
-		local stretchBox = Instance.new("TextBox", paramCard)
-		stretchBox.Position = UDim2.new(0.28, 8, 0, 25)
-		stretchBox.Size = UDim2.new(0.28, -4, 0, 22)
-		themeBg(stretchBox, "bgBottom")
-		stretchBox.Font = Enum.Font.GothamMedium
-		stretchBox.TextSize = 11
-		themeText(stretchBox, "accent")
-		stretchBox.PlaceholderText = "0.72"
-		stretchBox.ClearTextOnFocus = false
-		stretchBox.Text = tostring(STRETCH_RATIO)
-		corner(stretchBox, 3)
-
-		local grafIdBox = Instance.new("TextBox", paramCard)
-		grafIdBox.Position = UDim2.new(0.56, 6, 0, 25)
-		grafIdBox.Size = UDim2.new(0.44, -16, 0, 22)
-		themeBg(grafIdBox, "bgBottom")
-		grafIdBox.Font = Enum.Font.Gotham
-		grafIdBox.TextSize = 10
-		themeText(grafIdBox, "text")
-		grafIdBox.PlaceholderText = "ID стикера..."
-		grafIdBox.ClearTextOnFocus = false
-		grafIdBox.Text = GRAFFITI_ID
-		corner(grafIdBox, 3)
-
-		bind(carSpdBox.FocusLost, function()
-			local v = tonumber(carSpdBox.Text)
-			if v then CAR_SPEED = math.clamp(v, 20, 450) end
-			carSpdBox.Text = tostring(CAR_SPEED)
-			CFG.CarSpeed = CAR_SPEED
-			saveConfig()
-		end)
-		bind(stretchBox.FocusLost, function()
-			local v = tonumber(stretchBox.Text)
-			if v then STRETCH_RATIO = math.clamp(v, 0.4, 1.5) end
-			stretchBox.Text = tostring(STRETCH_RATIO)
-			CFG.StretchRatio = STRETCH_RATIO
-			saveConfig()
-		end)
-		bind(grafIdBox.FocusLost, function()
-			if grafIdBox.Text ~= "" then
-				GRAFFITI_ID = grafIdBox.Text
-				CFG.GraffitiId = GRAFFITI_ID
-				saveConfig()
-			end
-		end)
-
-		_G.OpusSetCarSpeed = function(v)
-			CAR_SPEED = math.clamp(v, 20, 450)
-			carSpdBox.Text = tostring(CAR_SPEED)
-			CFG.CarSpeed = CAR_SPEED
-			saveConfig()
-		end
-		_G.OpusSetStretch = function(v)
-			STRETCH_RATIO = math.clamp(v, 0.4, 1.5)
-			stretchBox.Text = tostring(STRETCH_RATIO)
-			CFG.StretchRatio = STRETCH_RATIO
-			saveConfig()
-		end
-		_G.OpusSetGraffitiId = function(raw)
-			GRAFFITI_ID = raw
-			grafIdBox.Text = raw
-			CFG.GraffitiId = raw
-			saveConfig()
-		end
-end
-OpusParamCardBuild()
-
-	-- Карточка Эмоций из каталога Roblox
-	tabMisc.count += 1
-	local emoteCard = Instance.new("Frame", tabMisc.page)
-	emoteCard.LayoutOrder = tabMisc.count
-	themeBg(emoteCard, "card")
-	corner(emoteCard, 4)
-	stroke(emoteCard, THEME.stroke, 0.2, 1)
-
-	local emTitle = Instance.new("TextLabel", emoteCard)
-	emTitle.Position = UDim2.fromOffset(10, 4)
-	emTitle.Size = UDim2.new(1, -65, 0, 15)
-	emTitle.BackgroundTransparency = 1
-	emTitle.Font = Enum.Font.GothamMedium
-	emTitle.TextSize = 11
-	emTitle.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(emTitle, "text")
-	emTitle.Text = "Эмоции Roblox (Без покупки)"
-
-	local stopEmoteBtn = Instance.new("TextButton", emoteCard)
-	stopEmoteBtn.Position = UDim2.new(1, -54, 0, 4)
-	stopEmoteBtn.Size = UDim2.fromOffset(44, 16)
-	themeBg(stopEmoteBtn, "bgBottom")
-	stopEmoteBtn.Font = Enum.Font.GothamMedium
-	stopEmoteBtn.TextSize = 9
-	themeText(stopEmoteBtn, "sub")
-	stopEmoteBtn.Text = "Стоп"
-	corner(stopEmoteBtn, 3)
-	stopEmoteBtn.MouseButton1Click:Connect(stopEmote)
-
-	local emHolder = Instance.new("Frame", emoteCard)
-	emHolder.Position = UDim2.fromOffset(10, 24)
-	emHolder.Size = UDim2.new(1, -20, 0, 24)
-	emHolder.BackgroundTransparency = 1
-	local emLayout = Instance.new("UIListLayout", emHolder)
-	emLayout.FillDirection = Enum.FillDirection.Horizontal
-	emLayout.Padding = UDim.new(0, 4)
-
-	for _, em in ipairs(EMOTE_PRESETS) do
-		local b = Instance.new("TextButton", emHolder)
-		b.Size = UDim2.new(1 / #EMOTE_PRESETS, -4, 1, 0)
-		themeBg(b, "bgBottom")
-		b.Font = Enum.Font.GothamMedium
-		b.TextSize = 9
-		themeText(b, "accent")
-		b.Text = em.name
-		corner(b, 3)
-		b.MouseButton1Click:Connect(function()
-			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			local isR6 = hum and hum.RigType == Enum.HumanoidRigType.R6
-			playCatalogEmote(isR6 and em.r6 or em.r15, em.name)
-		end)
+	-- Параметры задаются только в настройках (···) своих карточек (Car / Растяжение / Граффити).
+	_G.OpusSetCarSpeed = function(v)
+		CAR_SPEED = math.clamp(v, 20, 450)
+		CFG.CarSpeed = CAR_SPEED
+		saveConfig()
 	end
+	_G.OpusSetStretch = function(v)
+		STRETCH_RATIO = math.clamp(v, 0.4, 1.5)
+		CFG.StretchRatio = STRETCH_RATIO
+		saveConfig()
+	end
+	_G.OpusSetGraffitiId = function(raw)
+		GRAFFITI_ID = raw
+		CFG.GraffitiId = raw
+		saveConfig()
+	end
+
+	-- Эмоции: тумблер включает/выключает выбранную эмоцию, выбор и стоп — в настройках (···).
+	local function playSelectedEmote()
+		local preset = nil
+		for _, em in ipairs(EMOTE_PRESETS) do
+			if em.name == CFG.EmotePreset then
+				preset = em
+				break
+			end
+		end
+		if not preset then return end
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local isR6 = hum and hum.RigType == Enum.HumanoidRigType.R6
+		playCatalogEmote(isR6 and preset.r6 or preset.r15, preset.name)
+	end
+	_G.OpusEmotePlay = playSelectedEmote
+	_G.OpusEmoteStop = stopEmote
+
+	addCard(tabMisc, "Эмоции", "Играет выбранную эмоцию каталога Roblox без покупки. Выбор и стоп — в настройках (···).", "Emotes", function(on)
+		if on then
+			playSelectedEmote()
+		else
+			stopEmote()
+		end
+	end)
+	if CFG.Emotes then task.defer(playSelectedEmote) end
 
 	-- Обработка клавиш Q (Супер-рывок), B (Граффити) и Space (Wall Hop в цикле ниже)
 	bind(UIS.InputBegan, function(inp, gpe)
@@ -7384,234 +6819,11 @@ OpusPart5Build()
 local function OpusPart6Build()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-	CFG.NowPlayingWidget = CFG.NowPlayingWidget or false
-	CFG.SongLyrics = CFG.SongLyrics or false
 	CFG.ClientSync = (CFG.ClientSync == nil) and true or CFG.ClientSync
 	CFG.ChatNotifications = (CFG.ChatNotifications == nil) and true or CFG.ChatNotifications
 	CFG.ChatRainbowNick = CFG.ChatRainbowNick or false
 	CFG.ChatStarNick = CFG.ChatStarNick or false
 
-	local p6Folder = Instance.new("Folder", vFolder)
-	p6Folder.Name = "OpusPart6SyncAndLyrics"
-
-	-- ==========================================
-	-- 1. МУЗЫКА: ИСПРАВЛЕНИЕ ФАЙЛОВ, «СЕЙЧАС ИГРАЕТ…» И ТЕКСТ ПЕСНИ (2D + 3D В 1-М ЛИЦЕ)
-	-- ==========================================
-	-- Поддержка добавления локальных аудиофайлов (.mp3 / .ogg / .wav) через getcustomasset / getsynasset
-	local customAssetFn = getcustomasset or getsynasset
-	if pathInput then
-		pathInput.PlaceholderText = "ID, путь (workspace.Sound) или файл (song.mp3)..."
-	end
-
-	-- Кнопка быстрого добавления локального файла во вкладке «Музыка»
-	if tabMusic then
-		tabMusic.count = (tabMusic.count or 4) + 1
-		local fileCard = Instance.new("TextButton", tabMusic.page)
-		fileCard.LayoutOrder = tabMusic.count
-		themeBg(fileCard, "card")
-		fileCard.AutoButtonColor = false
-		fileCard.Text = ""
-		corner(fileCard, 4)
-		stroke(fileCard, THEME.stroke, 0.25, 1)
-
-		local fTitle = Instance.new("TextLabel", fileCard)
-		fTitle.Position = UDim2.fromOffset(10, 7)
-		fTitle.Size = UDim2.new(1, -20, 0, 16)
-		fTitle.BackgroundTransparency = 1
-		fTitle.Font = Enum.Font.GothamMedium
-		fTitle.TextSize = 12
-		fTitle.TextXAlignment = Enum.TextXAlignment.Left
-		themeText(fTitle, "text")
-		fTitle.Text = "+ Загрузить трек из файла (.mp3 / .ogg)"
-
-		local fDesc = Instance.new("TextLabel", fileCard)
-		fDesc.Position = UDim2.fromOffset(10, 24)
-		fDesc.Size = UDim2.new(1, -20, 0, 26)
-		fDesc.BackgroundTransparency = 1
-		fDesc.Font = Enum.Font.Gotham
-		fDesc.TextSize = 10
-		fDesc.TextWrapped = true
-		fDesc.TextXAlignment = Enum.TextXAlignment.Left
-		themeText(fDesc, "sub")
-		fDesc.Text = "Впиши имя файла в поле выше и нажми сюда для загрузки."
-
-		fileCard.MouseButton1Click:Connect(function()
-			local raw = pathInput and pathInput.Text:gsub("^%s+", ""):gsub("%s+$", "") or ""
-			if raw == "" then
-				showToast("Впиши путь к файлу в поле!", false)
-				return
-			end
-			local assetUrl = raw
-			if customAssetFn then
-				local ok, res = pcall(customAssetFn, raw)
-				if ok and res then assetUrl = res end
-			elseif not raw:find("^rbxassetid://") and not raw:find("^rbxasset://") then
-				assetUrl = "rbxasset://" .. raw
-			end
-
-			local cName = (nameInput and nameInput.Text ~= "") and nameInput.Text or ("File: " .. raw)
-			table.insert(playlist, {name = cName, path = assetUrl})
-			if pathInput then pathInput.Text = "" end
-			if nameInput then nameInput.Text = "" end
-			if rebuildPlaylistUI then rebuildPlaylistUI() end
-			if musicSound then
-				musicSound.SoundId = assetUrl
-				musicSound:Play()
-				-- Синхронизируем состояние плеера: иначе PLAY/номер/название
-				-- остаются от предыдущего трека.
-				currentIndex = #playlist
-				isPlaying = true
-				UI.btnPlay.Text = "PAUSE"
-				UI.trackTitleLbl.Text = string.format("%02d. %s", currentIndex, cName)
-			end
-			showToast("Файл добавлен: " .. cName, true)
-		end)
-	end
-
-	-- Виджет «Сейчас играет…» (сверху экрана под вотермаркой)
-	local nowPlayingFrame = Instance.new("Frame", gui)
-	nowPlayingFrame.Position = UDim2.fromOffset(12, 44)
-	nowPlayingFrame.Size = UDim2.fromOffset(235, 36)
-	themeBg(nowPlayingFrame, "bgBottom")
-	nowPlayingFrame.BackgroundTransparency = 0.05
-	nowPlayingFrame.Visible = CFG.NowPlayingWidget
-	corner(nowPlayingFrame, 4)
-	local npStroke = stroke(nowPlayingFrame, THEME.stroke, 0.15, 1)
-	UI.makeHudDraggable(nowPlayingFrame, "NpX", "NpY")
-
-	local npBar = Instance.new("Frame", nowPlayingFrame)
-	npBar.Size = UDim2.new(0, 2, 1, 0)
-	themeBg(npBar, "accent")
-	npBar.BorderSizePixel = 0
-
-	local npHeader = Instance.new("TextLabel", nowPlayingFrame)
-	npHeader.Position = UDim2.fromOffset(10, 4)
-	npHeader.Size = UDim2.new(1, -16, 0, 12)
-	npHeader.BackgroundTransparency = 1
-	npHeader.Font = Enum.Font.Gotham
-	npHeader.TextSize = 9
-	npHeader.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(npHeader, "sub")
-	npHeader.Text = "Сейчас играет..."
-
-	local npTrack = Instance.new("TextLabel", nowPlayingFrame)
-	npTrack.Position = UDim2.fromOffset(10, 16)
-	npTrack.Size = UDim2.new(1, -16, 0, 16)
-	npTrack.BackgroundTransparency = 1
-	npTrack.Font = Enum.Font.GothamMedium
-	npTrack.TextSize = 11
-	npTrack.TextXAlignment = Enum.TextXAlignment.Left
-	npTrack.TextTruncate = Enum.TextTruncate.AtEnd
-	themeText(npTrack, "text")
-	npTrack.Text = "Нет активного трека"
-
-	-- Текст трека (2D на экране и 3D в мире при виде от 1-го лица)
-	local LYRICS_LINES = {
-		"♪ Opus Client v4.0 — Audio Stream ♪",
-		"Синхронизация ритма и визуальных потоков...",
-		"Ночной город светится неоновыми огнями",
-		"Скорость за гранью — летим сквозь матрицу",
-		"Чистый звук, плавный стиль, полный контроль",
-		"♪ . . . ♪",
-	}
-
-	local lyrics2D = Instance.new("TextLabel", gui)
-	lyrics2D.AnchorPoint = Vector2.new(0.5, 1)
-	lyrics2D.Position = UDim2.new(0.5, 0, 1, -125)
-	lyrics2D.Size = UDim2.fromOffset(500, 32)
-	lyrics2D.BackgroundTransparency = 1
-	lyrics2D.Font = Enum.Font.GothamBold
-	lyrics2D.TextSize = 16
-	lyrics2D.TextStrokeTransparency = 0.2
-	themeText(lyrics2D, "text")
-	lyrics2D.Text = ""
-	lyrics2D.Visible = false
-
-	-- 3D-панель текста песни в мире (появляется перед игроком при виде от первого лица)
-	local lyrics3DPart = Instance.new("Part", p6Folder)
-	lyrics3DPart.Size = Vector3.new(6.5, 1.4, 0.05)
-	lyrics3DPart.Anchored, lyrics3DPart.CanCollide, lyrics3DPart.CanQuery = true, false, false
-	lyrics3DPart.Transparency = 1
-
-	local lyrics3DGui = Instance.new("SurfaceGui", lyrics3DPart)
-	lyrics3DGui.Face = Enum.NormalId.Back
-	lyrics3DGui.CanvasSize = Vector2.new(650, 140)
-	lyrics3DGui.LightInfluence = 0
-	lyrics3DGui.AlwaysOnTop = true
-	lyrics3DGui.Enabled = false
-
-	local lyrics3DBox = Instance.new("Frame", lyrics3DGui)
-	lyrics3DBox.Size = UDim2.fromScale(1, 1)
-	themeBg(lyrics3DBox, "bgBottom")
-	lyrics3DBox.BackgroundTransparency = 0.25
-	corner(lyrics3DBox, 10)
-	local l3dStroke = stroke(lyrics3DBox, THEME.accent, 0.15, 2)
-
-	local lyrics3DLabel = Instance.new("TextLabel", lyrics3DBox)
-	lyrics3DLabel.Size = UDim2.fromScale(1, 1)
-	lyrics3DLabel.BackgroundTransparency = 1
-	lyrics3DLabel.Font = Enum.Font.GothamBold
-	lyrics3DLabel.TextSize = 32
-	lyrics3DLabel.TextWrapped = true
-	themeText(lyrics3DLabel, "text")
-	lyrics3DLabel.Text = ""
-
-	if tabMusic then
-		addCard(tabMusic, "Сейчас играет...", "Отображает виджет с информацией о текущей песне на экране.", "NowPlayingWidget", function(on)
-			nowPlayingFrame.Visible = on
-		end)
-		addCard(tabMusic, "Текст трека", "Показывает текст песни (от 1-го лица текст парит прямо в мире).", "SongLyrics", function(on)
-			if not on then
-				lyrics2D.Visible = false
-				lyrics3DGui.Enabled = false
-			end
-		end)
-
-		-- Поле для ввода своего текста песни
-		tabMusic.count += 1
-		local customLyricsCard = Instance.new("Frame", tabMusic.page)
-		customLyricsCard.LayoutOrder = tabMusic.count
-		themeBg(customLyricsCard, "card")
-		corner(customLyricsCard, 4)
-		stroke(customLyricsCard, THEME.stroke, 0.25, 1)
-
-		local clTitle = Instance.new("TextLabel", customLyricsCard)
-		clTitle.Position = UDim2.fromOffset(10, 5)
-		clTitle.Size = UDim2.new(1, -20, 0, 15)
-		clTitle.BackgroundTransparency = 1
-		clTitle.Font = Enum.Font.GothamMedium
-		clTitle.TextSize = 11
-		clTitle.TextXAlignment = Enum.TextXAlignment.Left
-		themeText(clTitle, "text")
-		clTitle.Text = "Свой текст песни (через запятую или |)"
-
-		local clInput = Instance.new("TextBox", customLyricsCard)
-		clInput.Position = UDim2.fromOffset(10, 24)
-		clInput.Size = UDim2.new(1, -20, 0, 22)
-		themeBg(clInput, "bgBottom")
-		clInput.Font = Enum.Font.Gotham
-		clInput.TextSize = 10
-		themeText(clInput, "accent")
-		clInput.PlaceholderText = "Строка 1 | Строка 2 | Строка 3..."
-		clInput.PlaceholderColor3 = THEME.sub
-		clInput.ClearTextOnFocus = false
-		clInput.Text = ""
-		corner(clInput, 3)
-
-		bind(clInput.FocusLost, function()
-			local raw = clInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
-			if raw ~= "" then
-				local newLines = {}
-				for part in raw:gmatch("[^|,]+") do
-					table.insert(newLines, part:gsub("^%s+", ""):gsub("%s+$", ""))
-				end
-				if #newLines > 0 then
-					LYRICS_LINES = newLines
-					showToast("Текст песни обновлён (" .. #newLines .. " стр.)", true)
-				end
-			end
-		end)
-	end
 
 	-- ==========================================
 	-- 2. РАЗДЕЛ «ЧАТ» (ЧАТ ПОЛЬЗОВАТЕЛЕЙ КЛИЕНТА, НИКИ, ЗВЁЗДОЧКИ, РАДУГА, ОНЛАЙН)
@@ -7907,7 +7119,7 @@ local function OpusPart6Build()
 	-- передаётся коротким ASCII-токеном: через общий файл исполнителя на этом
 	-- же ПК и через обычный чат игры (для игроков на других машинах).
 	-- ==========================================
-	local syncedVisualsFolder = Instance.new("Folder", p6Folder)
+	local syncedVisualsFolder = Instance.new("Folder", vFolder)
 	syncedVisualsFolder.Name = "SyncedPlayersFX"
 
 	local syncState = {}      -- [userId] = state
@@ -7918,11 +7130,11 @@ local function OpusPart6Build()
 	local syncSendToken      -- назначается ниже: повторная отправка после приёма
 	local syncLastRxAt = 0
 
-	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога"}
-	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон"}
+	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол"}
+	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}
 	local TRAIL_LIST = {"Неон", "Силуэт", "Дым", "Кристаллы"}
 	local PET_LIST = {"Смайлик", "Заяц"}
-	local AURA_LIST = {"Спираль", "Энергия", "Ореон"}
+	local AURA_LIST = {"Спираль", "Энергия", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}
 
 	local function listIndex(list, value)
 		for i = 1, #list do
@@ -8361,33 +7573,6 @@ local function OpusPart6Build()
 		end
 	end)
 
-	CFG.SyncDemoBtn = false
-	addCard(tabMisc, "Синхр.: Тест на игроках/NPC", "Строит ваши аксессуары на всех персонажах рядом — проверка без второго клиента.", "SyncDemoBtn", function(on)
-		if not on then return end
-		refreshTrackedModels()
-		local demo = parseSyncToken(buildSyncToken(buildSyncKey()))
-		local count = 0
-		if demo then
-			demo.uid = 0
-			for _, entry in ipairs(trackedModels) do
-				if entry.model and entry.model.Parent then
-					syncBuildFor(entry.model, demo)
-					count += 1
-				end
-			end
-		end
-		showToast("Синхронизировано моделей: " .. count, count > 0)
-		CFG.SyncDemoBtn = false
-		refreshAllCards()
-	end)
-
-	CFG.SyncStatusBtn = false
-	addCard(tabMisc, "Синхр.: Статус канала", "Печатает состояние обмена: игроки, файл, чат, принятые токены.", "SyncStatusBtn", function(on)
-		if not on then return end
-		if type(_G.OpusSyncStatus) == "function" then _G.OpusSyncStatus() end
-		CFG.SyncStatusBtn = false
-		refreshAllCards()
-	end)
 
 	-- ==========================================
 	-- ГЛАВНЫЙ ЦИКЛ ЧАСТИ 6
@@ -8400,46 +7585,6 @@ local function OpusPart6Build()
 		local col = getVisualColor()
 		local char = player.Character
 		local head = char and char:FindFirstChild("Head")
-
-		-- 1. Виджет «Сейчас играет…»
-		if CFG.NowPlayingWidget then
-			npBar.BackgroundColor3 = col
-			local curItem = playlist and playlist[currentIndex]
-			if isPlaying and curItem then
-				npTrack.Text = string.format("▶ %s", curItem.name)
-				npTrack.TextColor3 = col
-			else
-				npTrack.Text = "Пауза / Ожидание"
-				themeText(npTrack, "text")
-			end
-		end
-
-		-- 2. Текст трека (2D от 3-го лица / 3D в мире от 1-го лица)
-		-- Крутится только пока музыка реально играет.
-		if CFG.SongLyrics and isPlaying and #LYRICS_LINES > 0 then
-			local lineIdx = (math.floor(now / 3.2) % #LYRICS_LINES) + 1
-			local currentLine = LYRICS_LINES[lineIdx]
-			local isFirstPerson = head and camera and ((camera.CFrame.Position - head.Position).Magnitude < 1.8)
-
-			if isFirstPerson then
-				-- В первом лице: текст появляется прямо в 3D-мире перед глазами
-				lyrics2D.Visible = false
-				lyrics3DGui.Enabled = true
-				lyrics3DPart.CFrame = camera.CFrame * CFrame.new(0, 0.35, -5.5)
-				lyrics3DLabel.Text = currentLine
-				lyrics3DLabel.TextColor3 = col
-				l3dStroke.Color = col
-			else
-				-- В третьем лице: аккуратные субтитры на экране
-				lyrics3DGui.Enabled = false
-				lyrics2D.Visible = true
-				lyrics2D.Text = currentLine
-				lyrics2D.TextColor3 = col
-			end
-		else
-			lyrics2D.Visible = false
-			lyrics3DGui.Enabled = false
-		end
 
 		-- 3. Радужные ники в чате
 		if #rainbowNickLabels > 0 then
@@ -8791,12 +7936,9 @@ local function OpusPart7ESP()
 		end
 	end)
 
-	local tabCombatBeauty = tabs["Бой и Мувмент"] or tabCombat
-	addCard(tabCombatBeauty, "Красивый ESP", "Рамка с уголками, HP-бар, ник, дистанция и скелет. Не зависит от обычного ESP.", "BeautyESP", function(on)
-		if not on then
-			for model in pairs(cache) do destroyEntry(model) end
-		end
-	end)
+	_G.OpusBeautyEspOff = function()
+		for model in pairs(cache) do destroyEntry(model) end
+	end
 end
 OpusPart7ESP()
 
@@ -8918,12 +8060,12 @@ local function OpusPart8World()
 	_G.OpusWorldRestore = restoreWorldColor
 
 	local tabWorldColor = tabs["Мир и Небо"] or tabWorld
-	addCard(tabWorldColor, "Цвет мира: туман, облака, атмосфера", "Один цвет для тумана, атмосферы и облаков. Плюс яркость, дистанция тумана и плотность.", "WorldColor", function(on)
+	addCard(tabWorldColor, "Цвет мира", "Один цвет для тумана, атмосферы и облаков. Плюс яркость, дистанция тумана и плотность.", "WorldColor", function(on)
 		if on then
 			applyWorldColor()
 		else
 			restoreWorldColor()
-			-- Возврат к состоянию SpaceNight / CustomLighting / CustomSkybox.
+			-- Возврат к состоянию SpaceNight / CustomSkybox.
 			task.defer(function()
 				if type(_G.OpusReapplySkybox) == "function" then _G.OpusReapplySkybox() end
 				if type(_G.OpusReapplySpace) == "function" then _G.OpusReapplySpace() end
@@ -8944,7 +8086,6 @@ local function OpusWizardBuild()
 		{key = "focus", q = "Что важнее всего?", opts = {"PvP", "Визуал", "Производительность", "Всё сразу"}},
 		{key = "level", q = "Насколько заметно?", opts = {"Минимум", "Средне", "Максимум"}},
 		{key = "extras", q = "Аксессуары: нимб, крылья, шлейф, питомец?", opts = {"Включить", "Выключить"}},
-		{key = "music", q = "Музыка и виджеты?", opts = {"Включить", "Выключить"}},
 		{key = "perf", q = "Оптимизация FPS (туман, частицы, тени)?", opts = {"Включить", "Выключить"}},
 		{key = "sync", q = "Синхронизация эффектов с друзьями?", opts = {"Включить", "Выключить"}},
 		{key = "theme", q = "Цветовая тема", opts = {"Steel Blue", "Cyan", "Crimson", "Emerald", "Violet", "Amber", "Monochrome", "Furry"}},
@@ -9107,10 +8248,6 @@ local function OpusWizardBuild()
 			CFG.PetType = CFG.PetType or "Смайлик"
 		end
 
-		local music = answers.music == "Включить"
-		CFG.ShowMusicPlayer = music
-		CFG.NowPlayingWidget = music
-
 		CFG.Optimize = (answers.perf == "Включить") or perf
 		CFG.ClientSync = answers.sync == "Включить"
 
@@ -9123,7 +8260,7 @@ local function OpusWizardBuild()
 		end
 
 		for _, key in ipairs({
-			"Optimize", "ClientSync", "ShowMusicPlayer", "NowPlayingWidget",
+			"Optimize", "ClientSync",
 			"Aim", "ESP", "Tracers", "BeautyESP", "Hitboxes", "TargetEspShards",
 			"HitEffectMyHits", "WorldColor", "CustomSkybox", "SpaceNight",
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
@@ -9405,12 +8542,12 @@ local function OpusPart9Particles()
 
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if CFG.AuraOrbs and hrp then
+		if CFG.Aura and CFG.AuraType == "Орбы" and hrp then
 			for i, orb in ipairs(orbs) do
 				local angle = clock * 2.5 + (i * math.pi / 2)
 				local yOff = math.sin(clock * 3 + i) * 1.8
 				orb.part.CFrame = CFrame.new(hrp.Position + Vector3.new(math.cos(angle) * 3.2, yOff, math.sin(angle) * 3.2))
-				orb.part.Color = rainbow and getVisualColor(i * 0.15) or pcol
+				orb.part.Color = rainbow and getVisualColor(i * 0.15, "AuraColor") or hexToColor3(CFG.AuraColor, base)
 				orb.part.Transparency = 0
 				orb.trail.Color = ColorSequence.new(orb.part.Color)
 				orb.trail.Enabled = true
@@ -9507,7 +8644,7 @@ local function OpusPart9Particles()
 	end)
 
 	local tabParticles = tabs["Персонаж"] or tabChar
-	addCard(tabParticles, "Партиклы: всё в одной функции", "Искры, огонь, дым, пыль, снег, звёзды, созвездия, доллары и бинарный код — всё здесь.", "Particles", function(on)
+	addCard(tabParticles, "Партиклы", "Искры, огонь, дым, пыль, снег, звёзды, созвездия, доллары и бинарный код — всё здесь.", "Particles", function(on)
 		if not on then
 			mainEmitter.Enabled = false
 		else
@@ -9525,11 +8662,6 @@ OpusPart9Particles()
 -- Каждый эффект — отдельные части в vFolder, обновляются одним тиком.
 -- ==========================================
 local function OpusPart10Visuals()
-	CFG.Halo = CFG.Halo or false
-	CFG.Crystals = CFG.Crystals or false
-	CFG.EnergySphere = CFG.EnergySphere or false
-	CFG.GroundPulse = CFG.GroundPulse or false
-	CFG.LightCloak = CFG.LightCloak or false
 	CFG.HaloSpeed = CFG.HaloSpeed or 100
 	CFG.HaloHeight = CFG.HaloHeight or 1.6
 	CFG.CrystalCount = CFG.CrystalCount or 6
@@ -9595,16 +8727,19 @@ local function OpusPart10Visuals()
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		local head = char and char:FindFirstChild("Head")
 		local clock = os.clock()
-		local col = getVisualColor()
+		local headCol = getVisualColor(0, "HeadgearColor")
+		local auraCol = getVisualColor(0, "AuraColor")
+		local wingCol = getVisualColor(0, "WingsColor")
+		local bottomCol = getVisualColor(0, "BottomColor")
 		local scale = math.clamp((CFG.VfxScale or 100) / 100, 0.4, 2)
 		local spd = math.clamp((CFG.HaloSpeed or 100) / 100, 0.1, 4)
 
 		-- 1. Ореол: два кольца с лёгким покачиванием.
-		if hrp and head and CFG.Halo then
+		if hrp and head and CFG.Headgear and CFG.HeadType == "Ореол" then
 			local bob = math.sin(clock * 2 * spd) * 0.1
 			local basePos = head.Position + Vector3.new(0, (CFG.HaloHeight or 1.6) * scale + bob, 0)
 			haloTop.Size = Vector3.new(0.06, 3.4 * scale, 3.4 * scale)
-			haloTop.Color = col
+			haloTop.Color = headCol
 			haloTop.Transparency = 0.12
 			haloTop.CFrame = CFrame.new(basePos) * CFrame.Angles(math.rad(12), clock * 0.5 * spd, math.rad(90))
 			haloLow.Size = Vector3.new(0.04, 2.2 * scale, 2.2 * scale)
@@ -9618,14 +8753,14 @@ local function OpusPart10Visuals()
 
 		-- 2. Кристаллы: орбита с вращением вокруг своей оси.
 		local count = math.clamp(math.floor(CFG.CrystalCount or 6), 3, 8)
-		if hrp and CFG.Crystals then
+		if hrp and CFG.Aura and CFG.AuraType == "Кристаллы" then
 			local radius = (CFG.CrystalRadius or 2.6) * scale
 			for i, p in ipairs(crystals) do
 				if i <= count then
 					local ang = clock * 1.3 * spd + i * (math.pi * 2 / count)
 					local y = 0.4 + math.sin(clock * 2 + i * 1.1) * 1.1
 					p.Size = Vector3.new(0.42, 0.42, 0.42) * scale
-					p.Color = (i % 2 == 0) and SECOND_COLOR or col
+					p.Color = (i % 2 == 0) and SECOND_COLOR or auraCol
 					p.Transparency = 0.05
 					p.CFrame = CFrame.new(hrp.Position + Vector3.new(math.cos(ang) * radius, y, math.sin(ang) * radius))
 						* CFrame.Angles(clock * 2 * spd + i, clock * 1.7 * spd, math.rad(45))
@@ -9638,12 +8773,12 @@ local function OpusPart10Visuals()
 		end
 
 		-- 3. Энергосфера: три кольца в разных плоскостях.
-		if hrp and CFG.EnergySphere then
+		if hrp and CFG.Aura and CFG.AuraType == "Энергосфера" then
 			local pulse = 4.4 * scale + math.sin(clock * 2.4) * 0.35 * scale
 			local center = hrp.Position + Vector3.new(0, 0.6 * scale, 0)
 			for i, p in ipairs(sphere) do
 				p.Size = Vector3.new(0.07, pulse, pulse)
-				p.Color = (i == 2) and SECOND_COLOR or col
+				p.Color = (i == 2) and SECOND_COLOR or auraCol
 				p.Transparency = 0.2 + i * 0.08
 				p.CFrame = CFrame.new(center) * CFrame.Angles(clock * (0.8 + i * 0.25), clock * 0.6, 0) * sphereAxis[i]
 			end
@@ -9652,11 +8787,11 @@ local function OpusPart10Visuals()
 		end
 
 		-- 4. Плащ света: вертикальные полосы за спиной.
-		if hrp and CFG.LightCloak then
+		if hrp and CFG.Wings and CFG.WingType == "Плащ света" then
 			for i, p in ipairs(cloak) do
 				local wave = math.sin(clock * 2.2 + i * 0.8) * 0.12
 				p.Size = Vector3.new(0.14 * scale, (3.2 + math.sin(clock * 1.6 + i) * 0.4) * scale, 0.05)
-				p.Color = (i % 2 == 0) and SECOND_COLOR or col
+				p.Color = (i % 2 == 0) and SECOND_COLOR or wingCol
 				p.Transparency = 0.35
 				p.CFrame = hrp.CFrame * CFrame.new((i - 3) * 0.5 * scale, -0.2, 0.85 + wave)
 					* CFrame.Angles(0, 0, math.rad(wave * 40))
@@ -9666,11 +8801,11 @@ local function OpusPart10Visuals()
 		end
 
 		-- 5. Пульс земли.
-		if hrp and CFG.GroundPulse then
+		if hrp and CFG.BottomCircle and CFG.BottomType == "Пульс земли" then
 			pulseTimer += dt
 			if pulseTimer >= 2.2 then
 				pulseTimer = 0
-				spawnPulse(hrp, col, scale)
+				spawnPulse(hrp, bottomCol, scale)
 			end
 		else
 			pulseTimer = 0
@@ -9678,41 +8813,8 @@ local function OpusPart10Visuals()
 	end)
 
 	local tabVisuals = tabs["Персонаж"] or tabChar
-	addCard(tabVisuals, "Ореол", "Два светящихся кольца над головой: медленно вращаются и покачиваются.", "Halo")
-	addCard(tabVisuals, "Кристаллы", "Кристаллы на орбите вокруг персонажа. Цвет чередуется с акцентом темы.", "Crystals")
-	addCard(tabVisuals, "Энергосфера", "Три пульсирующих кольца вокруг торса — мягкое свечение без нагрузки.", "EnergySphere")
-	addCard(tabVisuals, "Плащ света", "Вертикальные полосы света за спиной, волнами следуют за движением.", "LightCloak")
-	addCard(tabVisuals, "Пульс земли", "Кольцо расходится от ступней каждые 2.2 секунды.", "GroundPulse")
 end
 OpusPart10Visuals()
-
--- ==========================================
--- 11. ПАНЕЛЬ ROBLOX: ЧТОБЫ НЕ ПЕРЕКРЫВАЛА МЕНЮ
--- ==========================================
-local function OpusTopbarBuild()
-	CFG.HideCoreGui = CFG.HideCoreGui or false
-
-	local function applyCoreGui(hidden)
-		local starterGui = game:GetService("StarterGui")
-		pcall(function() starterGui:SetCore("TopbarEnabled", not hidden) end)
-		pcall(function()
-			starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, not hidden)
-			starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, not hidden)
-			starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not hidden)
-			starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, not hidden)
-		end)
-	end
-	_G.OpusCoreGui = applyCoreGui
-
-	local tabMiscTop = tabs["Разное"] or tabChar
-	addCard(tabMiscTop, "Скрыть панель Roblox", "Убирает иконки чата, рюкзака, списка игроков и настроек сверху, чтобы меню Opus ничем не перекрывалось.", "HideCoreGui", function(on)
-		applyCoreGui(on)
-	end)
-	if CFG.HideCoreGui then
-		task.defer(function() applyCoreGui(true) end)
-	end
-end
-OpusTopbarBuild()
 
 -- Глобальная функция чистой выгрузки
 -- ==========================================
@@ -10151,6 +9253,7 @@ local function OpusSettingsBuild()
 			end},
 		},
 		Bhop = {
+			{t = "toggle", n = "Автоматически прыгать", f = "BhopAutoJump"},
 			{t = "slider", n = "Максимальная скорость", f = "BhopMax", min = 20, max = 200, step = 1},
 			{t = "slider", n = "Разгон за прыжок", f = "BhopBoost", min = 0.5, max = 20, step = 0.5},
 		},
@@ -10165,23 +9268,27 @@ local function OpusSettingsBuild()
 		Dash = {
 			{t = "slider", n = "Дистанция рывка", f = "DashDist", min = 8, max = 80, step = 1},
 			{t = "slider", n = "Время рывка", f = "DashTime", min = 0.1, max = 1, step = 0.05},
+			{t = "color", n = "Цвет рывка", f = "DashColor"},
 		},
 		ESP = {
 			{t = "slider", n = "Прозрачность заливки", f = "EspFill", min = 0, max = 95, step = 1},
 			{t = "color", n = "Цвет подсветки", f = "EspColor"},
 			{t = "toggle", n = "Полоска HP над головой", f = "EspHpBar"},
-			{t = "action", n = "Обновить список целей", b = "Обновить", run = function() refreshTrackedModels() end},
-		},
-		BeautyESP = {
-			{t = "choice", n = "Стиль рамки", f = "BeautyEspStyle", opts = {"Уголки", "Рамка"}},
-			{t = "color", n = "Цвет ESP", f = "BeautyEspColor"},
-			{t = "slider", n = "Яркость", f = "BeautyEspAlpha", min = 0, max = 100, step = 5},
-			{t = "slider", n = "Дистанция (студы)", f = "BeautyEspRange", min = 50, max = 2000, step = 50},
-			{t = "toggle", n = "HP-бар", f = "BeautyEspHealth"},
-			{t = "toggle", n = "Ник", f = "BeautyEspNames"},
+			{t = "toggle", n = "2D ESP: рамка, ник, скелет", f = "BeautyESP", cb = function(on)
+				if not on and _G.OpusBeautyEspOff then _G.OpusBeautyEspOff() end
+				refreshTrackedModels()
+			end},
+			{t = "choice", n = "Стиль 2D ESP", f = "BeautyEspStyle", opts = {"Уголки", "Рамка"}},
+			{t = "color", n = "Цвет 2D ESP", f = "BeautyEspColor"},
+			{t = "slider", n = "Яркость 2D ESP", f = "BeautyEspAlpha", min = 0, max = 100, step = 5},
+			{t = "slider", n = "Дистанция 2D ESP (студы)", f = "BeautyEspRange", min = 50, max = 2000, step = 50},
+			{t = "toggle", n = "HP-бар 2D ESP", f = "BeautyEspHealth"},
+			{t = "toggle", n = "Ник 2D ESP", f = "BeautyEspNames"},
 			{t = "toggle", n = "HP и дистанция снизу", f = "BeautyEspDist"},
-			{t = "toggle", n = "Скелет", f = "BeautyEspSkeleton"},
-			{t = "toggle", n = "Подсветка модели", f = "BeautyEspGlow"},
+			{t = "toggle", n = "Скелет 2D ESP", f = "BeautyEspSkeleton"},
+			{t = "toggle", n = "Подсветка модели в 2D ESP", f = "BeautyEspGlow"},
+			{t = "toggle", n = "Target ESP: осколки и 3D-инфо", f = "TargetEspShards", cb = function() refreshTrackedModels() end},
+			{t = "color", n = "Цвет Target ESP", f = "TargetEspColor"},
 			{t = "action", n = "Обновить список целей", b = "Обновить", run = function() refreshTrackedModels() end},
 		},
 		WorldColor = {
@@ -10194,6 +9301,33 @@ local function OpusSettingsBuild()
 			{t = "toggle", n = "Облака", f = "WorldClouds", cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
 			{t = "slider", n = "Плотность облаков", f = "WorldCloudCover", min = 0, max = 1, step = 0.05, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
 		},
+		LightningStorm = {
+			{t = "color", n = "Цвет молний", f = "LightningColor"},
+		},
+		WorldScanner = {
+			{t = "color", n = "Цвет импульса", f = "ScannerColor"},
+		},
+		MagicCircle = {
+			{t = "color", n = "Цвет печати", f = "MagicCircleColor"},
+		},
+		FloatingCubes = {
+			{t = "color", n = "Цвет кубов", f = "CubesColor"},
+		},
+		NeonRain = {
+			{t = "color", n = "Цвет дождя", f = "RainColor"},
+		},
+		CyberGridWorld = {
+			{t = "color", n = "Цвет сетки", f = "GridColor"},
+		},
+		BlackHoleSky = {
+			{t = "color", n = "Цвет колец", f = "BlackHoleColor"},
+		},
+		SelfChams = {
+			{t = "color", n = "Цвет силуэта", f = "SelfChamsColor"},
+		},
+		Stand = {
+			{t = "color", n = "Цвет Стенда", f = "StandColor"},
+		},
 		Particles = {
 			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды"}, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
 			{t = "color", n = "Цвет частиц", f = "ParticleColorHex"},
@@ -10205,7 +9339,6 @@ local function OpusSettingsBuild()
 			{t = "choice", n = "Центр", f = "ParticleFollow", opts = {"Персонаж", "Камера"}},
 			{t = "toggle", n = "Свечение", f = "ParticleGlow", cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
 			{t = "toggle", n = "Мировые искры", f = "WorldParticles"},
-			{t = "toggle", n = "Орбиты", f = "AuraOrbs"},
 			{t = "choice", n = "Текст-частицы", f = "ParticleText", opts = {"Нет", "Доллар ($)", "Код V1", "Код V2"}},
 			{t = "toggle", n = "Созвездия", f = "Constellations"},
 		},
@@ -10218,72 +9351,59 @@ local function OpusSettingsBuild()
 			{t = "slider", n = "Угол обзора", f = "FovValue", min = 70, max = 140, step = 1},
 		},
 		Aura = {
-			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Спираль", "Энергия", "Ореон"}, cb = function() callCard("Aura", CFG.Aura) end},
+			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Спираль", "Энергия", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}, cb = function() callCard("Aura", CFG.Aura) end},
 			{t = "slider", n = "Скорость", f = "AuraSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер", f = "AuraScale", min = 50, max = 200, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
-		},
-		Halo = {
-			{t = "slider", n = "Скорость", f = "HaloSpeed", min = 20, max = 300, step = 5},
-			{t = "slider", n = "Высота над головой", f = "HaloHeight", min = 0.4, max = 4, step = 0.1},
+			{t = "slider", n = "Кристаллов", f = "CrystalCount", min = 3, max = 8, step = 1},
+			{t = "slider", n = "Радиус орбиты", f = "CrystalRadius", min = 1, max = 6, step = 0.25},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
-		},
-		Crystals = {
-			{t = "slider", n = "Количество", f = "CrystalCount", min = 3, max = 8, step = 1},
-			{t = "slider", n = "Радиус", f = "CrystalRadius", min = 1, max = 6, step = 0.25},
-			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
-		},
-		EnergySphere = {
-			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
-		},
-		LightCloak = {
-			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
-			{t = "slider", n = "Скорость волны", f = "HaloSpeed", min = 20, max = 300, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
-		},
-		GroundPulse = {
-			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "color", n = "Цвет ауры", f = "AuraColor"},
 		},
 		Wings = {
-			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Свет", "Демон"}, cb = function() callCard("Wings", CFG.Wings) end},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
+			{t = "slider", n = "Скорость волны", f = "HaloSpeed", min = 20, max = 300, step = 5},
+			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
+			{t = "color", n = "Цвет крыльев", f = "WingsColor"},
 		},
 		Headgear = {
-			{t = "choice", n = "Тип головного", f = "HeadType", opts = {"Нимб", "Шляпа", "Корона", "Рога"}, cb = function() callCard("Headgear", CFG.Headgear) end},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "choice", n = "Тип головного", f = "HeadType", opts = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол"}, cb = function() callCard("Headgear", CFG.Headgear) end},
+			{t = "slider", n = "Скорость ореола", f = "HaloSpeed", min = 20, max = 300, step = 5},
+			{t = "slider", n = "Высота над головой", f = "HaloHeight", min = 0.4, max = 4, step = 0.1},
+			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
+			{t = "color", n = "Цвет головного", f = "HeadgearColor"},
+		},
+		BottomCircle = {
+			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли"}},
+			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
+			{t = "color", n = "Цвет под ногами", f = "BottomColor"},
 		},
 		Pets = {
 			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц"}, cb = function() callCard("Pets", CFG.Pets) end},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "color", n = "Цвет питомца", f = "PetsColor"},
 		},
 		Trail = {
 			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы"}, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "slider", n = "Длина шлейфа", f = "TrailLife", min = 0.1, max = 3, step = 0.05, cb = function() callCard("Trail", CFG.Trail) end},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "color", n = "Цвет шлейфа", f = "TrailColor"},
 		},
 		JumpCircle = {
 			{t = "choice", n = "Тип кругов", f = "JumpCircleType", opts = {"Двойные", "Гексагон"}},
 			{t = "slider", n = "Размер колец (%)", f = "JumpCircleSize", min = 50, max = 200, step = 5},
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "color", n = "Цвет кругов", f = "JumpCircleColor"},
 		},
 		Hitboxes = {
 			{t = "slider", n = "Прозрачность (%)", f = "HitboxTrans", min = 0, max = 95, step = 1},
 		},
 		HitEffectMyHits = {
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
+			{t = "color", n = "Цвет эффекта", f = "HitEffectColor"},
 		},
-		ShowMusicPlayer = {
-			{t = "slider", n = "Громкость (%)", f = "MusicVolume", min = 0, max = 200, step = 5, cb = function(v) musicSound.Volume = v / 100 end},
-			{t = "toggle", n = "Повтор трека", f = "MusicLoop", cb = function(on)
-				isLooping = on
-				musicSound.Looped = on
-				UI.btnLoop.TextColor3 = on and THEME.accent or THEME.text
+		Emotes = {
+			{t = "choice", n = "Эмоция", f = "EmotePreset", opts = {"Floss", "Dolphin", "Shrug", "Tilt", "Salute", "Spin"}, cb = function()
+				if CFG.Emotes and _G.OpusEmotePlay then _G.OpusEmotePlay() end
 			end},
-			{t = "action", n = "Следующий трек", b = "Далее", run = function() playTrack(currentIndex + 1) end},
+			{t = "action", n = "Остановить проигрывание", b = "Стоп", run = function()
+				if _G.OpusEmoteStop then _G.OpusEmoteStop() end
+			end},
 		},
 		SpawnCar = {
 			{t = "slider", n = "Скорость машины", f = "CarSpeed", min = 20, max = 450, step = 5, cb = function(v)
@@ -10296,7 +9416,7 @@ local function OpusSettingsBuild()
 			end},
 		},
 		GraffitiMode = {
-			{t = "text", n = "ID стикера", f = "GraffitiId", max = 120, cb = function(v)
+			{t = "text", n = "Путь / ID стикера", f = "GraffitiId", max = 400, cb = function(v)
 				if _G.OpusSetGraffitiId then _G.OpusSetGraffitiId(v) end
 			end},
 		},
@@ -10309,13 +9429,8 @@ local function OpusSettingsBuild()
 			{t = "slider", n = "Дистанция", f = "SuperDashDist", min = 20, max = 200, step = 5},
 		},
 		PngArt = {
-			{t = "action", n = "Картинка меняется во вкладке «Темы»", b = "Темы", run = function()
-				if tabs["Темы"] then tabs["Темы"].select() end
-			end},
-		},
-		FurryTheme = {
-			{t = "action", n = "Тема настраивается во вкладке «Темы»", b = "Темы", run = function()
-				if tabs["Темы"] then tabs["Темы"].select() end
+			{t = "text", n = "Путь / ID", f = "PngArtId", max = 400, cb = function(v)
+				if _G.OpusSetPngArtId then _G.OpusSetPngArtId(v) end
 			end},
 		},
 		ACBypass = {
@@ -10336,7 +9451,6 @@ local function OpusSettingsBuild()
 			end},
 		},
 		Optimize = {
-			{t = "color", n = "Цвет эффектов", f = "FxColor"},
 			{t = "toggle", n = "Тени", f = "OptShadows", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
 			{t = "toggle", n = "Чужие частицы и постэффекты", f = "OptFx", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
 			{t = "toggle", n = "Текстуры мира (кроме лиц)", f = "OptTex", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
@@ -10393,7 +9507,6 @@ local function OpusSettingsBuild()
 				end
 			end
 		else
-			rColor("Цвет эффектов", "FxColor")
 			rNote("У этой функции нет отдельных параметров.")
 		end
 
@@ -10629,7 +9742,7 @@ local function OpusConfigsBuild()
 		local changes = _G.OpusCardChange
 		if not changes then return end
 		for _, key in ipairs({
-			"Optimize", "ClientSync", "ShowMusicPlayer", "NowPlayingWidget",
+			"Optimize", "ClientSync",
 			"Aim", "ESP", "Tracers", "BeautyESP", "Hitboxes", "TargetEspShards",
 			"HitEffectMyHits", "WorldColor", "CustomSkybox", "SpaceNight",
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
@@ -11315,11 +10428,9 @@ _G.OpusClientUnload = function()
 	end
 	if menuBlur and menuBlur.Parent then menuBlur.Size = 0 end
 	if customSky and customSky.Parent then customSky:Destroy() end
-	if musicSound and musicSound.Parent then musicSound:Stop() end
 
 	if type(_G.OpusOptimizeRestore) == "function" then pcall(_G.OpusOptimizeRestore) end
 	if type(_G.OpusWorldRestore) == "function" then pcall(_G.OpusWorldRestore) end
-	if type(_G.OpusCoreGui) == "function" then pcall(_G.OpusCoreGui, false) end
 	if UI.beautyEspLayer and UI.beautyEspLayer.Parent then UI.beautyEspLayer:Destroy() end
 	if vFolder and vFolder.Parent then vFolder:Destroy() end
 	if gui and gui.Parent then gui:Destroy() end
