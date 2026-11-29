@@ -16,6 +16,7 @@ if type(_G.LogBatCleanup) == "function" then
 end
 
 local Players = game:GetService("Players")
+local StatsService = game:GetService("Stats")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -82,6 +83,7 @@ local OPUS = {
 		ACAutoScan = true, ACBlockReports = true, ACKickGuard = true,
 		MigratedLegacy = true, AimIgnore = true, ModelType = true,
 		MenuScale = true, Panic = true, EmotePreset = true,
+		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true,
 	BhopAutoJump = true,
 	HaloSpeed = true, HaloHeight = true,
 	CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
@@ -247,6 +249,13 @@ local DEFAULT_CFG = {
 	Panic = false,
 	MenuScale = false,
 	UIScale = 0.85,
+	-- Вотермарка (карточка «Настройки визуалов»)
+	UiVisuals = true,
+	WmAvatar = true,
+	WmName = true,
+	WmPing = true,
+	WmHealth = false,
+	WmY = 100,
 	Favs = "",
 	-- Раздельная оптимизация FPS
 	OptShadows = true,
@@ -584,10 +593,10 @@ gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 3
 
--- Строгая плоская вотермарка слева сверху
+-- Строгая плоская вотермарка слева сверху; высота — в «Настройки визуалов»
 UI.watermark = Instance.new("Frame", gui)
-UI.watermark.Position = UDim2.fromOffset(12, 134)
-UI.watermark.Size = UDim2.fromOffset(220, 26)
+UI.watermark.Position = UDim2.fromOffset(12, CFG.WmY or 100)
+UI.watermark.Size = UDim2.fromOffset(230, 26)
 themeBg(UI.watermark, "bgBottom")
 UI.watermark.BackgroundTransparency = 0.05
 corner(UI.watermark, 4)
@@ -599,9 +608,17 @@ UI.wmDot.Size = UDim2.new(0, 2, 1, 0)
 themeBg(UI.wmDot, "accent")
 UI.wmDot.BorderSizePixel = 0
 
+-- Аватарка игрока слева внутри вотермарки
+UI.wmAv = Instance.new("ImageLabel", UI.watermark)
+UI.wmAv.Position = UDim2.fromOffset(6, 4)
+UI.wmAv.Size = UDim2.fromOffset(18, 18)
+UI.wmAv.BackgroundTransparency = 1
+UI.wmAv.Image = ""
+corner(UI.wmAv, 9)
+
 UI.wmText = Instance.new("TextLabel", UI.watermark)
-UI.wmText.Position = UDim2.fromOffset(10, 0)
-UI.wmText.Size = UDim2.new(1, -16, 1, 0)
+UI.wmText.Position = UDim2.fromOffset(30, 0)
+UI.wmText.Size = UDim2.new(1, -36, 1, 0)
 UI.wmText.BackgroundTransparency = 1
 UI.wmText.Font = Enum.Font.GothamMedium
 UI.wmText.TextSize = 11
@@ -609,6 +626,26 @@ UI.wmText.TextXAlignment = Enum.TextXAlignment.Left
 UI.wmText.RichText = true
 themeText(UI.wmText, "text")
 UI.wmText.Text = "ClearSight  |  60 fps  |  00:00"
+
+-- Применение настроек вотермарки (карточка «Настройки визуалов»)
+local function applyWatermark()
+	UI.watermark.Visible = CFG.UiVisuals ~= false
+	local avOn = CFG.WmAvatar ~= false
+	UI.wmAv.Visible = avOn
+	UI.wmText.Position = avOn and UDim2.fromOffset(30, 0) or UDim2.fromOffset(10, 0)
+	UI.wmText.Size = avOn and UDim2.new(1, -36, 1, 0) or UDim2.new(1, -16, 1, 0)
+	UI.watermark.Position = UDim2.fromOffset(12, CFG.WmY or 100)
+end
+applyWatermark()
+
+spawnThread(function()
+	local ok, thumb = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+	end)
+	if ok and type(thumb) == "string" then
+		UI.wmAv.Image = thumb
+	end
+end)
 
 -- Уведомления справа снизу
 UI.toastHolder = Instance.new("Frame", gui)
@@ -1331,6 +1368,7 @@ local function OpusSearchBuild()
 	ShadersPro = "shaders lighting graphics",
 	ScreenStretch = "stretch aspect screen",
 	HyperFOV = "fov zoom",
+	UiVisuals = "watermark вотермарка hud визуалы интерфейс avatar аватарка ping пинг health здоровье",
 	WorldScanner = "scanner scan list",
 	Stand = "stand jojo",
 	SelfChams = "chams color character",
@@ -3435,7 +3473,29 @@ bind(RunService.RenderStepped, function(dt)
 	if fpsTimer >= 0.5 then
 		curFps = math.floor(fpsCount / fpsTimer + 0.5)
 		fpsCount, fpsTimer = 0, 0
-		UI.wmText.Text = string.format('ClearSight  |  <font color="#6E91FF">%d fps</font>  |  %s', curFps, os.date("%H:%M"))
+
+		local seg = {}
+		if CFG.WmName ~= false then
+			seg[#seg + 1] = "ClearSight"
+		end
+		seg[#seg + 1] = string.format('<font color="#6E91FF">%d fps</font>', curFps)
+		if CFG.WmPing ~= false then
+			local okPing, pingVal = pcall(function()
+				return StatsService.Network.ServerStatsItem["Data Ping"]:GetValue()
+			end)
+			if okPing and type(pingVal) == "number" then
+				seg[#seg + 1] = string.format('<font color="#6E91FF">%d ms</font>', math.floor(pingVal + 0.5))
+			end
+		end
+		if CFG.WmHealth then
+			local wmHum = char and char:FindFirstChildOfClass("Humanoid")
+			if wmHum and wmHum.Health > 0 then
+				seg[#seg + 1] = string.format('<font color="#6E91FF">%d/%d HP</font>',
+					math.ceil(wmHum.Health), math.ceil(wmHum.MaxHealth))
+			end
+		end
+		seg[#seg + 1] = os.date("%H:%M")
+		UI.wmText.Text = table.concat(seg, "  |  ")
 	end
 	UI.wmDot.BackgroundColor3 = col
 	UI.wmStroke.Color = col
@@ -6661,6 +6721,10 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		UI.applyMenuScale()
 	end)
 
+	addCard(tabMisc, "Настройки визуалов", "Настраивает вотермарку: аватарка, название, пинг, здоровье и высота. Всё — в гире карточки (···).", "UiVisuals", function()
+		applyWatermark()
+	end)
+
 	-- Сохранённые из прошлого запуска включённые модули: поднимаем обработчики.
 	if CFG.AntiAfk then task.defer(function() setAfk(true) end) end
 	if CFG.Spectate then task.defer(function() specNext(1) end) end
@@ -9472,6 +9536,13 @@ local function OpusSettingsBuild()
 				if UI.applyMenuScale then UI.applyMenuScale() end
 			end},
 		},
+		UiVisuals = {
+			{t = "toggle", n = "Аватарка", f = "WmAvatar", cb = function() applyWatermark() end},
+			{t = "toggle", n = "Название", f = "WmName"},
+			{t = "toggle", n = "Пинг", f = "WmPing"},
+			{t = "toggle", n = "Здоровье", f = "WmHealth"},
+			{t = "slider", n = "Высота (px)", f = "WmY", min = 40, max = 260, step = 1, cb = function() applyWatermark() end},
+		},
 	}
 
 	local function openSettings(card)
@@ -9748,7 +9819,7 @@ local function OpusConfigsBuild()
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "SuperDash", "Dash",
-			"AntiAfk", "Spectate", "MenuScale",
+			"AntiAfk", "Spectate", "MenuScale", "UiVisuals",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
