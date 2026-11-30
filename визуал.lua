@@ -74,6 +74,7 @@ local OPUS = {
 		ArtSize = true, ArtCols = true, ArtRows = true, ArtFps = true,
 		ArtTexW = true, ArtTexH = true, ArtX = true, ArtY = true,
 		MenuSounds = true, MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
+		SpinSpeed = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -292,6 +293,7 @@ local DEFAULT_CFG = {
 	MenuSoundPreset = "Мяу",
 	MenuSoundVol = 28,
 	MenuSoundCustom = "",
+	SpinSpeed = 180,
 	-- Вотермарка (карточка «Ватермарка»)
 	UiVisuals = true,
 	WmAvatar = true,
@@ -1528,6 +1530,7 @@ local function ClearSightSearchBuild()
 	Arraylist = "arraylist list active",
 	ArrayList = "arraylist list active",
 	StealSkinBtn = "skin steal",
+	SpinChar = "spin крутится вращение rotate поворот",
 	MenuSounds = "sound звук меню click клик щелчок",
 	Optimize = "optimization optimize fps boost performance lag shadows",
 	ACBypass = "anticheat anti cheat bypass protection kick reports",
@@ -5297,6 +5300,17 @@ local function ClearSightPart2Build()
 			CFG.StealSkinBtn = false
 			refreshAllCards()
 		end
+	end)
+
+	-- Крутится: непрерывное вращение персонажа вокруг вертикальной оси.
+	CFG.SpinChar = CFG.SpinChar or false
+	addCard(tabChar, "Крутится", "Персонаж непрерывно вращается вокруг оси. Скорость оборота — в настройках (···).", "SpinChar", function() end)
+	OPUS.tick(function(dt)
+		if not CFG.SpinChar or not isAlive then return end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
+		local radPerSec = math.rad(math.clamp(tonumber(CFG.SpinSpeed) or 180, 15, 720))
+		hrp.CFrame = hrp.CFrame * CFrame.Angles(0, radPerSec * dt, 0)
 	end)
 
 	-- Цикл анимации Стенда, Зайца и Крыльев
@@ -9682,6 +9696,9 @@ local function ClearSightSettingsBuild()
 			{t = "players", n = "Украсть скин игрока", b = "Украсть", run = function(plr)
 				if _G.ClearSightStealSkinFrom then _G.ClearSightStealSkinFrom(plr) end
 			end},
+		},
+		SpinChar = {
+			{t = "slider", n = "Скорость (град/с)", f = "SpinSpeed", min = 15, max = 720, step = 15},
 		},
 		MenuScale = {
 			{t = "slider", n = "Масштаб окна (%)", f = "UIScale", min = 0.6, max = 1.2, step = 0.05, cb = function()
