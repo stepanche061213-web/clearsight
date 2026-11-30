@@ -71,6 +71,9 @@ local OPUS = {
 		EspNames = true,
 		SkyboxId = true, CarSpeed = true, StretchRatio = true, GraffitiId = true,
 		PngArtId = true, ArtSprite = true,
+		ArtSize = true, ArtCols = true, ArtRows = true, ArtFps = true,
+		ArtTexW = true, ArtTexH = true, ArtX = true, ArtY = true,
+		MenuSounds = true, MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -83,7 +86,6 @@ local OPUS = {
 		ACAutoScan = true, ACBlockReports = true, ACKickGuard = true,
 		MigratedLegacy = true, AimIgnore = true, ModelType = true,
 		MenuScale = true, Panic = true, EmotePreset = true,
-		MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
 		UiVisuals = true, BeautyESP = true, EspHighlight = true,
 		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true, WmX = true,
 	BhopAutoJump = true,
@@ -121,9 +123,11 @@ function OPUS.resolveAsset(raw)
 			if okR and type(data) == "string" and data ~= "" then
 				local dest = "OpusClient/assets/" .. name
 				local okW = pcall(function()
-					if type(isfolder) == "function" and type(makefolder) == "function"
-						and not isfolder("OpusClient/assets") then
-						makefolder("OpusClient/assets")
+					if type(isfolder) == "function" and type(makefolder) == "function" then
+						-- Родитель OpusClient создаём первым: на чистом запуске
+						-- makefolder("OpusClient/assets") падает без него.
+						if not isfolder("OpusClient") then makefolder("OpusClient") end
+						if not isfolder("OpusClient/assets") then makefolder("OpusClient/assets") end
 					end
 					writefile(dest, data)
 				end)
@@ -272,6 +276,8 @@ local DEFAULT_CFG = {
 	ArtCols = 1,
 	ArtRows = 1,
 	ArtFps = 12,
+	ArtTexW = 512,
+	ArtTexH = 512,
 	ArtX = -99999, ArtY = -99999,
 	CarSpeed = 95,
 	StretchRatio = 0.72,
@@ -714,7 +720,7 @@ local function applyWatermark()
 	UI.wmText.Size = avOn and UDim2.new(1, -36, 1, 0) or UDim2.new(1, -16, 1, 0)
 	-- X не трогаем: слайдер высоты меняет только Y.
 	local wy = CFG.WmY
-	if type(wy) ~= "number" or wy < -99999 then wy = 100 end
+	if type(wy) ~= "number" or wy < -90000 then wy = 100 end
 	local wx = (type(CFG.WmX) == "number" and CFG.WmX > -99999) and CFG.WmX or 12
 	UI.watermark.Position = UDim2.fromOffset(wx, wy)
 	sizeWatermark()
@@ -1006,9 +1012,11 @@ end
 
 -- Быстрый клон окна для снимка: скрытые вкладки, панели и ViewportFrame
 -- не копируются — осколки собираются за один кадр без подвисания.
-local function shatterClone(src, skipUIScale)
+local function shatterClone(src)
 	if src:IsA("GuiObject") and not src.Visible then return nil end
-	if src:IsA("UIScale") and skipUIScale then return nil end
+	-- Масштаб окна уже применён к слою осколков (UI.shatterScale):
+	-- копия UI.uiScale дала бы двойное сжатие и прыжок в конце анимации.
+	if src == UI.uiScale then return nil end
 	if src:IsA("ViewportFrame") then
 		-- Тяжёлая 3D-сцена в снимок не нужна: плейсхолдер того же размера.
 		local ph = Instance.new("Frame")
@@ -1078,7 +1086,7 @@ local function shatterClone(src, skipUIScale)
 		dst.AutomaticCanvasSize = src.AutomaticCanvasSize
 	end
 	for _, child in ipairs(src:GetChildren()) do
-		local c = shatterClone(child, false)
+		local c = shatterClone(child)
 		if c then c.Parent = dst end
 	end
 	return dst
@@ -1106,7 +1114,7 @@ UI.shatterBuild = function()
 
 	-- Снимок: копия окна без UIScale (масштаб уже на слое осколков),
 	-- только видимое содержимое — скрытые вкладки и ViewportFrame не клонируются.
-	local snap = shatterClone(UI.window, true)
+	local snap = shatterClone(UI.window)
 	snap.Name = "Snapshot"
 	snap.Visible = true
 	snap.AnchorPoint = Vector2.new(0, 0)
@@ -1591,7 +1599,6 @@ local function searchHighlight(card)
 	hlTok[card] = (hlTok[card] or 0) + 1
 	local tok = hlTok[card]
 	local cs = card:FindFirstChildOfClass("UIStroke")
-	local oldBg = card.BackgroundColor3
 	if cs then
 		cs.Color = THEME.accent
 		cs.Transparency = 0.05
@@ -1602,11 +1609,13 @@ local function searchHighlight(card)
 		local key = card:GetAttribute("OpusCfgKey")
 		local on = key and CFG[key]
 		if cs and cs.Parent then
-			local backC = on and THEME.accent or (key and THEME.stroke or cs.Color)
-			local backT = on and 0.35 or (key and 0.55 or cs.Transparency)
+			-- Возврат строго к состоянию из CFG: старый цвет мог быть accent
+			-- от прерванной подсветки.
+			local backC = on and THEME.accent or THEME.stroke
+			local backT = on and 0.35 or 0.55
 			TweenService:Create(cs, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {Color = backC, Transparency = backT}):Play()
 		end
-		TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {BackgroundColor3 = oldBg}):Play()
+		TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {BackgroundColor3 = THEME.card}):Play()
 	end)
 end
 
@@ -3728,12 +3737,6 @@ bind(RunService.RenderStepped, function(dt)
 	if CFG.Bhop then
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if hum and hum.Health > 0 then
-			-- Тихий мувмент режет до порога: не разгоняемся выше его,
-			-- иначе два модуля дёргают WalkSpeed туда-сюда.
-			local cap = speed
-			if CFG.ACBypass and CFG.ACSafeMove then
-				cap = math.min(speed, CFG.ACSafeSpeed or 32)
-			end
 			if hum.MoveDirection.Magnitude > 0.05 then
 				bhopIdle = 0
 				-- Разгон держится только серией прыжков: бег по земле без
@@ -3747,6 +3750,12 @@ bind(RunService.RenderStepped, function(dt)
 					end
 				else
 					bhopGround = 0
+				end
+				-- Потолок считаем строго после сброса: иначе старое значение
+				-- cap тут же возвращает WalkSpeed выше BASE_SPEED.
+				local cap = speed
+				if CFG.ACBypass and CFG.ACSafeMove then
+					cap = math.min(speed, CFG.ACSafeSpeed or 32)
 				end
 				if hum.WalkSpeed < cap then hum.WalkSpeed = cap end
 				-- Автопрыжок — только по тумблеру «Автоматически прыгать»:
@@ -4497,30 +4506,32 @@ local function OpusPart1Build()
 		local size = math.clamp(math.floor(v + 0.5), 40, 600)
 		CFG.ArtSize = size
 		pngArt.Size = UDim2.fromOffset(size, size)
-		saveConfig()
 	end
 
-	-- Опциональная анимация спрайт-листа: столбцы × строки кадров.
+	-- Опциональная анимация спрайт-листа: столбцы × строк кадров.
+	-- ImageRectSize/Offset принимают Vector2 в пикселях, не UDim2.
 	local artFrameIdx, artFrameT = 0, 0
 	OPUS.tick(function(dt)
-		if not CFG.PngArt or not CFG.ArtSprite then return end
 		local cols = math.max(1, math.floor(tonumber(CFG.ArtCols) or 1))
 		local rows = math.max(1, math.floor(tonumber(CFG.ArtRows) or 1))
-		local total = cols * rows
-		if total <= 1 then
-			pngArt.ImageRectOffset = UDim2.fromOffset(0, 0)
-			pngArt.ImageRectSize = UDim2.fromScale(1, 1)
+		if not CFG.PngArt or not CFG.ArtSprite or cols * rows <= 1 then
+			pngArt.ImageRectOffset = Vector2.zero
+			pngArt.ImageRectSize = Vector2.zero
 			return
 		end
+		local texW = math.max(1, tonumber(CFG.ArtTexW) or 512)
+		local texH = math.max(1, tonumber(CFG.ArtTexH) or 512)
+		local frameW = texW / cols
+		local frameH = texH / rows
 		local fps = math.clamp(tonumber(CFG.ArtFps) or 12, 1, 60)
 		artFrameT += dt
 		if artFrameT >= 1 / fps then
 			artFrameT = 0
-			artFrameIdx = (artFrameIdx % total) + 1
+			artFrameIdx = (artFrameIdx % (cols * rows)) + 1
 			local col = (artFrameIdx - 1) % cols
 			local row = math.floor((artFrameIdx - 1) / cols)
-			pngArt.ImageRectSize = UDim2.fromScale(1 / cols, 1 / rows)
-			pngArt.ImageRectOffset = UDim2.fromScale(col / cols, row / rows)
+			pngArt.ImageRectSize = Vector2.new(frameW, frameH)
+			pngArt.ImageRectOffset = Vector2.new(col * frameW, row * frameH)
 		end
 	end)
 
@@ -7077,12 +7088,10 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	_G.OpusSetCarSpeed = function(v)
 		CAR_SPEED = math.clamp(v, 20, 450)
 		CFG.CarSpeed = CAR_SPEED
-		saveConfig()
 	end
 	_G.OpusSetStretch = function(v)
 		STRETCH_RATIO = math.clamp(v, 0.4, 1.5)
 		CFG.StretchRatio = STRETCH_RATIO
-		saveConfig()
 	end
 	_G.OpusSetGraffitiId = function(raw)
 		GRAFFITI_ID = raw
@@ -9608,6 +9617,8 @@ local function OpusSettingsBuild()
 			{t = "slider", n = "Столбцов кадров", f = "ArtCols", min = 1, max = 16, step = 1},
 			{t = "slider", n = "Строк кадров", f = "ArtRows", min = 1, max = 16, step = 1},
 			{t = "slider", n = "FPS спрайта", f = "ArtFps", min = 1, max = 60, step = 1},
+			{t = "slider", n = "Ширина текстуры (px)", f = "ArtTexW", min = 16, max = 4096, step = 16},
+			{t = "slider", n = "Высота текстуры (px)", f = "ArtTexH", min = 16, max = 4096, step = 16},
 		},
 		ACBypass = {
 			{t = "action", n = "Полный скан вкладок и CoreGui", b = "Скан", run = function()
@@ -9872,7 +9883,12 @@ local function OpusSettingsBuild()
 
 	backBtn.MouseButton1Click:Connect(function()
 		panel.Visible = false
-		if tabs[currentTab] then tabs[currentTab].page.Visible = true end
+		-- Из поиска возврат идёт в выдачу, а не на страницу вкладки.
+		if UI.searchActive and UI.searchResults then
+			UI.searchResults.Visible = true
+		elseif tabs[currentTab] then
+			tabs[currentTab].page.Visible = true
+		end
 	end)
 
 	bind(UIS.InputChanged, function(input)
@@ -9968,12 +9984,16 @@ local function OpusConfigsBuild()
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "SuperDash", "Dash",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
+			"ScreenStretch", "MenuSounds",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
 				pcall(fn, CFG[key])
 			end
 		end
+		-- Слоты без собственных карточек: размер картинки, спрайт-лист, звук меню.
+		if _G.OpusSetArtSize then pcall(_G.OpusSetArtSize, CFG.ArtSize or 145) end
+		if OPUS.applyMenuSound then pcall(OPUS.applyMenuSound) end
 		-- Под-галочки оптимизации: мастер мог уже быть включён.
 		if CFG.Optimize and type(_G.OpusOptReapply) == "function" then
 			pcall(_G.OpusOptReapply)
@@ -10653,6 +10673,7 @@ _G.OpusClientUnload = function()
 	if type(_G.OpusOptimizeRestore) == "function" then pcall(_G.OpusOptimizeRestore) end
 	if type(_G.OpusWorldRestore) == "function" then pcall(_G.OpusWorldRestore) end
 	if UI.beautyEspLayer and UI.beautyEspLayer.Parent then UI.beautyEspLayer:Destroy() end
+	if type(UI.shatterClear) == "function" then pcall(UI.shatterClear) end
 	if vFolder and vFolder.Parent then vFolder:Destroy() end
 	if gui and gui.Parent then gui:Destroy() end
 end
