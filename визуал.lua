@@ -4505,7 +4505,7 @@ local function OpusPart1Build()
 		pngArt.Visible = on
 	end)
 
-	_G.OpusSetPngArtId = function(raw)
+	_G.ClearSightSetPngArtId = function(raw)
 		local asset = OPUS.resolveAsset(raw)
 		if not asset then
 			showToast("Картинка: файл не читается", false)
@@ -4518,7 +4518,7 @@ local function OpusPart1Build()
 		end
 	end
 
-	_G.OpusSetArtSize = function(v)
+	_G.ClearSightSetArtSize = function(v)
 		local size = math.clamp(math.floor(v + 0.5), 40, 600)
 		CFG.ArtSize = size
 		pngArt.Size = UDim2.fromOffset(size, size)
@@ -6003,7 +6003,7 @@ local function OpusPart4Build()
 	_G.OpusReapplySkybox = updateSkyboxAndLighting
 
 	-- Skybox ID задаётся только в настройках (···) карточки SkyBox.
-	_G.OpusSetSkyboxId = function(raw)
+	_G.ClearSightSetSkyboxId = function(raw)
 		customSkyboxId = raw
 		CFG.SkyboxId = raw
 		if CFG.CustomSkybox then updateSkyboxAndLighting() end
@@ -7104,15 +7104,15 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	if CFG.Spectate then task.defer(function() specNext(1) end) end
 
 	-- Параметры задаются только в настройках (···) своих карточек (Car / Растяжение / Граффити).
-	_G.OpusSetCarSpeed = function(v)
+	_G.ClearSightSetCarSpeed = function(v)
 		CAR_SPEED = math.clamp(v, 20, 450)
 		CFG.CarSpeed = CAR_SPEED
 	end
-	_G.OpusSetStretch = function(v)
+	_G.ClearSightSetStretch = function(v)
 		STRETCH_RATIO = math.clamp(v, 0.4, 1.5)
 		CFG.StretchRatio = STRETCH_RATIO
 	end
-	_G.OpusSetGraffitiId = function(raw)
+	_G.ClearSightSetGraffitiId = function(raw)
 		GRAFFITI_ID = raw
 		CFG.GraffitiId = raw
 		saveConfig()
@@ -9606,22 +9606,22 @@ local function OpusSettingsBuild()
 		},
 		SpawnCar = {
 			{t = "slider", n = "Скорость машины", f = "CarSpeed", min = 20, max = 450, step = 5, cb = function(v)
-				if _G.OpusSetCarSpeed then _G.OpusSetCarSpeed(v) end
+				if _G.ClearSightSetCarSpeed then _G.ClearSightSetCarSpeed(v) end
 			end},
 		},
 		ScreenStretch = {
 			{t = "slider", n = "Пропорция экрана", f = "StretchRatio", min = 0.4, max = 1.5, step = 0.05, cb = function(v)
-				if _G.OpusSetStretch then _G.OpusSetStretch(v) end
+				if _G.ClearSightSetStretch then _G.ClearSightSetStretch(v) end
 			end},
 		},
 		GraffitiMode = {
 			{t = "text", n = "Путь / ID стикера", f = "GraffitiId", max = 400, cb = function(v)
-				if _G.OpusSetGraffitiId then _G.OpusSetGraffitiId(v) end
+				if _G.ClearSightSetGraffitiId then _G.ClearSightSetGraffitiId(v) end
 			end},
 		},
 		CustomSkybox = {
 			{t = "text", n = "Путь / ID неба", f = "SkyboxId", max = 400, cb = function(v)
-				if _G.OpusSetSkyboxId then _G.OpusSetSkyboxId(v) end
+				if _G.ClearSightSetSkyboxId then _G.ClearSightSetSkyboxId(v) end
 			end},
 		},
 		SuperDash = {
@@ -9629,10 +9629,10 @@ local function OpusSettingsBuild()
 		},
 		PngArt = {
 			{t = "text", n = "Путь / ID", f = "PngArtId", max = 400, cb = function(v)
-				if _G.OpusSetPngArtId then _G.OpusSetPngArtId(v) end
+				if _G.ClearSightSetPngArtId then _G.ClearSightSetPngArtId(v) end
 			end},
 			{t = "slider", n = "Размер (px)", f = "ArtSize", min = 40, max = 600, step = 5, cb = function(v)
-				if _G.OpusSetArtSize then _G.OpusSetArtSize(v) end
+				if _G.ClearSightSetArtSize then _G.ClearSightSetArtSize(v) end
 			end},
 			{t = "toggle", n = "Спрайт-лист (анимация)", f = "ArtSprite"},
 			{t = "slider", n = "Столбцов кадров", f = "ArtCols", min = 1, max = 16, step = 1},
@@ -10013,13 +10013,13 @@ local function OpusConfigsBuild()
 			end
 		end
 		-- Локальные апвелью живут вне CFG: подтягиваем из нового конфига.
-		if _G.OpusSetStretch then pcall(_G.OpusSetStretch, CFG.StretchRatio or 0.72) end
-		if _G.OpusSetCarSpeed then pcall(_G.OpusSetCarSpeed, CFG.CarSpeed or 95) end
-		if _G.OpusSetGraffitiId and CFG.GraffitiId then pcall(_G.OpusSetGraffitiId, CFG.GraffitiId) end
-		if _G.OpusSetPngArtId and CFG.PngArtId then pcall(_G.OpusSetPngArtId, CFG.PngArtId) end
-		if _G.OpusSetSkyboxId and CFG.SkyboxId then pcall(_G.OpusSetSkyboxId, CFG.SkyboxId) end
+		if _G.ClearSightSetStretch then pcall(_G.ClearSightSetStretch, CFG.StretchRatio or 0.72) end
+		if _G.ClearSightSetCarSpeed then pcall(_G.ClearSightSetCarSpeed, CFG.CarSpeed or 95) end
+		if _G.ClearSightSetGraffitiId and CFG.GraffitiId then pcall(_G.ClearSightSetGraffitiId, CFG.GraffitiId) end
+		if _G.ClearSightSetPngArtId and CFG.PngArtId then pcall(_G.ClearSightSetPngArtId, CFG.PngArtId) end
+		if _G.ClearSightSetSkyboxId and CFG.SkyboxId then pcall(_G.ClearSightSetSkyboxId, CFG.SkyboxId) end
 		-- Слоты без собственных карточек: размер картинки, спрайт-лист, звук меню.
-		if _G.OpusSetArtSize then pcall(_G.OpusSetArtSize, CFG.ArtSize or 145) end
+		if _G.ClearSightSetArtSize then pcall(_G.ClearSightSetArtSize, CFG.ArtSize or 145) end
 		if OPUS.applyMenuSound then pcall(OPUS.applyMenuSound) end
 		-- Под-галочки оптимизации: мастер мог уже быть включён.
 		if CFG.Optimize and type(_G.OpusOptReapply) == "function" then
