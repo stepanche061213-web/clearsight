@@ -1688,6 +1688,7 @@ local function searchRun(raw)
 			tagLbl.Text = entry.tab.name or ""
 
 			-- Быстрое вкл/выкл найденной функции, если у карточки есть тумблер.
+			local isAction = entry.key and _G.OpusCardActions and _G.OpusCardActions[entry.key]
 			local tog = entry.key and _G.OpusCardToggles and _G.OpusCardToggles[entry.key]
 			if tog then
 				local togBtn = Instance.new("TextButton", row)
@@ -1699,20 +1700,29 @@ local function searchRun(raw)
 				togBtn.AutoButtonColor = false
 				togBtn.Font = Enum.Font.GothamBold
 				togBtn.TextSize = 9
-				togBtn.Text = CFG[entry.key] and "Вкл" or "Выкл"
-				themeText(togBtn, CFG[entry.key] and "accent" or "sub")
+				-- У action-карточек («Паника») нет состояния: всегда «Запуск».
+				if isAction then
+					togBtn.Text = "Запуск"
+					themeText(togBtn, "accent")
+				else
+					togBtn.Text = CFG[entry.key] and "Вкл" or "Выкл"
+					themeText(togBtn, CFG[entry.key] and "accent" or "sub")
+				end
 				corner(togBtn, 7)
 				togBtn.ZIndex = 2
 				togBtn.MouseButton1Click:Connect(function()
 					tog()
-					togBtn.Text = CFG[entry.key] and "Вкл" or "Выкл"
-					themeText(togBtn, CFG[entry.key] and "accent" or "sub")
+					if not isAction then
+						togBtn.Text = CFG[entry.key] and "Вкл" or "Выкл"
+						themeText(togBtn, CFG[entry.key] and "accent" or "sub")
+					end
 				end)
 				togBtn.MouseEnter:Connect(function() togBtn.BackgroundTransparency = 0.1 end)
 				togBtn.MouseLeave:Connect(function() togBtn.BackgroundTransparency = 0.35 end)
 			end
 
-			-- «···»: открыть настройки найденной функции.
+			-- «···»: открыть настройки найденной функции (у action их нет).
+			if not isAction then
 			local dots = Instance.new("TextButton", row)
 			dots.AnchorPoint = Vector2.new(1, 0)
 			dots.Position = UDim2.new(1, -12, 0, 17)
@@ -1737,6 +1747,7 @@ local function searchRun(raw)
 				themeText(dots, "sub")
 				dots.BackgroundTransparency = 0.35
 			end)
+			end
 
 			row.MouseEnter:Connect(function()
 				themeBg(row, "cardHover")
@@ -3461,6 +3472,11 @@ local function applyColorTheme(preset, silent)
 	for obj, role in pairs(themed.bg) do
 		if obj.Parent and not obj:GetAttribute("IsColorPreview") and THEME[role] then
 			obj.BackgroundColor3 = THEME[role]
+			-- Текст на акцентной плашке (например «ЗАПУСК» на «Панике»)
+			-- держит контраст и при светлых акцентах.
+			if role == "accent" and (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
+				obj.TextColor3 = contrastText(THEME.accent)
+			end
 		end
 	end
 	for obj, role in pairs(themed.text) do
@@ -7015,6 +7031,9 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		corner(act, 9)
 
 		_G.OpusCardToggles[key] = run
+		-- Action-карточка: в поиске кнопка «Запуск», панель настроек не открывать.
+		_G.OpusCardActions = _G.OpusCardActions or {}
+		_G.OpusCardActions[key] = true
 		_G.OpusCardChange = _G.OpusCardChange or {}
 		_G.OpusCardChange[key] = run
 		_G.OpusCardDesc = _G.OpusCardDesc or {}
@@ -9257,8 +9276,10 @@ local function OpusSettingsBuild()
 				if CFG[field] ~= option then
 					CFG[field] = option
 					refresh()
-					playSound(true)
+					-- Сначала cb(option): для звуков он переключает пресет,
+					-- иначе превью играет старый звук.
 					if cb then cb(option) end
+					playSound(true)
 					saveConfig()
 				end
 			end)
@@ -9991,6 +10012,12 @@ local function OpusConfigsBuild()
 				pcall(fn, CFG[key])
 			end
 		end
+		-- Локальные апвелью живут вне CFG: подтягиваем из нового конфига.
+		if _G.OpusSetStretch then pcall(_G.OpusSetStretch, CFG.StretchRatio or 0.72) end
+		if _G.OpusSetCarSpeed then pcall(_G.OpusSetCarSpeed, CFG.CarSpeed or 95) end
+		if _G.OpusSetGraffitiId and CFG.GraffitiId then pcall(_G.OpusSetGraffitiId, CFG.GraffitiId) end
+		if _G.OpusSetPngArtId and CFG.PngArtId then pcall(_G.OpusSetPngArtId, CFG.PngArtId) end
+		if _G.OpusSetSkyboxId and CFG.SkyboxId then pcall(_G.OpusSetSkyboxId, CFG.SkyboxId) end
 		-- Слоты без собственных карточек: размер картинки, спрайт-лист, звук меню.
 		if _G.OpusSetArtSize then pcall(_G.OpusSetArtSize, CFG.ArtSize or 145) end
 		if OPUS.applyMenuSound then pcall(OPUS.applyMenuSound) end
