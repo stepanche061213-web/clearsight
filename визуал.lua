@@ -5,8 +5,8 @@
 
 
 -- 1. Выгрузка предыдущей копии скрипта при повторном запуске
-if type(_G.OpusClientUnload) == "function" then
-	pcall(_G.OpusClientUnload)
+if type(_G.ClearSightClientUnload) == "function" then
+	pcall(_G.ClearSightClientUnload)
 end
 -- Одиночный LogBat (старая версия скрипта) перед встраиванием: убираем его модель
 -- и коннекты, иначе скрытый персонаж останется после правки скрипта.
@@ -59,9 +59,9 @@ end
 local OPUS = {
 	tickers = {},
 	unloadNames = {
-		"OpusPart2Unload", "OpusPart3Unload", "OpusPart4Unload",
-		"OpusPart5Unload", "OpusPart6Unload",
-		"OpusAntiCheatUnload", "OpusFlyStop", "OpusAntiflingRestore",
+		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
+		"ClearSightPart5Unload", "ClearSightPart6Unload",
+		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
 		Theme = true, PngArt = true,
@@ -94,7 +94,7 @@ local OPUS = {
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
-_G.OpusRuntime = OPUS
+_G.ClearSightRuntime = OPUS
 
 -- Ввод пользователя → рабочий ресурс: цифры → rbxassetid://, URL/asset → как есть,
 -- путь к файлу на диске → getcustomasset (Xeno). nil, если прочитать не удалось.
@@ -312,13 +312,13 @@ local DEFAULT_CFG = {
 	WdwX = -99999, WdwY = -99999,
 }
 
-local CFG = _G.OpusSavedCFG or {}
+local CFG = _G.ClearSightSavedCFG or {}
 for k, v in pairs(DEFAULT_CFG) do
 	if CFG[k] == nil then
 		CFG[k] = v
 	end
 end
-_G.OpusSavedCFG = CFG
+_G.ClearSightSavedCFG = CFG
 
 -- ==========================================
 -- КОНФИГ НА ДИСКЕ (переживает перезапуск исполнителя)
@@ -365,7 +365,7 @@ local function saveConfig()
 		writefile(CONFIG_PATH, "{\n\t" .. table.concat(parts, ",\n\t") .. "\n}\n")
 	end)
 	if not ok then
-		print("[Opus] конфиг не сохранён: " .. CONFIG_PATH)
+		print("[ClearSight] конфиг не сохранён: " .. CONFIG_PATH)
 	end
 end
 
@@ -511,8 +511,8 @@ local vFolder = Instance.new("Folder", workspace)
 vFolder.Name = "VisualsFolder_Local"
 
 -- Get-or-create звук клика: «Мяу» вместо щелчка.
-local clickSound = SoundService:FindFirstChild("OpusClickSound") or Instance.new("Sound", SoundService)
-clickSound.Name = "OpusClickSound"
+local clickSound = SoundService:FindFirstChild("ClearSightClickSound") or Instance.new("Sound", SoundService)
+clickSound.Name = "ClearSightClickSound"
 clickSound.SoundId = "rbxassetid://5104257032"
 clickSound.Volume = 0.28
 clickSound.PlaybackSpeed = 2.6
@@ -639,17 +639,17 @@ end
 local UI = {}
 -- Старую копию ищем и в playerGui, и в gethui(): иначе после перезапуска
 -- под CoreGui остаётся второй экземпляр меню.
-local oldGui = playerGui:FindFirstChild("OpusBeautifulGui")
+local oldGui = playerGui:FindFirstChild("ClearSightBeautifulGui")
 if not oldGui and type(gethui) == "function" then
 	pcall(function()
 		local h = gethui()
-		if h then oldGui = h:FindFirstChild("OpusBeautifulGui") end
+		if h then oldGui = h:FindFirstChild("ClearSightBeautifulGui") end
 	end)
 end
 if oldGui then oldGui:Destroy() end
 
-local menuBlur = Lighting:FindFirstChild("OpusMenuBlur") or Instance.new("BlurEffect", Lighting)
-menuBlur.Name = "OpusMenuBlur"
+local menuBlur = Lighting:FindFirstChild("ClearSightMenuBlur") or Instance.new("BlurEffect", Lighting)
+menuBlur.Name = "ClearSightMenuBlur"
 menuBlur.Size = 8
 
 local guiParent = playerGui
@@ -657,7 +657,7 @@ if type(gethui) == "function" then
 	pcall(function() guiParent = gethui() or playerGui end)
 end
 local gui = Instance.new("ScreenGui", guiParent)
-gui.Name = "OpusBeautifulGui"
+gui.Name = "ClearSightBeautifulGui"
 gui.IgnoreGuiInset = true
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -1456,7 +1456,7 @@ local onBhopChanged = nil
 
 -- Поиск: русский и английский ввод. Внутренности держим в функции, чтобы не
 -- раздувать регистры главного чанка.
-local function OpusSearchBuild()
+local function ClearSightSearchBuild()
 	UI.searchResults = Instance.new("ScrollingFrame", UI.contentArea)
 	UI.searchResults.Size = UDim2.fromScale(1, 1)
 	UI.searchResults.BackgroundTransparency = 1
@@ -1606,7 +1606,7 @@ local function searchHighlight(card)
 	TweenService:Create(card, TweenInfo.new(0.15, Enum.EasingStyle.Quad), {BackgroundColor3 = THEME.accent}):Play()
 	task.delay(1.8, function()
 		if hlTok[card] ~= tok or not card.Parent then return end
-		local key = card:GetAttribute("OpusCfgKey")
+		local key = card:GetAttribute("ClearSightCfgKey")
 		local on = key and CFG[key]
 		if cs and cs.Parent then
 			-- Возврат строго к состоянию из CFG: старый цвет мог быть accent
@@ -1688,8 +1688,8 @@ local function searchRun(raw)
 			tagLbl.Text = entry.tab.name or ""
 
 			-- Быстрое вкл/выкл найденной функции, если у карточки есть тумблер.
-			local isAction = entry.key and _G.OpusCardActions and _G.OpusCardActions[entry.key]
-			local tog = entry.key and _G.OpusCardToggles and _G.OpusCardToggles[entry.key]
+			local isAction = entry.key and _G.ClearSightCardActions and _G.ClearSightCardActions[entry.key]
+			local tog = entry.key and _G.ClearSightCardToggles and _G.ClearSightCardToggles[entry.key]
 			if tog then
 				local togBtn = Instance.new("TextButton", row)
 				togBtn.AnchorPoint = Vector2.new(1, 0)
@@ -1737,7 +1737,7 @@ local function searchRun(raw)
 			corner(dots, 7)
 			dots.ZIndex = 2
 			dots.MouseButton1Click:Connect(function()
-				if entry.card.Parent and _G.OpusOpenSettings then _G.OpusOpenSettings(entry.card) end
+				if entry.card.Parent and _G.ClearSightOpenSettings then _G.ClearSightOpenSettings(entry.card) end
 			end)
 			dots.MouseEnter:Connect(function()
 				themeText(dots, "accent")
@@ -1790,7 +1790,7 @@ end
 		searchRun(UI.searchBox.Text)
 	end)
 end
-OpusSearchBuild()
+ClearSightSearchBuild()
 
 local function refreshAllCards()
 	-- Записи — {fn, card, key}; уничтоженные копии (перестройка избранного) выкидываем.
@@ -1980,13 +1980,13 @@ local function addCard(tabObj, titleText, descText, key, onChange)
 		if onChange then onChange(CFG[key]) end
 		saveConfig()
 	end
-	_G.OpusCardToggles = _G.OpusCardToggles or {}
-	_G.OpusCardToggles[key] = toggleCard
-	_G.OpusCardChange = _G.OpusCardChange or {}
-	_G.OpusCardChange[key] = onChange
-	_G.OpusCardDesc = _G.OpusCardDesc or {}
-	_G.OpusCardDesc[key] = descText
-	card:SetAttribute("OpusCfgKey", key)
+	_G.ClearSightCardToggles = _G.ClearSightCardToggles or {}
+	_G.ClearSightCardToggles[key] = toggleCard
+	_G.ClearSightCardChange = _G.ClearSightCardChange or {}
+	_G.ClearSightCardChange[key] = onChange
+	_G.ClearSightCardDesc = _G.ClearSightCardDesc or {}
+	_G.ClearSightCardDesc[key] = descText
+	card:SetAttribute("ClearSightCfgKey", key)
 	card.MouseButton1Click:Connect(toggleCard)
 	UI.cardIndex[#UI.cardIndex + 1] = {card = card, tab = tabObj, title = titleText, desc = descText, key = key}
 
@@ -2004,7 +2004,7 @@ local function addCard(tabObj, titleText, descText, key, onChange)
 	gear.ZIndex = 2
 	corner(gear, 6)
 	gear.MouseButton1Click:Connect(function()
-		if _G.OpusOpenSettings then _G.OpusOpenSettings(card) end
+		if _G.ClearSightOpenSettings then _G.ClearSightOpenSettings(card) end
 	end)
 	gear.MouseEnter:Connect(function() themeText(gear, "accent"); gear.BackgroundTransparency = 0.2 end)
 	gear.MouseLeave:Connect(function() themeText(gear, "sub"); gear.BackgroundTransparency = 0.45 end)
@@ -2161,7 +2161,7 @@ themeBg(UI.selfHpBarFill, "accent")
 UI.selfHpBarFill.BorderSizePixel = 0
 corner(UI.selfHpBarFill, 8)
 
-local function OpusHpCounterLoop()
+local function ClearSightHpCounterLoop()
 	while isAlive do
 		task.wait(0.2)
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -2180,7 +2180,7 @@ local function OpusHpCounterLoop()
 		end
 	end
 end
-spawnThread(OpusHpCounterLoop)
+spawnThread(ClearSightHpCounterLoop)
 
 -- ==========================================
 -- 3. МИРОВЫЕ ВИЗУАЛЫ
@@ -2443,20 +2443,20 @@ spawnThread(function()
 end)
 
 -- Космос + Ночь (Get-or-create без дубликатов)
-local bloom = Lighting:FindFirstChild("OpusBloom") or Instance.new("BloomEffect", Lighting)
-bloom.Name = "OpusBloom"
+local bloom = Lighting:FindFirstChild("ClearSightBloom") or Instance.new("BloomEffect", Lighting)
+bloom.Name = "ClearSightBloom"
 bloom.Intensity = 1.1
 bloom.Size = 32
 bloom.Threshold = 0.8
 bloom.Enabled = false
 
-local colorCorr = Lighting:FindFirstChild("OpusColorCorrection") or Instance.new("ColorCorrectionEffect", Lighting)
-colorCorr.Name = "OpusColorCorrection"
+local colorCorr = Lighting:FindFirstChild("ClearSightColorCorrection") or Instance.new("ColorCorrectionEffect", Lighting)
+colorCorr.Name = "ClearSightColorCorrection"
 colorCorr.Contrast = 0.18
 colorCorr.Saturation = 0.25
 colorCorr.Enabled = false
 
-local customSky = Lighting:FindFirstChild("OpusCustomSky")
+local customSky = Lighting:FindFirstChild("ClearSightCustomSky")
 
 local function updateSpaceWorld()
 	-- При включённом цвете мира туман/свет принадлежат ему:
@@ -2478,8 +2478,8 @@ local function updateSpaceWorld()
 				customSky = nil
 			end
 		elseif not customSky or not customSky.Parent then
-			customSky = Lighting:FindFirstChild("OpusCustomSky") or Instance.new("Sky", Lighting)
-			customSky.Name = "OpusCustomSky"
+			customSky = Lighting:FindFirstChild("ClearSightCustomSky") or Instance.new("Sky", Lighting)
+			customSky.Name = "ClearSightCustomSky"
 			customSky.StarCount = 5000
 			customSky.MoonAngularSize = 38
 			customSky.SunAngularSize = 25
@@ -2498,7 +2498,7 @@ local function updateSpaceWorld()
 		end
 	end
 end
-_G.OpusReapplySpace = updateSpaceWorld
+_G.ClearSightReapplySpace = updateSpaceWorld
 
 -- ==========================================
 -- 4. БОЙ, ПРИЦЕЛ, КРУГИ, КАРТОЧКИ И РЫВОК
@@ -2534,7 +2534,7 @@ function IGNORE.reload()
 	end
 end
 IGNORE.reload()
-_G.OpusIgnoreReload = IGNORE.reload
+_G.ClearSightIgnoreReload = IGNORE.reload
 
 function IGNORE.check(model)
 	if next(IGNORE.list) == nil then return false end
@@ -2805,7 +2805,7 @@ local function rebuildCharacterVisuals()
 		-- Headless/Корблоз/кастомная модель прячут конечности отдельной таблицей:
 		-- после нашего восстановления вернуть их скрытыми.
 		if CFG.HeadlessKorblox or CFG.CustomModel then
-			if type(_G.OpusRebuildP2) == "function" then _G.OpusRebuildP2() end
+			if type(_G.ClearSightRebuildP2) == "function" then _G.ClearSightRebuildP2() end
 		end
 	end
 
@@ -2866,10 +2866,10 @@ local function rebuildCharacterVisuals()
 
 	if CFG.Trail and CFG.TrailType == "Неон" then
 		local a0 = Instance.new("Attachment", hrp)
-		a0.Name = "OpusTrailA0"
+		a0.Name = "ClearSightTrailA0"
 		a0.Position = Vector3.new(0, 1.5, 0)
 		local a1 = Instance.new("Attachment", hrp)
-		a1.Name = "OpusTrailA1"
+		a1.Name = "ClearSightTrailA1"
 		a1.Position = Vector3.new(0, -1.5, 0)
 		table.insert(trailAttachments, a0)
 		table.insert(trailAttachments, a1)
@@ -3003,7 +3003,7 @@ local tabWorld, tabChar, tabCombat
 
 -- Вкладки, «Избранное» и стартовые карточки: одна сборочная функция,
 -- чтобы главный чанк не тратил регистры на построение меню.
-local function OpusTabsCardsBuild()
+local function ClearSightTabsCardsBuild()
 	tabWorld = createTab("Мир и Небо", "🌍")
 	tabChar = createTab("Персонаж", "✨")
 	tabCombat = createTab("Бой и Мувмент", "⚔️")
@@ -3051,16 +3051,16 @@ local function OpusTabsCardsBuild()
 		local toCopy = {}
 		for _, e in ipairs(UI.cardIndex) do
 			-- Только настоящие карточки addCard: ручные записи (слоты конфигов) не дублируем.
-			if e.key and OPUS.fav.list[e.key] and _G.OpusCardToggles and _G.OpusCardToggles[e.key] then
+			if e.key and OPUS.fav.list[e.key] and _G.ClearSightCardToggles and _G.ClearSightCardToggles[e.key] then
 				toCopy[#toCopy + 1] = e
 			end
 		end
 		for _, e in ipairs(toCopy) do
-			local builder = _G.OpusCardBuilders and _G.OpusCardBuilders[e.key]
+			local builder = _G.ClearSightCardBuilders and _G.ClearSightCardBuilders[e.key]
 			if builder then
 				builder(OPUS.favTab, e.title, e.desc, e.key)
 			else
-				addCard(OPUS.favTab, e.title, e.desc, e.key, _G.OpusCardChange and _G.OpusCardChange[e.key])
+				addCard(OPUS.favTab, e.title, e.desc, e.key, _G.ClearSightCardChange and _G.ClearSightCardChange[e.key])
 			end
 			local ce = UI.cardIndex[#UI.cardIndex]
 			if ce then ce.favCopy = true end
@@ -3098,18 +3098,18 @@ local function OpusTabsCardsBuild()
 	addCard(tabChar, "Self Chams", "Прозрачный силуэт персонажа с яркой неоновой обводкой.", "SelfChams", rebuildCharacterVisuals)
 	addCard(tabChar, "Крылья и плащ", "Ангел, тьма, свет, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
 		rebuildCharacterVisuals()
-		if _G.OpusRebuildP2 then _G.OpusRebuildP2() end
+		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
 	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога или ореол — тип выбирается в настройках.", "Headgear", function(on)
 		rebuildCharacterVisuals()
-		if _G.OpusRebuildP2 then _G.OpusRebuildP2() end
+		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
 	addCard(tabChar, "Питомец", "Смайлик или заяц — тип выбирается в настройках.", "Pets", function(on)
-		if _G.OpusRebuildP2 then _G.OpusRebuildP2() end
+		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
 	addCard(tabChar, "Шлейф", "Неон, силуэт, дым или кристаллы — тип выбирается в настройках.", "Trail", function(on)
 		rebuildCharacterVisuals()
-		if _G.OpusRebuildP3FX then _G.OpusRebuildP3FX() end
+		if _G.ClearSightRebuildP3FX then _G.ClearSightRebuildP3FX() end
 	end)
 	addCard(tabChar, "Круги прыжка", "Двойные кольца или гексагон — тип выбирается в настройках.", "JumpCircle")
 	addCard(tabChar, "Ground Cards", "Разлетающиеся карточки со звездами на полу.", "GroundCards")
@@ -3117,13 +3117,13 @@ local function OpusTabsCardsBuild()
 
 	addCard(tabCombat, "Target Aim [G]", "Включение клавишей G. В шестерёнке: режим цели (ближайший враг или под прицелом), проверка стен, плавность и список «кого не трогать».", "Aim", function(on) if not on then lockedModel = nil else refreshTrackedModels() end end)
 	addCard(tabCombat, "BunnyHop", "Разгон на прыжках: каждый прыжок на ходу добавляет скорость до предела. Скорость держится, пока бежишь.", "Bhop", function(on) if onBhopChanged then onBhopChanged(on) end end)
-	addCard(tabCombat, "Fly", "Свободный полёт: WASD по камере, Space вверх, LeftShift вниз. Скорость — в шестерёнке.", "Fly", function(on) if not on and _G.OpusFlyStop then _G.OpusFlyStop() end end)
+	addCard(tabCombat, "Fly", "Свободный полёт: WASD по камере, Space вверх, LeftShift вниз. Скорость — в шестерёнке.", "Fly", function(on) if not on and _G.ClearSightFlyStop then _G.ClearSightFlyStop() end end)
 	addCard(tabCombat, "Smooth Dash", "Плавный рывок на LeftCtrl + WASD с потоком ветра.", "Dash")
 	addCard(tabCombat, "ESP", "Подсветка моделей, 2D-рамка и Target ESP — режимы и цвета в настройках (···).", "ESP", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Tracers", "Линии от низа экрана к каждому противнику.", "Tracers", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Spin Crosshair", "Кастомный вращающийся неоновый прицел.", "CustomCrosshair")
 end
-OpusTabsCardsBuild()
+ClearSightTabsCardsBuild()
 
 -- ==========================================
 -- 7. 3D ПРЕВЬЮ ПЕРСОНАЖА СПРАВА В МЕНЮ
@@ -3135,7 +3135,7 @@ local autoSpin, yawAngle, vpCam
 local clonePlayerCharacter
 
 -- 3D-превью персонажа: панель, камера, клон и эффекты вокруг него.
-local function OpusPreviewBuild()
+local function ClearSightPreviewBuild()
 	local previewPanel = Instance.new("Frame", UI.window)
 	previewPanel.Position = UDim2.new(1, -264, 0, 74)
 	previewPanel.Size = UDim2.new(0, 248, 1, -90)
@@ -3329,7 +3329,7 @@ local function OpusPreviewBuild()
 		for _, obj in ipairs(cloned:GetDescendants()) do
 			if obj:IsA("LocalScript") or obj:IsA("Script") or obj:IsA("Highlight")
 				or obj:IsA("Trail") or obj:IsA("ParticleEmitter")
-				or obj.Name == "CharVisualExtras" or obj.Name == "OpusPart2CharFX" then
+				or obj.Name == "CharVisualExtras" or obj.Name == "ClearSightPart2CharFX" then
 				obj:Destroy()
 			end
 		end
@@ -3366,7 +3366,7 @@ local function OpusPreviewBuild()
 		buildPreviewFX()
 	end
 end
-OpusPreviewBuild()
+ClearSightPreviewBuild()
 
 -- ==========================================
 -- 8. ВКЛАДКА ЦВЕТОВ И ТЕМ (МАТОВЫЙ ТЕМНЫЙ ФОН + СМЕНА АКЦЕНТА)
@@ -3612,7 +3612,7 @@ local function flyStop()
 	end
 	flyHum = nil
 end
-_G.OpusFlyStop = flyStop
+_G.ClearSightFlyStop = flyStop
 
 -- Полет: WASD в плоскости камеры, Space вверх, LeftShift вниз.
 local function updateFly(char, hrp)
@@ -3633,7 +3633,7 @@ local function updateFly(char, hrp)
 	if not flyBV or flyBV.Parent ~= hrp then
 		if flyBV then flyBV:Destroy() end
 		flyBV = Instance.new("BodyVelocity")
-		flyBV.Name = "OpusFlyVelocity"
+		flyBV.Name = "ClearSightFlyVelocity"
 		flyBV.MaxForce = Vector3.new(1e6, 1e6, 1e6)
 		flyBV.Velocity = Vector3.new()
 		flyBV.Parent = hrp
@@ -3690,7 +3690,7 @@ bind(RunService.RenderStepped, function(dt)
 		local entry = OPUS.tickers[i]
 		if entry and not entry.off then
 			local ok, err = pcall(entry.fn, dt)
-			if not ok then warn("[Opus] ticker error: " .. tostring(err)) end
+			if not ok then warn("[ClearSight] ticker error: " .. tostring(err)) end
 		end
 	end
 
@@ -3964,7 +3964,7 @@ bind(RunService.RenderStepped, function(dt)
 			local a0 = math.clamp((CFG.AimSmooth or 35) / 100, 0.05, 1)
 			local alpha = 1 - (1 - a0) ^ math.max(dt * 60, 0.05)
 			-- Во время наблюдения (Spectate) камеру держит цель, а не аим.
-			if not _G.OpusSpectating then
+			if not _G.ClearSightSpectating then
 				camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, aimPos), alpha)
 			end
 			UI.hud.Visible = true
@@ -4053,7 +4053,7 @@ bind(RunService.RenderStepped, function(dt)
 		petFaceGui.Enabled = false
 	end
 
-	-- Партиклы и орбиты живут в OpusPart9Particles (отдельная функция).
+	-- Партиклы и орбиты живут в ClearSightPart9Particles (отдельная функция).
 
 	-- 10. ESP и Трейсеры (с автоматическим Prune пропавших/умерших моделей)
 	if CFG.ESP or CFG.Tracers then
@@ -4292,14 +4292,14 @@ bind(player.CharacterAdded, onChar)
 -- ==========================================
 -- ОБНОВЛЕНИЕ ЧАСТЬ 1: БИНДЫ (ПКМ), ARRAYLIST, ТЕМА «ФУРРИ» И PNG-АРТ
 -- ==========================================
-local function OpusPart1Build()
+local function ClearSightPart1Build()
 	local TextService = game:GetService("TextService")
 	CFG.ArrayList = (CFG.ArrayList == nil) and true or CFG.ArrayList
 	CFG.PngArt = CFG.PngArt or false
 
-	local KEYBINDS = _G.OpusKeybinds or {}
-	_G.OpusKeybinds = KEYBINDS
-	local MENU_KEY = _G.OpusMenuKey or "RightShift" -- заготовка под смену клавиши меню (Часть 2)
+	local KEYBINDS = _G.ClearSightKeybinds or {}
+	_G.ClearSightKeybinds = KEYBINDS
+	local MENU_KEY = _G.ClearSightMenuKey or "RightShift" -- заготовка под смену клавиши меню (Часть 2)
 	local bindingCardKey = nil
 
 	-- 1. БИНДЫ НА ПКМ ПО ЛЮБОЙ КАРТОЧКЕ В МЕНЮ
@@ -4336,8 +4336,8 @@ local function OpusPart1Build()
 		end)
 	end
 	-- Экспорт для вкладок, созданных позже (например «Разное» из Части 5)
-	_G.OpusAttachBindToCard = attachBindToCard
-	_G.OpusBeginBind = function(cardBtn)
+	_G.ClearSightAttachBindToCard = attachBindToCard
+	_G.ClearSightBeginBind = function(cardBtn)
 		local titleObj = cardBtn and cardBtn:FindFirstChildOfClass("TextLabel")
 		if not titleObj then return end
 		attachBindToCard(cardBtn)
@@ -4393,10 +4393,10 @@ local function OpusPart1Build()
 						if tl and KEYBINDS[tl.Text] == inp.KeyCode.Name then
 							-- Сначала штатный переключатель карточки (работает и без эксплойт-API),
 							-- затем фолбэк на getconnections, если он доступен в исполнителе.
-							local cfgKey = ch:GetAttribute("OpusCfgKey")
+							local cfgKey = ch:GetAttribute("ClearSightCfgKey")
 							if not (cfgKey and fired[cfgKey]) then
 								if cfgKey then fired[cfgKey] = true end
-								local toggle = cfgKey and _G.OpusCardToggles and _G.OpusCardToggles[cfgKey]
+								local toggle = cfgKey and _G.ClearSightCardToggles and _G.ClearSightCardToggles[cfgKey]
 								if toggle then
 									toggle()
 								else
@@ -4513,7 +4513,7 @@ local function OpusPart1Build()
 		end
 		pngArt.Image = asset
 		if not CFG.PngArt then
-			local toggle = _G.OpusCardToggles and _G.OpusCardToggles["PngArt"]
+			local toggle = _G.ClearSightCardToggles and _G.ClearSightCardToggles["PngArt"]
 			if toggle then toggle() end
 		end
 	end
@@ -4552,12 +4552,12 @@ local function OpusPart1Build()
 	end)
 
 end
-OpusPart1Build()
+ClearSightPart1Build()
 
 -- ==========================================
 -- ОБНОВЛЕНИЕ ЧАСТЬ 2: BACK (ТЬМА/СВЕТ/ДЕМОН), HAT (КОРОНА/РОГА), STAND, ЗАЯЦ, СКИН-ЧЕЙНДЖЕР И БУЛЬБА
 -- ==========================================
-local function OpusPart2Build()
+local function ClearSightPart2Build()
 	CFG.Wings = CFG.Wings or false
 	CFG.WingType = CFG.WingType or "Ангел"
 	CFG.Headgear = CFG.Headgear or false
@@ -4838,7 +4838,7 @@ local function OpusPart2Build()
 		if tRoot.Position.Y < voidLimit then return end
 
 		r.impact = true
-		_G.OpusImpactLock = true
+		_G.ClearSightImpactLock = true
 
 		local function zeroVel()
 			for _, obj in ipairs(char:GetDescendants()) do
@@ -4922,7 +4922,7 @@ local function OpusPart2Build()
 
 		r.stabilizeUntil = os.clock() + 0.18
 		r.impact = false
-		_G.OpusImpactLock = false
+		_G.ClearSightImpactLock = false
 	end
 
 	-- Удар: ЛКМ / E / F. Гейты: кастомная модель активна и удар разрешён.
@@ -5053,7 +5053,7 @@ local function OpusPart2Build()
 		table.clear(savedLimbState)
 
 		p2CharFolder = Instance.new("Folder", char)
-		p2CharFolder.Name = "OpusPart2CharFX"
+		p2CharFolder.Name = "ClearSightPart2CharFX"
 
 		local wingCol = getVisualColor(0, "WingsColor")
 		local headCol = getVisualColor(0, "HeadgearColor")
@@ -5186,7 +5186,7 @@ local function OpusPart2Build()
 
 	-- 2. ВИРТУАЛЬНЫЙ STAND ЗА СПИНОЙ И МИНИМИЗИРОВАННЫЙ ЗАЯЦ
 	local standFolder = Instance.new("Folder", vFolder)
-	standFolder.Name = "OpusStand"
+	standFolder.Name = "ClearSightStand"
 
 	local standParts = {}
 	local function buildStand()
@@ -5218,7 +5218,7 @@ local function OpusPart2Build()
 
 	-- Минимизированный Заяц (Custom Pet)
 	local bunnyFolder = Instance.new("Folder", vFolder)
-	bunnyFolder.Name = "OpusBunnyPet"
+	bunnyFolder.Name = "ClearSightBunnyPet"
 	local bunnyParts = {
 		body = Instance.new("Part", bunnyFolder),
 		head = Instance.new("Part", bunnyFolder),
@@ -5281,7 +5281,7 @@ local function OpusPart2Build()
 		end
 		showToast("Скопирован скин: " .. targetPlr.DisplayName, true)
 	end
-	_G.OpusStealSkinFrom = function(plr)
+	_G.ClearSightStealSkinFrom = function(plr)
 		if plr and plr ~= player and plr.Character then stealPlayerSkin(plr) end
 	end
 
@@ -5386,14 +5386,14 @@ local function OpusPart2Build()
 		end)
 	end
 	if CFG.Stand then buildStand() end
-	_G.OpusRebuildP2 = rebuildPart2Char
+	_G.ClearSightRebuildP2 = rebuildPart2Char
 
 	-- Чистая выгрузка Части 2: без этого повторный запуск скрипта оставит
-	-- скрытую голову/ноги и детали «OpusPart2CharFX» на персонаже.
-	_G.OpusPart2Unload = function()
+	-- скрытую голову/ноги и детали «ClearSightPart2CharFX» на персонаже.
+	_G.ClearSightPart2Unload = function()
 		-- LogBat: вернуть физику персонажа, если выгрузили на середине удара.
 		local function restoreBatPhysics()
-			_G.OpusImpactLock = false
+			_G.ClearSightImpactLock = false
 			local c = player.Character
 			local rHrp = c and c:FindFirstChild("HumanoidRootPart")
 			local rHum = c and c:FindFirstChildOfClass("Humanoid")
@@ -5426,12 +5426,12 @@ local function OpusPart2Build()
 		for _, p in pairs(bunnyParts) do p.Transparency = 1 end
 	end
 end
-OpusPart2Build()
+ClearSightPart2Build()
 
 -- ==========================================
 -- ОБНОВЛЕНИЕ ЧАСТЬ 3: AURAS (СПИРАЛЬ/ЭНЕРГИЯ/ОРЕОН), TRAILS (СИЛУЭТ/ДЫМ/КРИСТАЛЛЫ), ПОТОК, BOTTOM, JUMP HEX
 -- ==========================================
-local function OpusPart3Build()
+local function ClearSightPart3Build()
 	if CFG.AuraSpiral or CFG.AuraEnergy or CFG.AuraOreon then
 		CFG.Aura = true
 		CFG.AuraType = CFG.AuraEnergy and "Энергия" or (CFG.AuraOreon and "Ореон" or "Спираль")
@@ -5445,7 +5445,7 @@ local function OpusPart3Build()
 	CFG.BottomCircle = CFG.BottomCircle or false
 
 	local p3Folder = Instance.new("Folder", vFolder)
-	p3Folder.Name = "OpusPart3FX"
+	p3Folder.Name = "ClearSightPart3FX"
 
 	local function newFxPart(size, shape)
 		local p = Instance.new("Part", p3Folder)
@@ -5513,7 +5513,7 @@ local function OpusPart3Build()
 			for _, part in ipairs(char:GetChildren()) do
 				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
 					local flame = Instance.new("ParticleEmitter", part)
-					flame.Name = "OpusEnergyEmitter"
+					flame.Name = "ClearSightEnergyEmitter"
 					flame.Texture = "rbxasset://textures/particles/fire_main.dds"
 					flame.Rate = 18 * ((CFG.AuraSpeed or 100) / 100)
 					flame.Lifetime = NumberRange.new(0.35, 0.55)
@@ -5536,7 +5536,7 @@ local function OpusPart3Build()
 		-- Trail «Дым»
 		if CFG.Trail and CFG.TrailType == "Дым" then
 			local smoke = Instance.new("ParticleEmitter", hrp)
-			smoke.Name = "OpusSmokeTrail"
+			smoke.Name = "ClearSightSmokeTrail"
 			smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
 			smoke.Rate = 35
 			smoke.Lifetime = NumberRange.new(0.8, 1.4)
@@ -5570,7 +5570,7 @@ local function OpusPart3Build()
 					a1.Position = Vector3.new(0, -0.22, 0)
 
 					local tr = Instance.new("Trail", limb)
-					tr.Name = "OpusLimbFlowTrail"
+					tr.Name = "ClearSightLimbFlowTrail"
 					tr.Attachment0 = a0
 					tr.Attachment1 = a1
 					tr.Lifetime = 0.45
@@ -5757,7 +5757,7 @@ local function OpusPart3Build()
 			for _, obj in ipairs(charFxObjects) do
 				if obj and obj.Parent and (obj:IsA("ParticleEmitter") or obj:IsA("Trail")) then
 					-- Пламя «Энергии» — свой цвет ауры, остальное — шлейфы/поток.
-					if obj.Name == "OpusEnergyEmitter" then
+					if obj.Name == "ClearSightEnergyEmitter" then
 						obj.Color = ColorSequence.new(auraCol)
 					else
 						obj.Color = ColorSequence.new(trailCol, trailCol2)
@@ -5897,17 +5897,17 @@ local function OpusPart3Build()
 			if isAlive then rebuildCharP3FX() end
 		end)
 	end
-	_G.OpusPart3Unload = function()
+	_G.ClearSightPart3Unload = function()
 		clearCharP3FX()
 	end
-	_G.OpusRebuildP3FX = rebuildCharP3FX
+	_G.ClearSightRebuildP3FX = rebuildCharP3FX
 end
-OpusPart3Build()
+ClearSightPart3Build()
 
 -- ==========================================
 -- ОБНОВЛЕНИЕ ЧАСТЬ 4: CONSTELLATIONS, PARTICLES (ДОЛЛАР/БИНАРНЫЙ КОД V1-V2), SKYBOX, TARGET ESP (ОСКОЛКИ), HITBOX, HITEFFECT
 -- ==========================================
-local function OpusPart4Build()
+local function ClearSightPart4Build()
 	CFG.CustomSkybox = CFG.CustomSkybox or false
 	CFG.ShadersPro = CFG.ShadersPro or false
 	CFG.TargetEspShards = CFG.TargetEspShards or false
@@ -5915,7 +5915,7 @@ local function OpusPart4Build()
 	CFG.HitEffectMyHits = CFG.HitEffectMyHits or false
 
 	local p4Folder = Instance.new("Folder", vFolder)
-	p4Folder.Name = "OpusPart4FX"
+	p4Folder.Name = "ClearSightPart4FX"
 
 	local function makeP4Part(size, shape)
 		local p = Instance.new("Part", p4Folder)
@@ -5933,7 +5933,7 @@ local function OpusPart4Build()
 
 	-- ==========================================
 	-- 1. CONSTELLATIONS и PARTICLE: ДОЛЛАР / БИНАРНЫЙ КОД
-	-- Перенесены в OpusPart9Particles.
+	-- Перенесены в ClearSightPart9Particles.
 	-- ==========================================
 
 	-- ==========================================
@@ -5941,15 +5941,15 @@ local function OpusPart4Build()
 	-- ==========================================
 	local customSkyboxId = CFG.SkyboxId or "rbxassetid://159454299"
 	local skyboxInstance = nil
-	local dofEffect = Lighting:FindFirstChild("OpusDOF") or Instance.new("DepthOfFieldEffect", Lighting)
-	dofEffect.Name = "OpusDOF"
+	local dofEffect = Lighting:FindFirstChild("ClearSightDOF") or Instance.new("DepthOfFieldEffect", Lighting)
+	dofEffect.Name = "ClearSightDOF"
 	dofEffect.FarIntensity = 0.22
 	dofEffect.FocusDistance = 28
 	dofEffect.InFocusRadius = 35
 	dofEffect.Enabled = false
 
-	local sunRaysEffect = Lighting:FindFirstChild("OpusSunRays") or Instance.new("SunRaysEffect", Lighting)
-	sunRaysEffect.Name = "OpusSunRays"
+	local sunRaysEffect = Lighting:FindFirstChild("ClearSightSunRays") or Instance.new("SunRaysEffect", Lighting)
+	sunRaysEffect.Name = "ClearSightSunRays"
 	sunRaysEffect.Intensity = 0.12
 	sunRaysEffect.Spread = 0.85
 	sunRaysEffect.Enabled = false
@@ -5965,8 +5965,8 @@ local function OpusPart4Build()
 	local function updateSkyboxAndLighting()
 		if CFG.CustomSkybox then
 			if not skyboxInstance or not skyboxInstance.Parent then
-				skyboxInstance = Lighting:FindFirstChild("OpusUserSkybox") or Instance.new("Sky", Lighting)
-				skyboxInstance.Name = "OpusUserSkybox"
+				skyboxInstance = Lighting:FindFirstChild("ClearSightUserSkybox") or Instance.new("Sky", Lighting)
+				skyboxInstance.Name = "ClearSightUserSkybox"
 			end
 			local tex = resolveSkyAsset(customSkyboxId)
 			skyboxInstance.SkyboxBk = tex
@@ -5977,16 +5977,16 @@ local function OpusPart4Build()
 			skyboxInstance.SkyboxUp = tex
 			skyboxInstance.StarCount = 3500
 			-- Пользовательский Skybox имеет приоритет: пусть SpaceNight
-			-- уберёт свой OpusCustomSky, иначе в Lighting два Sky.
-			if type(_G.OpusReapplySpace) == "function" then _G.OpusReapplySpace() end
+			-- уберёт свой ClearSightCustomSky, иначе в Lighting два Sky.
+			if type(_G.ClearSightReapplySpace) == "function" then _G.ClearSightReapplySpace() end
 		else
 			if skyboxInstance and skyboxInstance.Parent then
 				skyboxInstance:Destroy()
 				skyboxInstance = nil
 			end
 			-- Skybox выключен: небо SpaceNight (если активен) нужно вернуть.
-			if CFG.SpaceNight and type(_G.OpusReapplySpace) == "function" then
-				_G.OpusReapplySpace()
+			if CFG.SpaceNight and type(_G.ClearSightReapplySpace) == "function" then
+				_G.ClearSightReapplySpace()
 			end
 		end
 
@@ -6000,7 +6000,7 @@ local function OpusPart4Build()
 		dofEffect.Enabled = CFG.ShadersPro
 		sunRaysEffect.Enabled = CFG.ShadersPro
 	end
-	_G.OpusReapplySkybox = updateSkyboxAndLighting
+	_G.ClearSightReapplySkybox = updateSkyboxAndLighting
 
 	-- Skybox ID задаётся только в настройках (···) карточки SkyBox.
 	_G.ClearSightSetSkyboxId = function(raw)
@@ -6185,7 +6185,7 @@ local function OpusPart4Build()
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 
-		-- 1. Партиклы, текстовые частицы и созвездия — в OpusPart9Particles.
+		-- 1. Партиклы, текстовые частицы и созвездия — в ClearSightPart9Particles.
 
 		-- 3. Target ESP «Осколки» + 3D Дисплей информации
 		local bestTarget = lockedModel
@@ -6315,7 +6315,7 @@ local function OpusPart4Build()
 
 	-- Стартовое применение сохранённых флагов неба/освещения и чистая выгрузка Части 4.
 	updateSkyboxAndLighting()
-	_G.OpusPart4Unload = function()
+	_G.ClearSightPart4Unload = function()
 		Lighting.Ambient = DEFAULT_AMBIENT
 		Lighting.OutdoorAmbient = DEFAULT_OUTDOOR
 		Lighting.Brightness = DEFAULT_BRIGHTNESS
@@ -6329,12 +6329,12 @@ local function OpusPart4Build()
 		table.clear(watchedHumanoids)
 	end
 end
-OpusPart4Build()
+ClearSightPart4Build()
 
 -- ==========================================
 -- ОБНОВЛЕНИЕ ЧАСТЬ 5: MISC (WALL HOP, РАСТЯЖЕНИЕ ЭКРАНА, ANTIFLING, МАШИНА, ГРАФФИТИ, ЭМОЦИИ)
 -- ==========================================
-local function OpusPart5Build()
+local function ClearSightPart5Build()
 	local tabMisc = tabs["Разное"] or createTab("Разное", "")
 
 	CFG.WallHop = CFG.WallHop or false
@@ -6345,7 +6345,7 @@ local function OpusPart5Build()
 	CFG.GraffitiMode = CFG.GraffitiMode or false
 
 	local p5Folder = Instance.new("Folder", vFolder)
-	p5Folder.Name = "OpusPart5Misc"
+	p5Folder.Name = "ClearSightPart5Misc"
 
 	local STRETCH_RATIO = CFG.StretchRatio or 0.72
 	local CAR_SPEED = CFG.CarSpeed or 95
@@ -6353,7 +6353,7 @@ local function OpusPart5Build()
 
 	-- Настоящее растяжение 4:3 через матрицу камеры. Базис нормализуется
 	-- перед умножением, поэтому матрица не накапливается между кадрами.
-	local STRETCH_NAME = "OpusScreenStretch"
+	local STRETCH_NAME = "ClearSightScreenStretch"
 	local stretchBound = false
 
 	local function stretchRender()
@@ -6447,7 +6447,7 @@ local function OpusPart5Build()
 	local function specStop()
 		specSubject = nil
 		specIndex = 0
-		_G.OpusSpectating = false
+		_G.ClearSightSpectating = false
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if hum and camera then camera.CameraSubject = hum end
 	end
@@ -6469,19 +6469,19 @@ local function OpusPart5Build()
 		if not h then specStop() return end
 		specIndex = idx
 		specSubject = plr
-		_G.OpusSpectating = true
+		_G.ClearSightSpectating = true
 		if camera then camera.CameraSubject = h end
 	end
 
 	-- Кнопки «Далее» / «К себе» в гире карточки Spectate.
-	_G.OpusSpectateNext = function()
+	_G.ClearSightSpectateNext = function()
 		if not CFG.Spectate then
 			CFG.Spectate = true
 			refreshAllCards()
 		end
 		specNext(1)
 	end
-	_G.OpusSpectateStop = function()
+	_G.ClearSightSpectateStop = function()
 		if CFG.Spectate then
 			CFG.Spectate = false
 			refreshAllCards()
@@ -6490,7 +6490,7 @@ local function OpusPart5Build()
 		specStop()
 	end
 	-- Наблюдение за конкретным игроком из списка в настройках (···).
-	_G.OpusSpectateTo = function(plr)
+	_G.ClearSightSpectateTo = function(plr)
 		if not plr or plr == player then return end
 		local h = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
 		if not h or h.Health <= 0 then
@@ -6512,7 +6512,7 @@ local function OpusPart5Build()
 			if p == plr then specIndex = i break end
 		end
 		specSubject = plr
-		_G.OpusSpectating = true
+		_G.ClearSightSpectating = true
 		if camera then camera.CameraSubject = h end
 	end
 
@@ -6571,7 +6571,7 @@ local function OpusPart5Build()
 		end
 		table.clear(savedCollide)
 	end
-	_G.OpusAntiflingRestore = restoreCollide
+	_G.ClearSightAntiflingRestore = restoreCollide
 
 	-- Респавн: старая безопасная точка мертва, а чужие части заново создались.
 	bind(player.CharacterAdded, function()
@@ -6598,10 +6598,10 @@ local function OpusPart5Build()
 		end
 
 		-- Гасим аномальную угловую и линейную скорость от флинга.
-		-- Во время удара битой (_G.OpusImpactLock) скорость наша: не гасим.
+		-- Во время удара битой (_G.ClearSightImpactLock) скорость наша: не гасим.
 		local linVel = myHrp.AssemblyLinearVelocity
 		local angVel = myHrp.AssemblyAngularVelocity
-		if not _G.OpusImpactLock and (angVel.Magnitude > 85 or linVel.Magnitude > 280) then
+		if not _G.ClearSightImpactLock and (angVel.Magnitude > 85 or linVel.Magnitude > 280) then
 			myHrp.AssemblyAngularVelocity = Vector3.zero
 			myHrp.AssemblyLinearVelocity = Vector3.zero
 			if lastSafeCFrame then
@@ -6625,7 +6625,7 @@ local function OpusPart5Build()
 		carModel = nil
 		table.clear(carNeonParts)
 		if player.Character then
-			player.Character:SetAttribute("OpusCarActive", false)
+			player.Character:SetAttribute("ClearSightCarActive", false)
 			local hum = player.Character:FindFirstChildOfClass("Humanoid")
 			if hum then hum.WalkSpeed = BASE_SPEED end
 		end
@@ -6638,9 +6638,9 @@ local function OpusPart5Build()
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if not hrp then return end
 
-		char:SetAttribute("OpusCarActive", true)
+		char:SetAttribute("ClearSightCarActive", true)
 		carModel = Instance.new("Folder", p5Folder)
-		carModel.Name = "OpusCyberCar"
+		carModel.Name = "ClearSightCyberCar"
 
 		local function addCarPart(size, offset, mat, col, trans, isNeon, shape)
 			local p = Instance.new("Part", carModel)
@@ -6690,7 +6690,7 @@ local function OpusPart5Build()
 	-- ==========================================
 	-- 5. ГРАФФИТИ (Стикеры в мире на клавишу [G])
 	-- ==========================================
-	_G.OpusPlacedGraffiti = _G.OpusPlacedGraffiti or {}
+	_G.ClearSightPlacedGraffiti = _G.ClearSightPlacedGraffiti or {}
 
 	local function placeGraffitiSticker()
 		if not CFG.GraffitiMode then return end
@@ -6711,7 +6711,7 @@ local function OpusPart5Build()
 		end
 
 		local sticker = Instance.new("Part", p5Folder)
-		sticker.Name = "OpusGraffiti"
+		sticker.Name = "ClearSightGraffiti"
 		sticker.Size = Vector3.new(4.2, 4.2, 0.05)
 		sticker.Anchored, sticker.CanCollide, sticker.CanQuery = true, false, false
 		sticker.Transparency = 1
@@ -6747,7 +6747,7 @@ local function OpusPart5Build()
 		caption.Text = "OPUS  •  " .. player.DisplayName
 		corner(caption, 6)
 
-		table.insert(_G.OpusPlacedGraffiti, {cframe = sticker.CFrame, id = cleanId, owner = player.DisplayName})
+		table.insert(_G.ClearSightPlacedGraffiti, {cframe = sticker.CFrame, id = cleanId, owner = player.DisplayName})
 		playSound(true)
 		showToast("Граффити нанесено [B]", true)
 	end
@@ -6813,11 +6813,11 @@ local function OpusPart5Build()
 	local function optIsOurs(inst)
 		if inst:IsDescendantOf(vFolder) then return true end
 		-- Свои эффекты живут и вне vFolder: трейлы/аура в персонаже,
-		-- постэффекты в Lighting. Любое имя с префиксом Opus — наше.
+		-- постэффекты в Lighting. Любое имя с префиксом ClearSight — наше.
 		local n = inst
 		while n and n ~= game do
 			local nm = n.Name
-			if nm == "CharVisualExtras" or nm:sub(1, 4) == "Opus" then return true end
+			if nm == "CharVisualExtras" or nm:sub(1, 10) == "ClearSight" then return true end
 			n = n.Parent
 		end
 		return false
@@ -6846,7 +6846,7 @@ local function OpusPart5Build()
 			Lighting.GlobalShadows = false
 			Lighting.ShadowSoftness = 0
 		end
-		-- Чужие частицы и постэффекты: свои эффекты (prefixed Opus) не трогаем.
+		-- Чужие частицы и постэффекты: свои эффекты (prefixed ClearSight) не трогаем.
 		if CFG.OptFx ~= false then
 			for _, ch in ipairs(Lighting:GetChildren()) do
 				if ch:IsA("PostEffect") and not optIsOurs(ch) then
@@ -6940,10 +6940,10 @@ local function OpusPart5Build()
 		optLight, optFx, optTex, optTerrain = nil, nil, nil, nil
 	end
 
-	_G.OpusOptimizeRestore = optRestore
+	_G.ClearSightOptimizeRestore = optRestore
 
 	-- Пересборка оптимизации после смены под-галочек; мастер выключен — не делаем.
-	_G.OpusOptReapply = function()
+	_G.ClearSightOptReapply = function()
 		if not CFG.Optimize then return end
 		optRestore()
 		optApply()
@@ -6967,7 +6967,7 @@ local function OpusPart5Build()
 	addCard(tabMisc, "Wall Hop", "Позволяет взбираться и отпрыгивать даже от ровных стен (Зажать Пробел).", "WallHop")
 	addCard(tabMisc, "Быстрый Рывок [Клавиша Q]", "Дальний мгновенный рывок вперёд со звуковым кольцом.", "SuperDash")
 	addCard(tabMisc, "Antifling", "Не даёт рейдж-читерам выкинуть вас за карту.", "Antifling", function(on)
-		if not on and _G.OpusAntiflingRestore then _G.OpusAntiflingRestore() end
+		if not on and _G.ClearSightAntiflingRestore then _G.ClearSightAntiflingRestore() end
 	end)
 addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со шкалой: точное число HP, цвет по проценту.", "HpCounter")
 	addCard(tabMisc, "Растяжение экрана", "Настоящее растяжение 4:3 через матрицу камеры без потери качества.", "ScreenStretch", function(on)
@@ -7030,20 +7030,20 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		act.Text = "ЗАПУСК"
 		corner(act, 9)
 
-		_G.OpusCardToggles[key] = run
+		_G.ClearSightCardToggles[key] = run
 		-- Action-карточка: в поиске кнопка «Запуск», панель настроек не открывать.
-		_G.OpusCardActions = _G.OpusCardActions or {}
-		_G.OpusCardActions[key] = true
-		_G.OpusCardChange = _G.OpusCardChange or {}
-		_G.OpusCardChange[key] = run
-		_G.OpusCardDesc = _G.OpusCardDesc or {}
-		_G.OpusCardDesc[key] = descText
+		_G.ClearSightCardActions = _G.ClearSightCardActions or {}
+		_G.ClearSightCardActions[key] = true
+		_G.ClearSightCardChange = _G.ClearSightCardChange or {}
+		_G.ClearSightCardChange[key] = run
+		_G.ClearSightCardDesc = _G.ClearSightCardDesc or {}
+		_G.ClearSightCardDesc[key] = descText
 		-- Избранное: билдер action-карточки, чтобы «Паника» осталась кнопкой.
-		_G.OpusCardBuilders = _G.OpusCardBuilders or {}
-		_G.OpusCardBuilders[key] = function(tab, title, desc, k)
+		_G.ClearSightCardBuilders = _G.ClearSightCardBuilders or {}
+		_G.ClearSightCardBuilders[key] = function(tab, title, desc, k)
 			addActionCard(tab, title, desc, k, run)
 		end
-		card:SetAttribute("OpusCfgKey", key)
+		card:SetAttribute("ClearSightCfgKey", key)
 		card.MouseButton1Click:Connect(run)
 		UI.cardIndex[#UI.cardIndex + 1] = {card = card, tab = tabObj, title = titleText, desc = descText, key = key}
 
@@ -7085,7 +7085,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	addActionCard(tabMisc, "Паника [ПКМ — бинд]", "Одной кнопкой выгружает клиент и чистит все эффекты, не выходя из игры.", "Panic", function()
 		CFG.Panic = false
 		task.defer(function()
-			if type(_G.OpusClientUnload) == "function" then pcall(_G.OpusClientUnload) end
+			if type(_G.ClearSightClientUnload) == "function" then pcall(_G.ClearSightClientUnload) end
 		end)
 	end)
 	-- Масштаб меню: значение слайдера живёт в гире карточки.
@@ -7132,8 +7132,8 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		local isR6 = hum and hum.RigType == Enum.HumanoidRigType.R6
 		playCatalogEmote(isR6 and preset.r6 or preset.r15, preset.name)
 	end
-	_G.OpusEmotePlay = playSelectedEmote
-	_G.OpusEmoteStop = stopEmote
+	_G.ClearSightEmotePlay = playSelectedEmote
+	_G.ClearSightEmoteStop = stopEmote
 
 	addCard(tabMisc, "Эмоции", "Играет выбранную эмоцию каталога Roblox без покупки. Выбор и стоп — в настройках (···).", "Emotes", function(on)
 		if on then
@@ -7183,7 +7183,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 				elseif camera and camera.CameraSubject ~= h then
 					camera.CameraSubject = h
 				end
-			elseif _G.OpusSpectating then
+			elseif _G.ClearSightSpectating then
 				specStop()
 			end
 		end
@@ -7201,7 +7201,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 			end
 		end
 
-		-- 3. Растяжение экрана живёт в OpusScreenStretch (BindToRenderStep после камеры).
+		-- 3. Растяжение экрана живёт в ClearSightScreenStretch (BindToRenderStep после камеры).
 	end)
 
 	bind(player.CharacterAdded, function()
@@ -7210,18 +7210,18 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	end)
 
 	-- Новая вкладка создана ПОСЛЕ Части 1, поэтому первичный проход биндов её не покрыл.
-	if type(_G.OpusAttachBindToCard) == "function" then
+	if type(_G.ClearSightAttachBindToCard) == "function" then
 		for _, ch in ipairs(tabMisc.page:GetChildren()) do
-			_G.OpusAttachBindToCard(ch)
+			_G.ClearSightAttachBindToCard(ch)
 		end
 		bind(tabMisc.page.ChildAdded, function(ch)
-			task.defer(_G.OpusAttachBindToCard, ch)
+			task.defer(_G.ClearSightAttachBindToCard, ch)
 		end)
 	end
 
 	-- Стартовое применение сохранённого спорткара и чистая выгрузка Части 5.
 	if CFG.SpawnCar and player.Character then buildCar() end
-	_G.OpusPart5Unload = function()
+	_G.ClearSightPart5Unload = function()
 		destroyCar()
 		stopEmote()
 		for part in pairs(savedCollide) do
@@ -7229,16 +7229,16 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		end
 		table.clear(savedCollide)
 		setStretch(false)
-		if _G.OpusSpectating then specStop() end
-		table.clear(_G.OpusPlacedGraffiti)
+		if _G.ClearSightSpectating then specStop() end
+		table.clear(_G.ClearSightPlacedGraffiti)
 	end
 end
-OpusPart5Build()
+ClearSightPart5Build()
 
 -- ==========================================
 -- ОБНОВЛЕНИЕ ЧАСТЬ 6: МУЗЫКА (СЕЙЧАС ИГРАЕТ + 3D ТЕКСТ В 1-М ЛИЦЕ + ФАЙЛЫ), ЧАТ КЛИЕНТОВ И СИНХРОНИЗАЦИЯ
 -- ==========================================
-local function OpusPart6Build()
+local function ClearSightPart6Build()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 	CFG.ClientSync = (CFG.ClientSync == nil) and true or CFG.ClientSync
@@ -7533,7 +7533,7 @@ local function OpusPart6Build()
 	end
 	bind(Players.PlayerAdded, function(plr) attachIncomingChat(plr) end)
 
-	appendChatMessage("Opus System", "Чат клиентов активен. Выберите цвет ника, RGB или ★ сверху.", THEME.accent, false, true, false)
+	appendChatMessage("ClearSight System", "Чат клиентов активен. Выберите цвет ника, RGB или ★ сверху.", THEME.accent, false, true, false)
 
 	-- ==========================================
 	-- 3. СИНХРОНИЗАЦИЯ КЛИЕНТОВ
@@ -7580,18 +7580,18 @@ local function OpusPart6Build()
 	-- Токен из обычных слов и цифр: фильтр чата Roblox не вырезает такой текст.
 	-- Последнее поле — одноразовый номер, чтобы чат не счёл повторы спамом.
 	local function buildSyncToken(key)
-		return "OpusSync " .. player.UserId .. " " .. os.time() .. " " .. key .. " " .. math.random(1000, 9999)
+		return "ClearSightSync " .. player.UserId .. " " .. os.time() .. " " .. key .. " " .. math.random(1000, 9999)
 	end
 
 	local function parseSyncToken(msg)
 		if type(msg) ~= "string" then return nil end
-		local start = msg:find("OpusSync", 1, true)
+		local start = msg:find("ClearSightSync", 1, true)
 		if not start then return nil end
 		local f = {}
 		for word in msg:sub(start):gmatch("[%w]+") do
 			f[#f + 1] = word
 		end
-		if #f < 16 or f[1] ~= "OpusSync" then return nil end
+		if #f < 16 or f[1] ~= "ClearSightSync" then return nil end
 		local uid, ts = tonumber(f[2]), tonumber(f[3])
 		if not uid or not ts then return nil end
 		return {
@@ -7833,7 +7833,7 @@ local function OpusPart6Build()
 		syncRx += 1
 		syncLastRxAt = os.clock()
 		if not prev then
-			print(string.format("[Opus] sync: принят токен от %s (ключ %s)", plr.Name, st.key))
+			print(string.format("[ClearSight] sync: принят токен от %s (ключ %s)", plr.Name, st.key))
 			showToast("Sync: связь с " .. plr.DisplayName, true)
 			-- Отвечаем своим токеном, чтобы второй клиент увидел нас без ожидания.
 			task.delay(1.2, function()
@@ -7846,7 +7846,7 @@ local function OpusPart6Build()
 	end
 
 	syncFeed = function(plr, msg)
-		if not msg:find("OpusSync", 1, true) then return false end
+		if not msg:find("ClearSightSync", 1, true) then return false end
 		local st = parseSyncToken(msg)
 		if st then syncApply(plr, st) end
 		return true
@@ -7863,7 +7863,7 @@ local function OpusPart6Build()
 			local st = parseSyncToken(message.Text)
 			if st then
 				syncApply(plr, st)
-			elseif message.Text:find("OpusSync", 1, true) then
+			elseif message.Text:find("ClearSightSync", 1, true) then
 				-- Отфильтрованный или битый токен: глотаем, в чат его не выводим.
 				return
 			else
@@ -7935,7 +7935,7 @@ local function OpusPart6Build()
 			if ok then syncTx += 1 end
 			if not ok and not syncSendWarned then
 				syncSendWarned = true
-				print("[Opus] sync: чат не принял токен — канал закрыт или фильтр блокирует")
+				print("[ClearSight] sync: чат не принял токен — канал закрыт или фильтр блокирует")
 				showToast("Sync: чат недоступен, работают файл и ручной обмен", false)
 			end
 		end)
@@ -7956,9 +7956,9 @@ local function OpusPart6Build()
 		end
 		return true
 	end
-	_G.OpusSyncSend = function() return syncSendToken(true) end
+	_G.ClearSightSyncSend = function() return syncSendToken(true) end
 
-	_G.OpusSyncStatus = function()
+	_G.ClearSightSyncStatus = function()
 		local keys = {}
 		for uid, st in pairs(syncState) do
 			keys[#keys + 1] = string.format("%d:%s", uid, st.key)
@@ -7975,13 +7975,13 @@ local function OpusPart6Build()
 			lastRx,
 			#keys > 0 and table.concat(keys, "  ") or "нет данных"
 		)
-		print("[Opus] sync status: " .. line)
+		print("[ClearSight] sync status: " .. line)
 		showToast("Sync: " .. line, syncRx > 0)
 		return line
 	end
 
 	local tabMisc = tabs["Разное"] or tabCombat
-	addCard(tabMisc, "Синхронизация", "Обмен аксессуарами между клиентами Opus: файл на одном ПК, чат между машинами.", "ClientSync", function(on)
+	addCard(tabMisc, "Синхронизация", "Обмен аксессуарами между клиентами ClearSight: файл на одном ПК, чат между машинами.", "ClientSync", function(on)
 		if on then
 			local token = buildSyncToken(buildSyncKey())
 			local before = syncRx
@@ -7989,7 +7989,7 @@ local function OpusPart6Build()
 			syncReadFiles()
 			syncSendToken(true)
 			local channel = resolveChatChannel()
-			print(string.format("[Opus] sync: файлы %s, канал %s, игроков %d",
+			print(string.format("[ClearSight] sync: файлы %s, канал %s, игроков %d",
 				syncFileEnabled and "вкл" or "выкл",
 				channel and channel.Name or "нет",
 				#Players:GetPlayers()))
@@ -8065,18 +8065,18 @@ local function OpusPart6Build()
 			for uid in pairs(syncState) do
 				if uid ~= player.UserId then opusUsers += 1 end
 			end
-			onlineLbl.Text = string.format("В сети: %d игр.  ·  Opus: %d", #allPlrs, math.min(opusUsers, #allPlrs))
+			onlineLbl.Text = string.format("В сети: %d игр.  ·  ClearSight: %d", #allPlrs, math.min(opusUsers, #allPlrs))
 		end
 	end)
 
 	-- Вкладка «Чат» создана после Части 1: подключаем ПКМ-бинды к её карточкам.
-	if type(_G.OpusAttachBindToCard) == "function" then
+	if type(_G.ClearSightAttachBindToCard) == "function" then
 		bind(tabChat.page.ChildAdded, function(ch)
-			task.defer(_G.OpusAttachBindToCard, ch)
+			task.defer(_G.ClearSightAttachBindToCard, ch)
 		end)
 	end
 
-	_G.OpusPart6Unload = function()
+	_G.ClearSightPart6Unload = function()
 		syncedVisualsFolder:ClearAllChildren()
 		table.clear(syncState)
 		table.clear(syncHolders)
@@ -8086,12 +8086,12 @@ local function OpusPart6Build()
 		if syncFileEnabled and type(delfile) == "function" then pcall(delfile, syncMyFile) end
 	end
 end
-OpusPart6Build()
+ClearSightPart6Build()
 
 -- ==========================================
 -- 7. КРАСИВЫЙ ESP (ОТДЕЛЬНАЯ ФУНКЦИЯ)
 -- ==========================================
-local function OpusPart7ESP()
+local function ClearSightPart7ESP()
 	CFG.BeautyESP = CFG.BeautyESP or false
 	CFG.BeautyEspStyle = CFG.BeautyEspStyle or "Уголки"
 	CFG.BeautyEspColor = CFG.BeautyEspColor or "#FF4D4D"
@@ -8104,7 +8104,7 @@ local function OpusPart7ESP()
 	CFG.BeautyEspGlow = (CFG.BeautyEspGlow == nil) and true or CFG.BeautyEspGlow
 
 	local layer = Instance.new("ScreenGui")
-	layer.Name = "OpusBeautyESP"
+	layer.Name = "ClearSightBeautyESP"
 	layer.IgnoreGuiInset = true
 	layer.ResetOnSpawn = false
 	layer.DisplayOrder = 1
@@ -8114,7 +8114,7 @@ local function OpusPart7ESP()
 	end
 	-- Старая копия слоя (в playerGui или gethui) убираем до создания новой.
 	for _, holder in ipairs({ playerGui, layerParent }) do
-		local old = holder and holder:FindFirstChild("OpusBeautyESP")
+		local old = holder and holder:FindFirstChild("ClearSightBeautyESP")
 		if old then old:Destroy() end
 	end
 	layer.Parent = layerParent
@@ -8193,7 +8193,7 @@ local function OpusPart7ESP()
 		corner(headDot, 20)
 
 		local glow = Instance.new("Highlight", vFolder)
-		glow.Name = "OpusBeautyGlow"
+		glow.Name = "ClearSightBeautyGlow"
 		glow.Adornee = model
 		glow.FillTransparency = 0.82
 		glow.OutlineTransparency = 1
@@ -8366,16 +8366,16 @@ local function OpusPart7ESP()
 		end
 	end)
 
-	_G.OpusBeautyEspOff = function()
+	_G.ClearSightBeautyEspOff = function()
 		for model in pairs(cache) do destroyEntry(model) end
 	end
 end
-OpusPart7ESP()
+ClearSightPart7ESP()
 
 -- ==========================================
 -- 8. ЦВЕТ МИРА: ТУМАН, ОБЛАКА, АТМОСФЕРА
 -- ==========================================
-local function OpusPart8World()
+local function ClearSightPart8World()
 	CFG.WorldColor = CFG.WorldColor or false
 	CFG.WorldColorHex = CFG.WorldColorHex or "#7C9BD6"
 	CFG.WorldFogStart = CFG.WorldFogStart or 0
@@ -8427,7 +8427,7 @@ local function OpusPart8World()
 		local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 		if not atm then
 			atm = Instance.new("Atmosphere", Lighting)
-			atm.Name = "OpusWorldAtmosphere"
+			atm.Name = "ClearSightWorldAtmosphere"
 		end
 		atm.Color = col
 		atm.Decay = col:Lerp(Color3.new(0, 0, 0), 0.4)
@@ -8440,7 +8440,7 @@ local function OpusPart8World()
 		local cld = terrain and terrain:FindFirstChildOfClass("Clouds")
 		if not cld and terrain then
 			cld = Instance.new("Clouds", terrain)
-			cld.Name = "OpusWorldClouds"
+			cld.Name = "ClearSightWorldClouds"
 		end
 		if cld then
 			cld.Enabled = CFG.WorldClouds ~= false
@@ -8469,7 +8469,7 @@ local function OpusPart8World()
 			end)
 		else
 			-- Игры не было атмосферы: убираем созданную нами.
-			local own = Lighting:FindFirstChild("OpusWorldAtmosphere")
+			local own = Lighting:FindFirstChild("ClearSightWorldAtmosphere")
 			if own then own:Destroy() end
 		end
 		if saved.clouds and saved.clouds.Parent then
@@ -8479,15 +8479,15 @@ local function OpusPart8World()
 				saved.clouds.Color = saved.cloudsColor
 			end)
 		else
-			local own = workspace:FindFirstChild("OpusWorldClouds")
-				or (workspace:FindFirstChildOfClass("Terrain") and workspace.Terrain:FindFirstChild("OpusWorldClouds"))
+			local own = workspace:FindFirstChild("ClearSightWorldClouds")
+				or (workspace:FindFirstChildOfClass("Terrain") and workspace.Terrain:FindFirstChild("ClearSightWorldClouds"))
 			if own then own:Destroy() end
 		end
 		saved = nil
 	end
 
-	_G.OpusWorldApply = applyWorldColor
-	_G.OpusWorldRestore = restoreWorldColor
+	_G.ClearSightWorldApply = applyWorldColor
+	_G.ClearSightWorldRestore = restoreWorldColor
 
 	local tabWorldColor = tabs["Мир и Небо"] or tabWorld
 	addCard(tabWorldColor, "Цвет мира", "Один цвет для тумана, атмосферы и облаков. Плюс яркость, дистанция тумана и плотность.", "WorldColor", function(on)
@@ -8497,8 +8497,8 @@ local function OpusPart8World()
 			restoreWorldColor()
 			-- Возврат к состоянию SpaceNight / CustomSkybox.
 			task.defer(function()
-				if type(_G.OpusReapplySkybox) == "function" then _G.OpusReapplySkybox() end
-				if type(_G.OpusReapplySpace) == "function" then _G.OpusReapplySpace() end
+				if type(_G.ClearSightReapplySkybox) == "function" then _G.ClearSightReapplySkybox() end
+				if type(_G.ClearSightReapplySpace) == "function" then _G.ClearSightReapplySpace() end
 			end)
 		end
 	end)
@@ -8506,12 +8506,12 @@ local function OpusPart8World()
 		task.defer(applyWorldColor)
 	end
 end
-OpusPart8World()
+ClearSightPart8World()
 
 -- ==========================================
 -- 10. ПАРТИКЛЫ: ВСЁ В ОДНОЙ ФУНКЦИИ
 -- ==========================================
-local function OpusPart9Particles()
+local function ClearSightPart9Particles()
 	CFG.Particles = CFG.Particles or false
 	CFG.ParticleStyle = CFG.ParticleStyle or "Искры"
 	CFG.ParticleColorHex = CFG.ParticleColorHex or "#8FB3FF"
@@ -8598,7 +8598,7 @@ local function OpusPart9Particles()
 		mainEmitter.Size = NumberSequence.new(size)
 	end
 
-	_G.OpusParticlesApply = applyParticleStyle
+	_G.ClearSightParticlesApply = applyParticleStyle
 	applyParticleStyle()
 
 	-- 4. Текстовые частицы (перенос из части 4): доллар и бинарный код
@@ -8815,13 +8815,13 @@ local function OpusPart9Particles()
 		task.defer(applyParticleStyle)
 	end
 end
-OpusPart9Particles()
+ClearSightPart9Particles()
 
 -- ==========================================
 -- 10.1 КРАСИВЫЕ ВИЗУАЛЫ (СВОЯ ФУНКЦИЯ)
 -- Каждый эффект — отдельные части в vFolder, обновляются одним тиком.
 -- ==========================================
-local function OpusPart10Visuals()
+local function ClearSightPart10Visuals()
 	CFG.HaloSpeed = CFG.HaloSpeed or 100
 	CFG.HaloHeight = CFG.HaloHeight or 1.6
 	CFG.CrystalCount = CFG.CrystalCount or 6
@@ -8974,14 +8974,14 @@ local function OpusPart10Visuals()
 
 	local tabVisuals = tabs["Персонаж"] or tabChar
 end
-OpusPart10Visuals()
+ClearSightPart10Visuals()
 
 -- Глобальная функция чистой выгрузки
 -- ==========================================
 -- 7. НАСТРОЙКИ ФУНКЦИЙ (ШЕСТЕРЁНКА НА КАРТОЧКЕ)
 -- Все значения хранятся в CFG и переживают перезапуск.
 -- ==========================================
-local function OpusSettingsBuild()
+local function ClearSightSettingsBuild()
 	local panel = Instance.new("Frame", UI.contentArea)
 	panel.Size = UDim2.fromScale(1, 1)
 	themeBg(panel, "bgBottom")
@@ -9417,7 +9417,7 @@ local function OpusSettingsBuild()
 	end
 
 	local function callCard(key, on)
-		local fn = _G.OpusCardChange and _G.OpusCardChange[key]
+		local fn = _G.ClearSightCardChange and _G.ClearSightCardChange[key]
 		if fn then fn(on) end
 	end
 
@@ -9441,10 +9441,10 @@ local function OpusSettingsBuild()
 		},
 		ClientSync = {
 			{t = "action", n = "Отправить токен в чат сейчас", b = "Отправить", run = function()
-				if _G.OpusSyncSend then _G.OpusSyncSend() end
+				if _G.ClearSightSyncSend then _G.ClearSightSyncSend() end
 			end},
 			{t = "action", n = "Состояние канала", b = "Статус", run = function()
-				if _G.OpusSyncStatus then _G.OpusSyncStatus() end
+				if _G.ClearSightSyncStatus then _G.ClearSightSyncStatus() end
 			end},
 		},
 		Bhop = {
@@ -9471,7 +9471,7 @@ local function OpusSettingsBuild()
 			{t = "color", n = "Цвет подсветки", f = "EspColor"},
 			{t = "toggle", n = "Полоска HP над головой", f = "EspHpBar"},
 			{t = "toggle", n = "2D ESP: рамка, ник, скелет", f = "BeautyESP", cb = function(on)
-				if not on and _G.OpusBeautyEspOff then _G.OpusBeautyEspOff() end
+				if not on and _G.ClearSightBeautyEspOff then _G.ClearSightBeautyEspOff() end
 				refreshTrackedModels()
 			end},
 			{t = "choice", n = "Стиль 2D ESP", f = "BeautyEspStyle", opts = {"Уголки", "Рамка"}},
@@ -9488,14 +9488,14 @@ local function OpusSettingsBuild()
 			{t = "action", n = "Обновить список целей", b = "Обновить", run = function() refreshTrackedModels() end},
 		},
 		WorldColor = {
-			{t = "color", n = "Цвет мира", f = "WorldColorHex", cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "slider", n = "Яркость", f = "WorldBrightness", min = 0, max = 4, step = 0.1, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "slider", n = "Туман: начало", f = "WorldFogStart", min = 0, max = 2000, step = 25, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "slider", n = "Туман: конец", f = "WorldFogEnd", min = 100, max = 5000, step = 50, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "slider", n = "Плотность атмосферы", f = "WorldDensity", min = 0, max = 1, step = 0.05, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "slider", n = "Дымка", f = "WorldHaze", min = 0, max = 10, step = 0.5, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "toggle", n = "Облака", f = "WorldClouds", cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
-			{t = "slider", n = "Плотность облаков", f = "WorldCloudCover", min = 0, max = 1, step = 0.05, cb = function() if CFG.WorldColor and type(_G.OpusWorldApply) == "function" then _G.OpusWorldApply() end end},
+			{t = "color", n = "Цвет мира", f = "WorldColorHex", cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "slider", n = "Яркость", f = "WorldBrightness", min = 0, max = 4, step = 0.1, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "slider", n = "Туман: начало", f = "WorldFogStart", min = 0, max = 2000, step = 25, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "slider", n = "Туман: конец", f = "WorldFogEnd", min = 100, max = 5000, step = 50, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "slider", n = "Плотность атмосферы", f = "WorldDensity", min = 0, max = 1, step = 0.05, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "slider", n = "Дымка", f = "WorldHaze", min = 0, max = 10, step = 0.5, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "toggle", n = "Облака", f = "WorldClouds", cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
+			{t = "slider", n = "Плотность облаков", f = "WorldCloudCover", min = 0, max = 1, step = 0.05, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
 		},
 		LightningStorm = {
 			{t = "color", n = "Цвет молний", f = "LightningColor"},
@@ -9525,15 +9525,15 @@ local function OpusSettingsBuild()
 			{t = "color", n = "Цвет Стенда", f = "StandColor"},
 		},
 		Particles = {
-			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды"}, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
+			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды"}, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "color", n = "Цвет частиц", f = "ParticleColorHex"},
-			{t = "slider", n = "Количество", f = "ParticleRate", min = 1, max = 300, step = 5, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
-			{t = "slider", n = "Размер", f = "ParticleSize", min = 0.05, max = 3, step = 0.05, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
-			{t = "slider", n = "Скорость", f = "ParticleSpeed", min = 0, max = 20, step = 0.5, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
-			{t = "slider", n = "Время жизни", f = "ParticleLife", min = 0.2, max = 12, step = 0.2, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
-			{t = "slider", n = "Радиус", f = "ParticleRange", min = 4, max = 200, step = 2, cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
+			{t = "slider", n = "Количество", f = "ParticleRate", min = 1, max = 300, step = 5, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "slider", n = "Размер", f = "ParticleSize", min = 0.05, max = 3, step = 0.05, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "slider", n = "Скорость", f = "ParticleSpeed", min = 0, max = 20, step = 0.5, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "slider", n = "Время жизни", f = "ParticleLife", min = 0.2, max = 12, step = 0.2, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "slider", n = "Радиус", f = "ParticleRange", min = 4, max = 200, step = 2, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "choice", n = "Центр", f = "ParticleFollow", opts = {"Персонаж", "Камера"}},
-			{t = "toggle", n = "Свечение", f = "ParticleGlow", cb = function() if type(_G.OpusParticlesApply) == "function" then _G.OpusParticlesApply() end end},
+			{t = "toggle", n = "Свечение", f = "ParticleGlow", cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "toggle", n = "Мировые искры", f = "WorldParticles"},
 			{t = "choice", n = "Текст-частицы", f = "ParticleText", opts = {"Нет", "Доллар ($)", "Код V1", "Код V2"}},
 			{t = "toggle", n = "Созвездия", f = "Constellations"},
@@ -9595,10 +9595,10 @@ local function OpusSettingsBuild()
 		},
 		Emotes = {
 			{t = "choice", n = "Эмоция", f = "EmotePreset", opts = {"Floss", "Dolphin", "Shrug", "Tilt", "Salute", "Spin"}, cb = function()
-				if CFG.Emotes and _G.OpusEmotePlay then _G.OpusEmotePlay() end
+				if CFG.Emotes and _G.ClearSightEmotePlay then _G.ClearSightEmotePlay() end
 			end},
 			{t = "action", n = "Остановить проигрывание", b = "Стоп", run = function()
-				if _G.OpusEmoteStop then _G.OpusEmoteStop() end
+				if _G.ClearSightEmoteStop then _G.ClearSightEmoteStop() end
 				CFG.Emotes = false
 				refreshAllCards()
 				saveConfig()
@@ -9643,10 +9643,10 @@ local function OpusSettingsBuild()
 		},
 		ACBypass = {
 			{t = "action", n = "Полный скан вкладок и CoreGui", b = "Скан", run = function()
-				if _G.OpusACScan then _G.OpusACScan(true) end
+				if _G.ClearSightACScan then _G.ClearSightACScan(true) end
 			end},
 			{t = "action", n = "Статус в консоль", b = "Статус", run = function()
-				if _G.OpusACStatus then _G.OpusACStatus() end
+				if _G.ClearSightACStatus then _G.ClearSightACStatus() end
 			end},
 			{t = "slider", n = "Порог скорости", f = "ACSafeSpeed", min = 16, max = 100, step = 1},
 		},
@@ -9655,14 +9655,14 @@ local function OpusSettingsBuild()
 		},
 		ACBlockReports = {
 			{t = "action", n = "Сбросить счётчик блокировок", b = "Сброс", run = function()
-				if _G.OpusAC then _G.OpusAC.blocked = 0 end
+				if _G.ClearSightAC then _G.ClearSightAC.blocked = 0 end
 			end},
 		},
 		Optimize = {
-			{t = "toggle", n = "Тени", f = "OptShadows", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
-			{t = "toggle", n = "Чужие частицы и постэффекты", f = "OptFx", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
-			{t = "toggle", n = "Текстуры мира (кроме лиц)", f = "OptTex", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
-			{t = "toggle", n = "Волны воды", f = "OptWater", cb = function() if type(_G.OpusOptReapply) == "function" then _G.OpusOptReapply() end end},
+			{t = "toggle", n = "Тени", f = "OptShadows", cb = function() if type(_G.ClearSightOptReapply) == "function" then _G.ClearSightOptReapply() end end},
+			{t = "toggle", n = "Чужие частицы и постэффекты", f = "OptFx", cb = function() if type(_G.ClearSightOptReapply) == "function" then _G.ClearSightOptReapply() end end},
+			{t = "toggle", n = "Текстуры мира (кроме лиц)", f = "OptTex", cb = function() if type(_G.ClearSightOptReapply) == "function" then _G.ClearSightOptReapply() end end},
+			{t = "toggle", n = "Волны воды", f = "OptWater", cb = function() if type(_G.ClearSightOptReapply) == "function" then _G.ClearSightOptReapply() end end},
 		},
 		AntiAfk = {
 			{t = "action", n = "Быстрый перезаход на этот же сервер", b = "Перезаход", run = function()
@@ -9672,15 +9672,15 @@ local function OpusSettingsBuild()
 			end},
 		},
 		Spectate = {
-			{t = "action", n = "Следующий игрок", b = "Далее", run = function() if _G.OpusSpectateNext then _G.OpusSpectateNext() end end},
-			{t = "action", n = "Вернуть камеру к себе", b = "К себе", run = function() if _G.OpusSpectateStop then _G.OpusSpectateStop() end end},
+			{t = "action", n = "Следующий игрок", b = "Далее", run = function() if _G.ClearSightSpectateNext then _G.ClearSightSpectateNext() end end},
+			{t = "action", n = "Вернуть камеру к себе", b = "К себе", run = function() if _G.ClearSightSpectateStop then _G.ClearSightSpectateStop() end end},
 			{t = "players", n = "Смотреть игрока", b = "Смотреть", run = function(plr)
-				if _G.OpusSpectateTo then _G.OpusSpectateTo(plr) end
+				if _G.ClearSightSpectateTo then _G.ClearSightSpectateTo(plr) end
 			end},
 		},
 		StealSkinBtn = {
 			{t = "players", n = "Украсть скин игрока", b = "Украсть", run = function(plr)
-				if _G.OpusStealSkinFrom then _G.OpusStealSkinFrom(plr) end
+				if _G.ClearSightStealSkinFrom then _G.ClearSightStealSkinFrom(plr) end
 			end},
 		},
 		MenuScale = {
@@ -9710,7 +9710,7 @@ local function OpusSettingsBuild()
 	}
 
 	local function openSettings(card)
-		local key = card:GetAttribute("OpusCfgKey")
+		local key = card:GetAttribute("ClearSightCfgKey")
 		if not key then return end
 		currentCard = card
 		clearRows()
@@ -9718,13 +9718,13 @@ local function OpusSettingsBuild()
 		local titleObj = card:FindFirstChildOfClass("TextLabel")
 		local title = titleObj and titleObj.Text or key
 		headLbl.Text = title
-		subLbl.Text = (_G.OpusCardDesc and _G.OpusCardDesc[key]) or ""
+		subLbl.Text = (_G.ClearSightCardDesc and _G.ClearSightCardDesc[key]) or ""
 		panel.Visible = true
 		-- Пока настройки открыты, страница вкладки и поиск скрыты — клики не уходят назад.
 		if tabs[currentTab] then tabs[currentTab].page.Visible = false end
 		if UI.searchResults then UI.searchResults.Visible = false end
 
-		local toggler = _G.OpusCardToggles and _G.OpusCardToggles[key]
+		local toggler = _G.ClearSightCardToggles and _G.ClearSightCardToggles[key]
 		rToggle("Функция включена", key, nil, toggler)
 
 		local defs = DEFS[key]
@@ -9760,14 +9760,14 @@ local function OpusSettingsBuild()
 			rNote("У этой функции нет отдельных параметров.")
 		end
 
-		if key == "Aim" and _G.OpusIgnorePanel then
-			_G.OpusIgnorePanel()
+		if key == "Aim" and _G.ClearSightIgnorePanel then
+			_G.ClearSightIgnorePanel()
 		end
 
-		local binds = _G.OpusKeybinds or {}
+		local binds = _G.ClearSightKeybinds or {}
 		local bindName = binds[title]
 		rAction("Клавиша: " .. (bindName and ("[" .. bindName .. "]") or "не задана"), "Назначить", function()
-			if _G.OpusBeginBind then _G.OpusBeginBind(currentCard) end
+			if _G.ClearSightBeginBind then _G.ClearSightBeginBind(currentCard) end
 		end)
 	end
 
@@ -9813,7 +9813,7 @@ local function OpusSettingsBuild()
 		ignoreRebuild()
 	end
 
-	_G.OpusIgnorePanel = function()
+	_G.ClearSightIgnorePanel = function()
 		rNote("Кого не трогать: аим пропускает эти ники.")
 		local inputRow = makeRow(34)
 		makeLabel(inputRow, "Ник", 10, 0, -260, 34)
@@ -9924,15 +9924,15 @@ local function OpusSettingsBuild()
 		end
 	end)
 
-	_G.OpusOpenSettings = openSettings
+	_G.ClearSightOpenSettings = openSettings
 end
-OpusSettingsBuild()
+ClearSightSettingsBuild()
 
 -- ==========================================
 -- 12.1 ВКЛАДКА «КОНФИГИ»: СОХРАНЕНИЕ В ФАЙЛ
 -- Слоты лежат в OpusClient/configs/<имя>.json
 -- ==========================================
-local function OpusConfigsBuild()
+local function ClearSightConfigsBuild()
 	local SLOT_DIR = CONFIG_DIR .. "/configs"
 	local tabCfg = tabs["Конфиги"] or createTab("Конфиги", "")
 	local page = tabCfg.page
@@ -9995,7 +9995,7 @@ local function OpusConfigsBuild()
 
 	-- Как в мастере: перезапускаем обработчики всех ключей, что умеют применяться в рантайме.
 	local function applyAllChanges()
-		local changes = _G.OpusCardChange
+		local changes = _G.ClearSightCardChange
 		if not changes then return end
 		for _, key in ipairs({
 			"Optimize", "ClientSync",
@@ -10022,8 +10022,8 @@ local function OpusConfigsBuild()
 		if _G.ClearSightSetArtSize then pcall(_G.ClearSightSetArtSize, CFG.ArtSize or 145) end
 		if OPUS.applyMenuSound then pcall(OPUS.applyMenuSound) end
 		-- Под-галочки оптимизации: мастер мог уже быть включён.
-		if CFG.Optimize and type(_G.OpusOptReapply) == "function" then
-			pcall(_G.OpusOptReapply)
+		if CFG.Optimize and type(_G.ClearSightOptReapply) == "function" then
+			pcall(_G.ClearSightOptReapply)
 		end
 		-- Цвета и списки, которые не живут в карточках.
 		if CFG.RainbowMode == false and CFG.Theme then
@@ -10035,7 +10035,7 @@ local function OpusConfigsBuild()
 			end
 		end
 		if IGNORE and IGNORE.reload then IGNORE.reload() end
-		if _G.OpusParticlesApply and CFG.Particles then _G.OpusParticlesApply() end
+		if _G.ClearSightParticlesApply and CFG.Particles then _G.ClearSightParticlesApply() end
 		refreshAllCards()
 		saveConfig()
 	end
@@ -10328,13 +10328,13 @@ local function OpusConfigsBuild()
 	end
 	renderList()
 end
-OpusConfigsBuild()
+ClearSightConfigsBuild()
 
 -- ==========================================
 -- 12.2 АНТИЧИТ: ГЛУШЕНИЕ ДЕТЕКТА
 -- Хуки через executor API, всё в pcall: без них модуль просто молчит.
 -- ==========================================
-local function OpusAntiCheat()
+local function ClearSightAntiCheat()
 	CFG.ACBypass = CFG.ACBypass or false
 	CFG.ACAutoScan = (CFG.ACAutoScan == nil) and true or CFG.ACAutoScan
 	CFG.ACBlockReports = (CFG.ACBlockReports == nil) and true or CFG.ACBlockReports
@@ -10342,8 +10342,8 @@ local function OpusAntiCheat()
 	CFG.ACSafeMove = CFG.ACSafeMove or false
 	CFG.ACSafeSpeed = CFG.ACSafeSpeed or 32
 
-	local AC = _G.OpusAC or { removed = 0, blocked = 0, scans = 0, hooks = 0, last = "—" }
-	_G.OpusAC = AC
+	local AC = _G.ClearSightAC or { removed = 0, blocked = 0, scans = 0, hooks = 0, last = "—" }
+	_G.ClearSightAC = AC
 
 	local tabAC = tabs["Античит"] or createTab("Античит", "")
 	local page = tabAC.page
@@ -10471,7 +10471,7 @@ local function OpusAntiCheat()
 	-- ---------- Автоскан ----------
 	local scanConns = {}
 	local pending = false
-	_G.OpusAntiCheatUnload = function()
+	_G.ClearSightAntiCheatUnload = function()
 		for _, c in ipairs(scanConns) do
 			pcall(function() c:Disconnect() end)
 		end
@@ -10517,13 +10517,13 @@ local function OpusAntiCheat()
 		if CFG.ACAutoScan then watchRoots() end
 		AC.last = os.date("%H:%M:%S")
 		AC.hooks = (kick and 1 or 0) + (name and 1 or 0)
-		print(string.format("[Opus] античит: выключено %d скриптов, хуки: kick=%s namecall=%s",
+		print(string.format("[ClearSight] античит: выключено %d скриптов, хуки: kick=%s namecall=%s",
 			hitScripts, tostring(kick), tostring(name)))
 		showToast(string.format("Защита: скриптов %d, хуки %d/2", hitScripts, AC.hooks), true)
 		return hitScripts, kick, name
 	end
 
-	_G.OpusACScan = function(deep)
+	_G.ClearSightACScan = function(deep)
 		if not CFG.ACBypass then return 0 end
 		local hits = acScan(deep ~= false)
 		hookKick()
@@ -10531,8 +10531,8 @@ local function OpusAntiCheat()
 		return hits
 	end
 
-	_G.OpusACStatus = function()
-		print(string.format("[Opus] античит: активно=%s, сканов=%d, скриптов выкл=%d, вызовов блок=%d, хуки=%d, последний=%s",
+	_G.ClearSightACStatus = function()
+		print(string.format("[ClearSight] античит: активно=%s, сканов=%d, скриптов выкл=%d, вызовов блок=%d, хуки=%d, последний=%s",
 			tostring(CFG.ACBypass), AC.scans, AC.removed, AC.blocked, AC.hooks, tostring(AC.last)))
 		return AC
 	end
@@ -10581,7 +10581,7 @@ local function OpusAntiCheat()
 	CFG.ACStatusBtn = false
 	addCard(tabAC, "Статус защиты", "Печатает в консоль: сканы, выключенные скрипты, заблокированные вызовы, хуки.", "ACStatusBtn", function(on)
 		if not on then return end
-		_G.OpusACStatus()
+		_G.ClearSightACStatus()
 		CFG.ACStatusBtn = false
 		refreshAllCards()
 		showToast(string.format("Сканов %d, скриптов %d, блок %d", AC.scans, AC.removed, AC.blocked), true)
@@ -10616,16 +10616,16 @@ local function OpusAntiCheat()
 	end)
 
 	-- Вкладка создана после Части 1: ПКМ-бинды к её карточкам подключаем здесь.
-	if type(_G.OpusAttachBindToCard) == "function" then
+	if type(_G.ClearSightAttachBindToCard) == "function" then
 		for _, ch in ipairs(page:GetChildren()) do
-			_G.OpusAttachBindToCard(ch)
+			_G.ClearSightAttachBindToCard(ch)
 		end
 		bind(page.ChildAdded, function(ch)
-			task.defer(_G.OpusAttachBindToCard, ch)
+			task.defer(_G.ClearSightAttachBindToCard, ch)
 		end)
 	end
 end
-OpusAntiCheat()
+ClearSightAntiCheat()
 
 
 -- ==========================================
@@ -10636,7 +10636,7 @@ OpusAntiCheat()
 UI.applyMenuScale()
 pcall(UI.shatterPlay, true)
 
-_G.OpusClientUnload = function()
+_G.ClearSightClientUnload = function()
 	isAlive = false
 	-- Единый реестр выгрузчиков частей: новые части просто добавляют имя в список.
 	for _, name in ipairs(OPUS.unloadNames) do
@@ -10674,8 +10674,8 @@ _G.OpusClientUnload = function()
 	table.clear(savedTrans)
 
 	-- Восстановление камеры, мыши и освещения
-	if _G.OpusSpectating then
-		_G.OpusSpectating = false
+	if _G.ClearSightSpectating then
+		_G.ClearSightSpectating = false
 		local myHum = char and char:FindFirstChildOfClass("Humanoid")
 		if camera and myHum then camera.CameraSubject = myHum end
 	end
@@ -10697,8 +10697,8 @@ _G.OpusClientUnload = function()
 	if menuBlur and menuBlur.Parent then menuBlur.Size = 0 end
 	if customSky and customSky.Parent then customSky:Destroy() end
 
-	if type(_G.OpusOptimizeRestore) == "function" then pcall(_G.OpusOptimizeRestore) end
-	if type(_G.OpusWorldRestore) == "function" then pcall(_G.OpusWorldRestore) end
+	if type(_G.ClearSightOptimizeRestore) == "function" then pcall(_G.ClearSightOptimizeRestore) end
+	if type(_G.ClearSightWorldRestore) == "function" then pcall(_G.ClearSightWorldRestore) end
 	if UI.beautyEspLayer and UI.beautyEspLayer.Parent then UI.beautyEspLayer:Destroy() end
 	if type(UI.shatterClear) == "function" then pcall(UI.shatterClear) end
 	if vFolder and vFolder.Parent then vFolder:Destroy() end
