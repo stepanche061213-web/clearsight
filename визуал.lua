@@ -75,7 +75,7 @@ local OPUS = {
 		ArtTexW = true, ArtTexH = true, ArtX = true, ArtY = true,
 		MenuSounds = true, MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
 		SpinSpeed = true,
-		MusicId = true, MusicVol = true,
+		MusicId = true, MusicVol = true, MusicX = true, MusicY = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -297,6 +297,7 @@ local DEFAULT_CFG = {
 	Music = false,
 	MusicId = "",
 	MusicVol = 30,
+	MusicX = -99999, MusicY = -99999,
 	SpinSpeed = 180,
 	-- Вотермарка (карточка «Ватермарка»)
 	UiVisuals = true,
@@ -555,23 +556,66 @@ local function playSound(on)
 	clickSound:Play()
 end
 
--- Фоновая музыка: один зацикленный трек, путь/ID и громкость из конфига.
+-- Фоновая музыка: зацикленный трек, путь/ID и громкость из конфига.
+-- Несколько треков через запятую — плейлист, пропуск и пауза на плеере.
 local musicSound = SoundService:FindFirstChild("ClearSightMusic") or Instance.new("Sound", SoundService)
 musicSound.Name = "ClearSightMusic"
 musicSound.Looped = true
 
+local function musicTracks()
+	local list = {}
+	for entry in (CFG.MusicId or ""):gmatch("[^,;]+") do
+		local e = entry:gsub("^%s+", ""):gsub("%s+$", "")
+		if #e > 0 then list[#list + 1] = e end
+	end
+	return list
+end
+
+local function musicTitle()
+	local list = musicTracks()
+	local n = #list
+	if n == 0 then return "" end
+	local raw = list[((OPUS.musicIdx or 1) - 1) % n + 1]
+	return raw:match("([^/\\]+)$") or raw
+end
+
 local function applyMusic()
-	local id = OPUS.resolveAsset(CFG.MusicId or "")
-	if id then musicSound.SoundId = id end
 	musicSound.Volume = math.clamp((tonumber(CFG.MusicVol) or 30) / 100, 0, 1)
-	local sid = musicSound.SoundId
-	if CFG.Music and sid ~= "" and sid ~= "rbxassetid://" then
+	if OPUS.musicPlayer then OPUS.musicPlayer.Visible = CFG.Music == true end
+	local list = musicTracks()
+	local n = #list
+	if not CFG.Music or n == 0 then
+		musicSound:Stop()
+		return
+	end
+	OPUS.musicIdx = ((OPUS.musicIdx or 1) - 1) % n + 1
+	local raw = list[OPUS.musicIdx]
+	if OPUS.musicRaw ~= raw then
+		musicSound.SoundId = OPUS.resolveAsset(raw) or ""
+		OPUS.musicRaw = raw
+	end
+	if OPUS.musicPaused then
+		musicSound:Pause()
+		return
+	end
+	if musicSound.SoundId ~= "" then
 		if not musicSound.IsPlaying then musicSound:Play() end
 	else
 		musicSound:Stop()
 	end
 end
+
+local function musicSkip(step)
+	local n = #musicTracks()
+	if n == 0 then return end
+	OPUS.musicIdx = (((OPUS.musicIdx or 1) - 1 + step) % n) + 1
+	OPUS.musicRaw = nil
+	applyMusic()
+end
+
 OPUS.applyMusic = applyMusic
+OPUS.musicSkip = musicSkip
+OPUS.musicTitle = musicTitle
 applyMusic()
 
 -- ==========================================
@@ -4578,6 +4622,103 @@ local function ClearSightPart1Build()
 		end
 	end)
 
+	-- Плеер музыки на экране: крутящийся кружок-обложка, название, время,
+	-- ««» пауза «»». Перетаскивается мышью, позиция в MusicX/MusicY.
+	local mp = Instance.new("Frame", gui)
+	mp.Name = "MusicPlayer"
+	mp.Size = UDim2.fromOffset(244, 64)
+	mp.Position = UDim2.new(1, -258, 1, -20)
+	mp.BackgroundColor3 = THEME.card
+	mp.BackgroundTransparency = 0.2
+	mp.BorderSizePixel = 0
+	corner(mp, 14)
+	stroke(mp, THEME.stroke, 0.4, 1)
+	mp.Visible = CFG.Music == true
+	UI.makeHudDraggable(mp, "MusicX", "MusicY")
+	OPUS.musicPlayer = mp
+
+	local cover = Instance.new("TextLabel", mp)
+	cover.Position = UDim2.fromOffset(8, 8)
+	cover.Size = UDim2.fromOffset(48, 48)
+	themeBg(cover, "accentSoft")
+	cover.Text = "♪"
+	cover.Font = Enum.Font.GothamBold
+	cover.TextSize = 22
+	themeText(cover, "accent")
+	corner(cover, 24)
+
+	local titleLbl = Instance.new("TextLabel", mp)
+	titleLbl.Position = UDim2.fromOffset(66, 13)
+	titleLbl.Size = UDim2.new(1, -160, 0, 16)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = Enum.Font.GothamMedium
+	titleLbl.TextSize = 12
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	themeText(titleLbl, "text")
+
+	local timeLbl = Instance.new("TextLabel", mp)
+	timeLbl.Position = UDim2.fromOffset(66, 35)
+	timeLbl.Size = UDim2.new(1, -160, 0, 14)
+	timeLbl.BackgroundTransparency = 1
+	timeLbl.Font = Enum.Font.Gotham
+	timeLbl.TextSize = 10
+	timeLbl.TextXAlignment = Enum.TextXAlignment.Left
+	themeText(timeLbl, "sub")
+
+	local function mpBtn(text, xOff, onTap)
+		local b = Instance.new("TextButton", mp)
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.new(1, xOff, 0, 20)
+		b.Size = UDim2.fromOffset(24, 24)
+		themeBg(b, "off")
+		b.BackgroundTransparency = 0.3
+		b.AutoButtonColor = false
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 12
+		b.Text = text
+		themeText(b, "text")
+		corner(b, 8)
+		b.MouseButton1Click:Connect(onTap)
+		b.MouseEnter:Connect(function()
+			themeText(b, "accent")
+			b.BackgroundTransparency = 0.1
+		end)
+		b.MouseLeave:Connect(function()
+			themeText(b, "text")
+			b.BackgroundTransparency = 0.3
+		end)
+		return b
+	end
+
+	mpBtn("«", -64, function() OPUS.musicSkip(-1) end)
+	local playBtn
+	playBtn = mpBtn(OPUS.musicPaused and "▶" or "II", -36, function()
+		OPUS.musicPaused = not OPUS.musicPaused
+		playBtn.Text = OPUS.musicPaused and "▶" or "II"
+		OPUS.applyMusic()
+	end)
+	mpBtn("»", -8, function() OPUS.musicSkip(1) end)
+
+	-- Кружок крутится только пока трек играет; время — 4 раза в секунду.
+	local mpT = 0
+	OPUS.tick(function(dt)
+		if not mp.Visible then return end
+		if not OPUS.musicPaused and musicSound.IsPlaying then
+			cover.Rotation = (cover.Rotation + dt * 45) % 360
+		end
+		mpT += dt
+		if mpT >= 0.25 then
+			mpT = 0
+			titleLbl.Text = OPUS.musicTitle()
+			local pos = musicSound.TimePosition or 0
+			local len = musicSound.TimeLength or 0
+			timeLbl.Text = string.format("%d:%02d / %d:%02d",
+				math.floor(pos / 60), math.floor(pos % 60),
+				math.floor(len / 60), math.floor(len % 60))
+		end
+	end)
+
 end
 ClearSightPart1Build()
 
@@ -7133,7 +7274,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 
 	addCard(tabMisc, "Звуки меню", "Щелчки при нажатиях карточек. Пресет, громкость и свой звук — в настройках (···).", "MenuSounds", function() end)
 
-	addCard(tabMisc, "Музыка", "Фоновый трек в меню: путь/ID и громкость — в настройках (···).", "Music", function()
+	addCard(tabMisc, "Музыка", "Фоновый трек или плейлист (через запятую). Плеер на экране перетаскивается: пропуск и пауза прямо на нём, остальное — в настройках (···).", "Music", function()
 		if OPUS.applyMusic then OPUS.applyMusic() end
 	end)
 
@@ -9746,7 +9887,9 @@ local function ClearSightSettingsBuild()
 			end},
 		},
 		Music = {
-			{t = "text", n = "Путь / ID трека", f = "MusicId", max = 400, cb = function()
+			{t = "text", n = "Треки (ID/путь, через запятую)", f = "MusicId", max = 900, cb = function()
+				OPUS.musicIdx = 1
+				OPUS.musicRaw = nil
 				if OPUS.applyMusic then OPUS.applyMusic() end
 			end},
 			{t = "slider", n = "Громкость (%)", f = "MusicVol", min = 0, max = 100, step = 1, cb = function()
