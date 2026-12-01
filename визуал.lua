@@ -75,6 +75,7 @@ local OPUS = {
 		ArtTexW = true, ArtTexH = true, ArtX = true, ArtY = true,
 		MenuSounds = true, MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
 		SpinSpeed = true,
+		MusicId = true, MusicVol = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -293,6 +294,9 @@ local DEFAULT_CFG = {
 	MenuSoundPreset = "Мяу",
 	MenuSoundVol = 28,
 	MenuSoundCustom = "",
+	Music = false,
+	MusicId = "",
+	MusicVol = 30,
 	SpinSpeed = 180,
 	-- Вотермарка (карточка «Ватермарка»)
 	UiVisuals = true,
@@ -550,6 +554,25 @@ local function playSound(on)
 	clickSound.PlaybackSpeed = on and base or base * 0.88
 	clickSound:Play()
 end
+
+-- Фоновая музыка: один зацикленный трек, путь/ID и громкость из конфига.
+local musicSound = SoundService:FindFirstChild("ClearSightMusic") or Instance.new("Sound", SoundService)
+musicSound.Name = "ClearSightMusic"
+musicSound.Looped = true
+
+local function applyMusic()
+	local id = OPUS.resolveAsset(CFG.MusicId or "")
+	if id then musicSound.SoundId = id end
+	musicSound.Volume = math.clamp((tonumber(CFG.MusicVol) or 30) / 100, 0, 1)
+	local sid = musicSound.SoundId
+	if CFG.Music and sid ~= "" and sid ~= "rbxassetid://" then
+		if not musicSound.IsPlaying then musicSound:Play() end
+	else
+		musicSound:Stop()
+	end
+end
+OPUS.applyMusic = applyMusic
+applyMusic()
 
 -- ==========================================
 -- ПАЛИТРА И ХЕЛПЕРЫ ИНТЕРФЕЙСА (MATERIAL DESIGN 3, DARK)
@@ -1532,6 +1555,7 @@ local function ClearSightSearchBuild()
 	StealSkinBtn = "skin steal",
 	SpinChar = "spin крутится вращение rotate поворот",
 	MenuSounds = "sound звук меню click клик щелчок",
+	Music = "music музыка трек song фоновая",
 	Optimize = "optimization optimize fps boost performance lag shadows",
 	ACBypass = "anticheat anti cheat bypass protection kick reports",
 	ACAutoScan = "anticheat autoscan detect scripts",
@@ -7109,6 +7133,10 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 
 	addCard(tabMisc, "Звуки меню", "Щелчки при нажатиях карточек. Пресет, громкость и свой звук — в настройках (···).", "MenuSounds", function() end)
 
+	addCard(tabMisc, "Музыка", "Фоновый трек в меню: путь/ID и громкость — в настройках (···).", "Music", function()
+		if OPUS.applyMusic then OPUS.applyMusic() end
+	end)
+
 	addCard(tabMisc, "Ватермарка", "Настраивает ватермарку: аватарка, название, пинг, здоровье и высота. Всё — в гире карточки (···).", "UiVisuals", function()
 		applyWatermark()
 	end)
@@ -9717,6 +9745,14 @@ local function ClearSightSettingsBuild()
 				if v and v ~= "" then playSound(true) end
 			end},
 		},
+		Music = {
+			{t = "text", n = "Путь / ID трека", f = "MusicId", max = 400, cb = function()
+				if OPUS.applyMusic then OPUS.applyMusic() end
+			end},
+			{t = "slider", n = "Громкость (%)", f = "MusicVol", min = 0, max = 100, step = 1, cb = function()
+				if OPUS.applyMusic then OPUS.applyMusic() end
+			end},
+		},
 		UiVisuals = {
 			{t = "toggle", n = "Аватарка", f = "WmAvatar", cb = function() applyWatermark() end},
 			{t = "toggle", n = "Название", f = "WmName"},
@@ -10022,7 +10058,7 @@ local function ClearSightConfigsBuild()
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "SuperDash", "Dash",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
-			"ScreenStretch", "MenuSounds",
+			"ScreenStretch", "MenuSounds", "Music",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
@@ -10038,6 +10074,7 @@ local function ClearSightConfigsBuild()
 		-- Слоты без собственных карточек: размер картинки, спрайт-лист, звук меню.
 		if _G.ClearSightSetArtSize then pcall(_G.ClearSightSetArtSize, CFG.ArtSize or 145) end
 		if OPUS.applyMenuSound then pcall(OPUS.applyMenuSound) end
+		if OPUS.applyMusic then pcall(OPUS.applyMusic) end
 		-- Под-галочки оптимизации: мастер мог уже быть включён.
 		if CFG.Optimize and type(_G.ClearSightOptReapply) == "function" then
 			pcall(_G.ClearSightOptReapply)
@@ -10712,6 +10749,7 @@ _G.ClearSightClientUnload = function()
 		UI.launchBlurTween = nil
 	end
 	if menuBlur and menuBlur.Parent then menuBlur.Size = 0 end
+	musicSound:Stop()
 	if customSky and customSky.Parent then customSky:Destroy() end
 
 	if type(_G.ClearSightOptimizeRestore) == "function" then pcall(_G.ClearSightOptimizeRestore) end
