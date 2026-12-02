@@ -261,6 +261,7 @@ local DEFAULT_CFG = {
 	HitEffectColor = "",
 	DashColor = "",
 	StandColor = "",
+	SyncUrl = "",
 	Aura = false,
 	AuraType = "Спираль",
 	AuraSpeed = 100,
@@ -1577,7 +1578,7 @@ local function ClearSightSearchBuild()
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
 	PngArt = "png art image картинка на экране изображение picture photo",
-	ClientSync = "sync synchronization",
+	ClientSync = "sync synchronization url relay json",
 	BeautyESP = "esp beauty beautiful box skeleton health",
 	WorldColor = "world color fog clouds atmosphere sky weather",
 	Particles = "particles sparks fire smoke dust snow stars emitter",
@@ -7724,15 +7725,11 @@ local function ClearSightPart6Build()
 		if enterPressed then sendMyChatMessage() end
 	end)
 
-	-- syncFeed перехватывает служебные токены синхронизации до вывода в чат.
-	local syncFeed
-
 	local function attachIncomingChat(plr)
 		-- В TextChatService входящие идут через MessageReceived: Chatted даёт дубли.
 		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then return end
 		bind(plr.Chatted, function(msg)
 			if plr == player then return end
-			if syncFeed and syncFeed(plr, msg) then return end
 			appendChatMessage(plr.DisplayName, msg, THEME.accent2, false, false, true)
 		end)
 	end
@@ -7745,20 +7742,29 @@ local function ClearSightPart6Build()
 
 	-- ==========================================
 	-- 3. СИНХРОНИЗАЦИЯ КЛИЕНТОВ
-	-- Клиентские правки не реплицируются между игроками, поэтому состояние
-	-- передаётся коротким ASCII-токеном: через общий файл исполнителя на этом
-	-- же ПК и через обычный чат игры (для игроков на других машинах).
+	-- Состояние визуалов уходит JSON-пакетом на SyncUrl: HTTP PUT/GET/DELETE
+	-- по схеме .../rooms/<roomId>/<userId>.json. Без релея работает файловый
+	-- фолбэк OpusClient/sync_<roomId>_<userId>.json на общем диске.
 	-- ==========================================
+	local HttpService = game:GetService("HttpService")
+	local httpReq = request or http_request
+		or (syn and syn.request) or (http and http.request)
+	local syncJson = type(HttpService.JSONEncode) == "function"
+		and type(HttpService.JSONDecode) == "function"
+	CFG.SyncUrl = type(CFG.SyncUrl) == "string" and CFG.SyncUrl or ""
+
 	local syncedVisualsFolder = Instance.new("Folder", vFolder)
 	syncedVisualsFolder.Name = "SyncedPlayersFX"
 
-	local syncState = {}      -- [userId] = state
+	local syncState = {}      -- [userId] = пакет
 	local syncHolders = {}    -- [character] = Folder
-	local syncHolderKey = {}  -- [character] = key
-	local syncRx = 0          -- сколько токенов принято (диагностика)
-	local syncTx = 0          -- сколько токенов отправлено в чат (диагностика)
-	local syncSendToken      -- назначается ниже: повторная отправка после приёма
+	local syncHolderKey = {}  -- [character] = ключ пакета
+	local syncSavedTrans = {} -- [character] = {inst = исходная прозрачность}
+	local syncRx = 0          -- сколько пакетов принято (диагностика)
+	local syncTx = 0          -- сколько пакетов отправлено по HTTP (диагностика)
 	local syncLastRxAt = 0
+	local jobKey16 = (tostring(game.JobId):gsub("[^%w]", "")):sub(1, 16)
+	local roomId = string.format("%d_%s", game.PlaceId, jobKey16)
 
 	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол"}
 	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}
@@ -7773,52 +7779,97 @@ local function ClearSightPart6Build()
 		return 1
 	end
 
-	local function buildSyncKey()
-		local grafId = tostring(CFG.GraffitiId or ""):match("(%d+)%s*$") or "0"
-		return table.concat({
-			CFG.Headgear and "1" or "0", tostring(listIndex(HEAD_LIST, CFG.HeadType)),
-			CFG.Wings and "1" or "0", tostring(listIndex(WING_LIST, CFG.WingType)),
-			CFG.Trail and "1" or "0", tostring(listIndex(TRAIL_LIST, CFG.TrailType)),
-			CFG.Pets and "1" or "0", tostring(listIndex(PET_LIST, CFG.PetType)),
-			CFG.Aura and "1" or "0", tostring(listIndex(AURA_LIST, CFG.AuraType)),
-			CFG.GraffitiMode and "1" or "0", grafId,
-		}, " ")
+	local function syncNormUrl()
+		return (tostring(CFG.SyncUrl or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("/+$", ""))
 	end
 
-	-- Токен из обычных слов и цифр: фильтр чата Roblox не вырезает такой текст.
-	-- Последнее поле — одноразовый номер, чтобы чат не счёл повторы спамом.
-	local function buildSyncToken(key)
-		return "ClearSightSync " .. player.UserId .. " " .. os.time() .. " " .. key .. " " .. math.random(1000, 9999)
+	local function syncRoomBase()
+		local base = syncNormUrl()
+		if base == "" then return nil end
+		return base .. "/rooms/" .. roomId
 	end
 
-	local function parseSyncToken(msg)
-		if type(msg) ~= "string" then return nil end
-		local start = msg:find("ClearSightSync", 1, true)
-		if not start then return nil end
-		local f = {}
-		for word in msg:sub(start):gmatch("[%w]+") do
-			f[#f + 1] = word
-		end
-		if #f < 16 or f[1] ~= "ClearSightSync" then return nil end
-		local uid, ts = tonumber(f[2]), tonumber(f[3])
-		if not uid or not ts then return nil end
+	local function syncHttp(method, path, body)
+		if not httpReq then return nil, "нет request" end
+		local ok, res = pcall(httpReq, {
+			Url = path,
+			Method = method,
+			Headers = body and { ["Content-Type"] = "application/json" } or nil,
+			Body = body,
+		})
+		if not ok then return nil, tostring(res) end
+		if type(res) ~= "table" then return nil, "пустой ответ" end
+		local code = tonumber(res.StatusCode)
+		if code and (code < 200 or code >= 300) then return nil, "HTTP " .. code end
+		return res
+	end
+
+	local function syncEncode(packet)
+		if not syncJson then return nil end
+		local ok, s = pcall(HttpService.JSONEncode, HttpService, packet)
+		return ok and s or nil
+	end
+
+	local function syncDecode(raw)
+		if not syncJson or type(raw) ~= "string" then return nil end
+		local ok, t = pcall(HttpService.JSONDecode, HttpService, raw)
+		if not ok or type(t) ~= "table" then return nil end
+		return t
+	end
+
+	local function hexKey(key)
+		if type(CFG[key]) == "string" and CFG[key] ~= "" then return CFG[key] end
+		return colorToHex(MAIN_COLOR)
+	end
+
+	local function syncBuildPacket()
 		return {
-			uid = uid,
-			ts = ts,
-			key = table.concat(f, "|", 4, 15),
-			headgear = f[4] == "1",
-			headType = tonumber(f[5]) or 1,
-			wings = f[6] == "1",
-			wingType = tonumber(f[7]) or 1,
-			trail = f[8] == "1",
-			trailType = tonumber(f[9]) or 1,
-			pets = f[10] == "1",
-			petType = tonumber(f[11]) or 1,
-			aura = f[12] == "1",
-			auraType = tonumber(f[13]) or 1,
-			graffiti = f[14] == "1",
-			graffitiId = f[15] or "0",
+			uid = player.UserId,
+			ts = os.time(),
+			rainbow = CFG.RainbowMode == true,
+			head = CFG.Headgear == true,
+			headType = tostring(CFG.HeadType or ""),
+			headCol = hexKey("HeadgearColor"),
+			wings = CFG.Wings == true,
+			wingType = tostring(CFG.WingType or ""),
+			wingsCol = hexKey("WingsColor"),
+			aura = CFG.Aura == true,
+			auraType = tostring(CFG.AuraType or ""),
+			auraCol = hexKey("AuraColor"),
+			trail = CFG.Trail == true,
+			trailType = tostring(CFG.TrailType or ""),
+			trailCol = hexKey("TrailColor"),
+			pets = CFG.Pets == true,
+			petType = tostring(CFG.PetType or ""),
+			petsCol = hexKey("PetsColor"),
+			chams = CFG.SelfChams == true,
+			chamsCol = hexKey("SelfChamsColor"),
+			stand = CFG.Stand == true,
+			standCol = hexKey("StandColor"),
+			bottom = CFG.BottomCircle == true,
+			bottomType = tostring(CFG.BottomType or "Кольцо"),
+			bottomCol = hexKey("BottomColor"),
+			headless = CFG.HeadlessKorblox == true,
+			model = CFG.CustomModel == true,
+			modelType = tostring(CFG.ModelType or "Картофель"),
+			graffiti = CFG.GraffitiMode == true,
+			graffitiId = tostring(CFG.GraffitiId or ""):match("(%d+)%s*$") or "0",
 		}
+	end
+
+	local function syncPacketKey(p)
+		return table.concat({
+			tostring(p.rainbow), tostring(p.head), tostring(p.headType), tostring(p.headCol),
+			tostring(p.wings), tostring(p.wingType), tostring(p.wingsCol),
+			tostring(p.aura), tostring(p.auraType), tostring(p.auraCol),
+			tostring(p.trail), tostring(p.trailType), tostring(p.trailCol),
+			tostring(p.pets), tostring(p.petType), tostring(p.petsCol),
+			tostring(p.chams), tostring(p.chamsCol),
+			tostring(p.stand), tostring(p.standCol),
+			tostring(p.bottom), tostring(p.bottomType), tostring(p.bottomCol),
+			tostring(p.headless), tostring(p.model), tostring(p.modelType),
+			tostring(p.graffiti), tostring(p.graffitiId),
+		}, "|")
 	end
 
 	local function syncPart(parent, base, size, color, c0, shape, trans)
@@ -7831,6 +7882,7 @@ local function ClearSightPart6Build()
 		p.Anchored = false
 		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
 		p.Massless, p.CastShadow = true, false
+		p.Name = "SyncColored"
 		local w = Instance.new("Weld", p)
 		w.Part0, w.Part1 = base, p
 		w.C0 = c0 or CFrame.new()
@@ -7838,7 +7890,7 @@ local function ClearSightPart6Build()
 	end
 
 	local function syncBuildHead(holder, head, st, col)
-		if not st.headgear then return end
+		if not st.head then return end
 		local t = st.headType
 		if t == 1 then
 			syncPart(holder, head, Vector3.new(0.1, 2.2, 2.2), col, CFrame.new(0, 1.45, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
@@ -7986,11 +8038,54 @@ local function ClearSightPart6Build()
 
 	local function syncBuildAura(holder, torso, st, col)
 		if not st.aura then return end
-		for i = 1, 8 do
-			local ang = (i - 1) / 8 * math.pi * 2
-			local orbCol = (st.auraType == 3) and Color3.fromRGB(255, 255, 255) or col
-			syncPart(holder, torso, Vector3.new(0.28, 0.28, 0.28), orbCol,
-				CFrame.new(math.cos(ang) * 2.6, math.sin(i * 1.3) * 1.2, math.sin(ang) * 2.6), Enum.PartType.Ball)
+		local t = st.auraType
+		if t == 4 then
+			-- Кристаллы: шесть вертикальных гранёных столбов вокруг.
+			for i = 1, 6 do
+				local ang = (i - 1) / 6 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.35, 1.5, 0.35), col,
+					CFrame.new(math.cos(ang) * 2.7, 1.1, math.sin(ang) * 2.7)
+					* CFrame.Angles(math.rad(14), ang, 0), nil, 0.15)
+			end
+		elseif t == 5 then
+			-- Энергосфера: большая полупрозрачная сфера и ядро.
+			syncPart(holder, torso, Vector3.new(5.8, 5.8, 5.8), col,
+				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.78)
+			syncPart(holder, torso, Vector3.new(1.4, 1.4, 1.4), Color3.new(1, 1, 1),
+				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.25)
+		elseif t == 3 then
+			-- Ореон: два кольца со смещением по высоте.
+			for ring, y in ipairs({ 1.7, -1.4 }) do
+				for i = 1, 12 do
+					local ang = (i - 1) / 12 * math.pi * 2 + ring * 0.3
+					syncPart(holder, torso, Vector3.new(0.22, 0.22, 0.22), col,
+						CFrame.new(math.cos(ang) * 2.9, y, math.sin(ang) * 2.9), Enum.PartType.Ball)
+				end
+			end
+		elseif t == 1 then
+			-- Спираль: орбы поднимаются вверх по витку.
+			for i = 1, 12 do
+				local ang = (i - 1) / 12 * math.pi * 4
+				syncPart(holder, torso, Vector3.new(0.3, 0.3, 0.3), col,
+					CFrame.new(math.cos(ang) * 2.6, -1.8 + i * 0.36, math.sin(ang) * 2.6),
+					Enum.PartType.Ball)
+			end
+		elseif t == 2 then
+			-- Энергия: плотное кольцо у тела.
+			for i = 1, 8 do
+				local ang = (i - 1) / 8 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.5, 0.5, 0.5), col,
+					CFrame.new(math.cos(ang) * 1.7, math.sin(i * 1.7) * 0.8, math.sin(ang) * 1.7),
+					Enum.PartType.Ball)
+			end
+		else
+			-- Орбы: классическое кольцо из сфер.
+			for i = 1, 8 do
+				local ang = (i - 1) / 8 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.28, 0.28, 0.28), col,
+					CFrame.new(math.cos(ang) * 2.6, math.sin(i * 1.3) * 1.2, math.sin(ang) * 2.6),
+					Enum.PartType.Ball)
+			end
 		end
 	end
 
@@ -8004,11 +8099,95 @@ local function ClearSightPart6Build()
 		decal.Texture = "rbxassetid://" .. id
 	end
 
+	local function syncRestoreChar(char)
+		local saved = syncSavedTrans[char]
+		if not saved then return end
+		for inst, trans in pairs(saved) do
+			if inst and inst.Parent then inst.Transparency = trans end
+		end
+		syncSavedTrans[char] = nil
+	end
+
 	local function syncDropChar(char)
 		local holder = syncHolders[char]
 		if holder and holder.Parent then holder:Destroy() end
 		syncHolders[char] = nil
 		syncHolderKey[char] = nil
+		syncRestoreChar(char)
+	end
+
+	-- Headless + Korblox: прячем голову и правую ногу, чужие прозрачности сохраняем.
+	local function syncHideChar(char, st)
+		if not st.headless then return end
+		local saved = syncSavedTrans[char]
+		if not saved then
+			saved = {}
+			syncSavedTrans[char] = saved
+		end
+		for _, name in ipairs({ "Head", "RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg" }) do
+			local part = char:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
+				if saved[part] == nil then saved[part] = part.Transparency end
+				part.Transparency = 1
+			end
+			local face = part and part:FindFirstChildOfClass("Decal")
+			if face and saved[face] == nil then
+				saved[face] = face.Transparency
+				face.Transparency = 1
+			end
+		end
+	end
+
+	local function syncBuildStand(holder, hrp, st, col)
+		if not st.stand then return end
+		local specs = {
+			{ Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, 1.6, -2.4), Enum.PartType.Ball },
+			{ Vector3.new(1.9, 1.9, 0.95), CFrame.new(0, 0.2, -2.4) },
+			{ Vector3.new(0.85, 1.85, 0.85), CFrame.new(-1.4, 0.3, -2.3) * CFrame.Angles(math.rad(25), 0, math.rad(-10)) },
+			{ Vector3.new(0.85, 1.85, 0.85), CFrame.new(1.4, 0.3, -2.3) * CFrame.Angles(math.rad(25), 0, math.rad(10)) },
+			{ Vector3.new(0.85, 1.85, 0.85), CFrame.new(-0.5, -1.6, -2.4) },
+			{ Vector3.new(0.85, 1.85, 0.85), CFrame.new(0.5, -1.6, -2.4) },
+		}
+		for _, spec in ipairs(specs) do
+			syncPart(holder, hrp, spec[1], col, spec[2], spec[3], 0.25)
+		end
+	end
+
+	local function syncBuildBottom(holder, hrp, st, col)
+		if not st.bottom then return end
+		local pulse = st.bottomType ~= "Кольцо"
+		local n = pulse and 24 or 16
+		local radius = pulse and 2.6 or 2.1
+		for i = 1, n do
+			local ang = (i - 1) / n * math.pi * 2
+			syncPart(holder, hrp, Vector3.new(0.45, 0.08, 0.45), col,
+				CFrame.new(math.cos(ang) * radius, -3.1, math.sin(ang) * radius)
+				* CFrame.Angles(0, -ang, 0), nil, 0.15)
+		end
+	end
+
+	local function syncBuildModel(holder, hrp, st, col)
+		if not st.model then return end
+		if st.modelType == "Бревно" then
+			syncPart(holder, hrp, Vector3.new(1.1, 1.1, 3.0), col,
+				CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				Enum.PartType.Cylinder, 0.1)
+		else
+			syncPart(holder, hrp, Vector3.new(1.7, 2.2, 1.5), col,
+				CFrame.new(0, 0.1, 0), Enum.PartType.Ball, 0.1)
+		end
+	end
+
+	local function syncBuildChams(holder, char, st, col)
+		if not st.chams then return end
+		local hl = Instance.new("Highlight", holder)
+		hl.Name = "SyncChams"
+		hl.Adornee = char
+		hl.FillTransparency = 0.78
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.FillColor = col
+		hl.OutlineColor = col
 	end
 
 	local function syncBuildFor(targetChar, st)
@@ -8024,93 +8203,104 @@ local function ClearSightPart6Build()
 		syncHolders[targetChar] = holder
 		syncHolderKey[targetChar] = st.key
 
-		local col = getVisualColor()
-		syncBuildHead(holder, head, st, col)
-		syncBuildWings(holder, torso, st, col)
-		syncBuildTrail(holder, hrp, st, col)
-		syncBuildPet(holder, hrp, st, col)
-		syncBuildAura(holder, torso, st, col)
+		-- Цвета приходят HEX из пакета; пусто/бито → акцент темы.
+		local function hexCol(hex) return hexToColor3(hex, MAIN_COLOR) end
+		syncBuildHead(holder, head, st, hexCol(st.headCol))
+		syncBuildWings(holder, torso, st, hexCol(st.wingsCol))
+		syncBuildTrail(holder, hrp, st, hexCol(st.trailCol))
+		syncBuildPet(holder, hrp, st, hexCol(st.petsCol))
+		syncBuildAura(holder, torso, st, hexCol(st.auraCol))
 		syncBuildGraffiti(holder, torso, st)
+		syncBuildStand(holder, hrp, st, hexCol(st.standCol))
+		syncBuildBottom(holder, hrp, st, hexCol(st.bottomCol))
+		syncBuildModel(holder, hrp, st, hexCol(st.chamsCol))
+		syncBuildChams(holder, targetChar, st, hexCol(st.chamsCol))
+		syncHideChar(targetChar, st)
 	end
+
+	-- Нормализует входящий JSON: bool как true/false, типы списков — индексы.
+	local function syncNormalize(p)
+		p.rainbow = p.rainbow == true
+		p.head = p.head == true
+		p.wings = p.wings == true
+		p.aura = p.aura == true
+		p.trail = p.trail == true
+		p.pets = p.pets == true
+		p.chams = p.chams == true
+		p.stand = p.stand == true
+		p.bottom = p.bottom == true
+		p.headless = p.headless == true
+		p.model = p.model == true
+		p.graffiti = p.graffiti == true
+		p.headType = listIndex(HEAD_LIST, p.headType)
+		p.wingType = listIndex(WING_LIST, p.wingType)
+		p.trailType = listIndex(TRAIL_LIST, p.trailType)
+		p.petType = listIndex(PET_LIST, p.petType)
+		p.auraType = listIndex(AURA_LIST, p.auraType)
+		p.key = syncPacketKey(p)
+		return p
+	end
+
+	-- Назначается ниже: burst после первого принятого пакета.
+	local syncPut
 
 	local function syncApply(plr, st)
 		if not plr or not st or st.uid ~= plr.UserId or st.uid == player.UserId then return end
+		st = syncNormalize(st)
 		local prev = syncState[st.uid]
-		if prev and prev.key == st.key then return end
+		local changed = not prev or prev.key ~= st.key
+		st.rxAt = os.clock()
 		syncState[st.uid] = st
 		syncRx += 1
 		syncLastRxAt = os.clock()
 		if not prev then
-			print(string.format("[ClearSight] sync: принят токен от %s (ключ %s)", plr.Name, st.key))
+			print(string.format("[ClearSight] sync: принят пакет от %s", plr.Name))
 			showToast("Sync: связь с " .. plr.DisplayName, true)
-			-- Отвечаем своим токеном, чтобы второй клиент увидел нас без ожидания.
+			-- Отвечаем своим пакетом, чтобы второй клиент увидел нас без ожидания.
 			task.delay(1.2, function()
-				if CFG.ClientSync and syncSendToken then syncSendToken(true) end
+				if CFG.ClientSync and syncPut then syncPut(true) end
 			end)
 		end
-		if CFG.ClientSync and plr.Character then
+		if changed and CFG.ClientSync and plr.Character then
 			syncBuildFor(plr.Character, st)
 		end
 	end
 
-	syncFeed = function(plr, msg)
-		if not msg:find("ClearSightSync", 1, true) then return false end
-		local st = parseSyncToken(msg)
-		if st then syncApply(plr, st) end
-		return true
-	end
-
-	-- Player.Chatted не приходит по чужим сообщениям в TextChatService:
-	-- принимаем токены из MessageReceived.
+	-- Player.Chatted не приходит по чужим сообщениям в TextChatService.
 	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
 		bind(TextChatService.MessageReceived, function(message)
 			local src = message.TextSource
 			if not src then return end
 			local plr = Players:GetPlayerByUserId(src.UserId)
 			if not plr or plr == player then return end
-			local st = parseSyncToken(message.Text)
-			if st then
-				syncApply(plr, st)
-			elseif message.Text:find("ClearSightSync", 1, true) then
-				-- Отфильтрованный или битый токен: глотаем, в чат его не выводим.
-				return
-			else
-				appendChatMessage(plr.DisplayName, message.Text, THEME.accent2, false, false, true)
-			end
+			appendChatMessage(plr.DisplayName, message.Text, THEME.accent2, false, false, true)
 		end)
 	end
 
 	local syncFileEnabled = type(isfile) == "function" and type(readfile) == "function" and type(writefile) == "function"
-	local syncChatEnabled = false
-	if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-		local channels = TextChatService:FindFirstChild("TextChannels")
-		syncChatEnabled = channels ~= nil and channels:FindFirstChild("RBXGeneral") ~= nil
-	else
-		syncChatEnabled = legacyChatEvents ~= nil and legacyChatEvents:FindFirstChild("SayMessageRequest") ~= nil
-	end
-	local jobKey = tostring(game.JobId):gsub("[^%w]", "")
-	local syncBusId = string.format("%d_%s", game.PlaceId, jobKey:sub(1, 10))
-	local syncMyFile = string.format("OpusClient/sync_%s_%d.txt", syncBusId, player.UserId)
+	local syncMyFile = string.format("OpusClient/sync_%s_%d.json", roomId, player.UserId)
 
-	local function syncWriteFile(token)
-		if not syncFileEnabled then return end
+	local function syncWriteFile(body)
+		if not syncFileEnabled or type(body) ~= "string" then return end
 		pcall(function()
 			if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("OpusClient") then
 				makefolder("OpusClient")
 			end
-			writefile(syncMyFile, token)
+			writefile(syncMyFile, body)
 		end)
 	end
 
 	local function syncReadOneFile(path, expectedUid)
 		local ok, data = pcall(readfile, path)
-		if not ok or type(data) ~= "string" then return end
-		local st = parseSyncToken(data)
-		if not st or os.time() - st.ts > 20 then return end
-		-- expectedUid == nil: обход всех файлов, uid берётся из токена.
-		if expectedUid ~= nil and st.uid ~= expectedUid then return end
+		if not ok or type(data) ~= "string" then return false end
+		local st = syncDecode(data)
+		if not st or type(st.uid) ~= "number" then return false end
+		if os.time() - (tonumber(st.ts) or 0) > 30 then return false end
+		-- expectedUid == nil: обход всех файлов, uid берётся из пакета.
+		if expectedUid ~= nil and st.uid ~= expectedUid then return false end
 		local plr = Players:GetPlayerByUserId(st.uid)
 		if plr and plr ~= player then syncApply(plr, st) end
+		return true
 	end
 
 	local function syncReadFiles()
@@ -8118,10 +8308,8 @@ local function ClearSightPart6Build()
 		-- Основной путь: имя файла известно заранее, listfiles не нужен.
 		for _, p in ipairs(Players:GetPlayers()) do
 			if p ~= player then
-				local path = string.format("OpusClient/sync_%s_%d.txt", syncBusId, p.UserId)
-				if isfile(path) then
-					syncReadOneFile(path, p.UserId)
-				end
+				local path = string.format("OpusClient/sync_%s_%d.json", roomId, p.UserId)
+				if isfile(path) then syncReadOneFile(path, p.UserId) end
 			end
 		end
 		if type(listfiles) ~= "function" then return end
@@ -8135,53 +8323,99 @@ local function ClearSightPart6Build()
 		end
 	end
 
-	local syncSendWarned = false
-	local function syncSendChat(token)
-		if #Players:GetPlayers() < 2 then return end
+	-- Отправка: debounce 0.6 с, heartbeat 10 с; файл пишем всегда,
+	-- HTTP-PUT уходит в отдельном потоке и не блокирует кадр.
+	local syncLastPutAt, syncLastPutKey, syncPutWarned = 0, nil, false
+	syncPut = function(force)
+		if not CFG.ClientSync then return false end
+		local pkt = syncBuildPacket()
+		local body = syncEncode(pkt)
+		if not body then return false end
+		local now = os.clock()
+		if not force then
+			if now - syncLastPutAt < 0.6 then return false end
+			local key = syncPacketKey(pkt)
+			if key == syncLastPutKey and now - syncLastPutAt < 10 then return false end
+			syncLastPutKey = key
+		else
+			syncLastPutKey = syncPacketKey(pkt)
+		end
+		syncLastPutAt = now
+		syncWriteFile(body)
+		local base = syncRoomBase()
+		if not base then return true end -- только файл
 		task.spawn(function()
-			local ok = sendRealChat(token)
-			if ok then syncTx += 1 end
-			if not ok and not syncSendWarned then
-				syncSendWarned = true
-				print("[ClearSight] sync: чат не принял токен — канал закрыт или фильтр блокирует")
-				showToast("Sync: чат недоступен, работают файл и ручной обмен", false)
+			local res, err = syncHttp("PUT", base .. "/" .. player.UserId .. ".json", body)
+			if res then
+				syncTx += 1
+			elseif not syncPutWarned then
+				syncPutWarned = true
+				print("[ClearSight] sync: PUT не прошёл — " .. tostring(err))
+				showToast("Sync: релей не отвечает, работает файл", false)
 			end
 		end)
-	end
-
-	-- Ручная отправка: карточка, статус и ответ на чужой токен.
-	syncSendToken = function(burst)
-		if not CFG.ClientSync then return false end
-		local key = buildSyncKey()
-		syncSendChat(buildSyncToken(key))
-		if burst then
-			task.delay(2, function()
-				if CFG.ClientSync then syncSendChat(buildSyncToken(key)) end
-			end)
-			task.delay(5, function()
-				if CFG.ClientSync then syncSendChat(buildSyncToken(key)) end
-			end)
-		end
 		return true
 	end
-	_G.ClearSightSyncSend = function() return syncSendToken(true) end
+
+	local function syncDelete()
+		local base = syncRoomBase()
+		if base and httpReq then
+			task.spawn(function() syncHttp("DELETE", base .. "/" .. player.UserId .. ".json") end)
+		end
+		if syncFileEnabled and type(delfile) == "function" then pcall(delfile, syncMyFile) end
+	end
+
+	local function syncPullOne(path, expectedUid)
+		local res = syncHttp("GET", path)
+		if not res or type(res.Body) ~= "string" then return false end
+		local st = syncDecode(res.Body)
+		if not st or type(st.uid) ~= "number" then return false end
+		-- expectedUid == nil: uid берётся из пакета.
+		if expectedUid ~= nil and st.uid ~= expectedUid then return false end
+		local plr = Players:GetPlayerByUserId(st.uid)
+		if plr and plr ~= player then syncApply(plr, st) end
+		return true
+	end
+
+	-- HTTP-опрос по всем игрокам; если релея нет или он молчит — файлы.
+	local function syncPullAll()
+		local base = syncRoomBase()
+		local got = 0
+		if base then
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p ~= player and syncPullOne(base .. "/" .. p.UserId .. ".json", p.UserId) then
+					got += 1
+				end
+			end
+		end
+		if got == 0 then syncReadFiles() end
+		return got
+	end
+
+	-- Опрос релея: раз в 2.5 с, только пока включена синхронизация.
+	local syncAlive = true
+	task.spawn(function()
+		while syncAlive do
+			task.wait(2.5)
+			if not syncAlive then return end
+			if CFG.ClientSync and #Players:GetPlayers() > 1 then syncPullAll() end
+		end
+	end)
+
+	_G.ClearSightSyncSend = function() return syncPut(true) end
 
 	_G.ClearSightSyncStatus = function()
-		local keys = {}
-		for uid, st in pairs(syncState) do
-			keys[#keys + 1] = string.format("%d:%s", uid, st.key)
-		end
-		local channel = resolveChatChannel()
+		local clients = 0
+		for _ in pairs(syncState) do clients += 1 end
 		local lastRx = syncLastRxAt > 0 and string.format("%.0f с назад", os.clock() - syncLastRxAt) or "нет"
 		local line = string.format(
-			"игроков %d | файл %s | канал %s | отправлено %d | принято %d (%s) | %s",
-			#Players:GetPlayers(),
-			syncFileEnabled and "on" or "off",
-			channel and channel.Name or "нет",
+			"транспорт %s | комната %s | клиентов %d | отправлено %d | принято %d (последнее %s)",
+			syncRoomBase() and "HTTP" or "файл",
+			roomId,
+			clients,
 			syncTx,
 			syncRx,
-			lastRx,
-			#keys > 0 and table.concat(keys, "  ") or "нет данных"
+			lastRx
 		)
 		print("[ClearSight] sync status: " .. line)
 		showToast("Sync: " .. line, syncRx > 0)
@@ -8189,26 +8423,25 @@ local function ClearSightPart6Build()
 	end
 
 	local tabMisc = tabs["Разное"] or tabCombat
-	addCard(tabMisc, "Синхронизация", "Обмен аксессуарами между клиентами ClearSight: файл на одном ПК, чат между машинами.", "ClientSync", function(on)
+	addCard(tabMisc, "Синхронизация", "Обмен визуалами между клиентами ClearSight: JSON-пакет на SyncUrl, файловый фолбэк на общем диске.", "ClientSync", function(on)
 		if on then
-			local token = buildSyncToken(buildSyncKey())
 			local before = syncRx
-			syncWriteFile(token)
-			syncReadFiles()
-			syncSendToken(true)
-			local channel = resolveChatChannel()
-			print(string.format("[ClearSight] sync: файлы %s, канал %s, игроков %d",
-				syncFileEnabled and "вкл" or "выкл",
-				channel and channel.Name or "нет",
+			syncPut(true)
+			syncPullAll()
+			print(string.format("[ClearSight] sync: транспорт %s, комната %s, игроков %d",
+				syncRoomBase() and "HTTP" or "файл",
+				roomId,
 				#Players:GetPlayers()))
-			showToast(string.format("Sync: файлы %s / канал %s", syncFileEnabled and "on" or "off", channel and channel.Name or "нет"), true)
+			showToast(string.format("Sync: %s · комната %s",
+				syncRoomBase() and "HTTP-релей" or "файл", roomId), true)
 			task.delay(7, function()
 				if not CFG.ClientSync then return end
 				if syncRx == before and #Players:GetPlayers() > 1 then
-					showToast("Sync: токены не пришли. У второго клиента включите синхронизацию и ту же версию файла.", false)
+					showToast("Sync: пакеты не пришли. У второго клиента включите синхронизацию, тот же SyncUrl и общую папку.", false)
 				end
 			end)
 		else
+			syncDelete()
 			for char in pairs(syncHolders) do syncDropChar(char) end
 			table.clear(syncState)
 		end
@@ -8218,8 +8451,7 @@ local function ClearSightPart6Build()
 	-- ==========================================
 	-- ГЛАВНЫЙ ЦИКЛ ЧАСТИ 6
 	-- ==========================================
-	local syncTimer = 0
-	local syncLastKey, syncLastChat, syncLastWrite = nil, 0, 0
+	local syncTimer, syncRainbowAcc = 0, 0
 	OPUS.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
@@ -8236,28 +8468,40 @@ local function ClearSightPart6Build()
 			end
 		end
 
-		-- 4. Синхронизация: обмен токенами и пересборка чужих аксессуаров
+		-- 4. Радуга чужих пакетов: перекраска деталей SyncColored
+		if CFG.ClientSync then
+			syncRainbowAcc += dt
+			if syncRainbowAcc >= 0.05 then
+				syncRainbowAcc = 0
+				for uid, st in pairs(syncState) do
+					if st.rainbow then
+						local plr = Players:GetPlayerByUserId(uid)
+						local holder = plr and plr.Character and syncHolders[plr.Character]
+						if holder then
+							local hue = Color3.fromHSV((now * 0.25) % 1, 0.85, 1)
+							for _, d in ipairs(holder:GetDescendants()) do
+								if d.Name == "SyncColored" and d:IsA("BasePart") then
+									d.Color = hue
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		-- 5. Синхронизация: heartbeat-отправка, staleness и пересборка
 		syncTimer += dt
 		if syncTimer >= 1.0 then
 			syncTimer = 0
 			local allPlrs = Players:GetPlayers()
 			if CFG.ClientSync then
-				local key = buildSyncKey()
-				local token = buildSyncToken(key)
-				local keyChanged = key ~= syncLastKey
-				if keyChanged or now - syncLastWrite >= 4 then
-					syncLastKey = key
-					syncLastWrite = now
-					syncWriteFile(token)
-				end
-				if keyChanged or now - syncLastChat >= 20 then
-					syncLastChat = now
-					syncSendChat(token)
-				end
-				syncReadFiles()
+				syncPut(false)
 				for uid, st in pairs(syncState) do
 					local plr = Players:GetPlayerByUserId(uid)
-					if not plr or os.time() - st.ts > 60 then
+					if not plr or now - (st.rxAt or 0) > 25 then
+						-- Данные протухли: чужие детали убираем.
+						if plr and plr.Character then syncDropChar(plr.Character) end
 						syncState[uid] = nil
 					elseif plr.Character and syncHolderKey[plr.Character] ~= st.key then
 						syncBuildFor(plr.Character, st)
@@ -8285,13 +8529,16 @@ local function ClearSightPart6Build()
 	end
 
 	_G.ClearSightPart6Unload = function()
+		syncAlive = false
+		for char in pairs(syncHolders) do syncDropChar(char) end
 		syncedVisualsFolder:ClearAllChildren()
 		table.clear(syncState)
 		table.clear(syncHolders)
 		table.clear(syncHolderKey)
+		table.clear(syncSavedTrans)
 		table.clear(chatMessages)
 		table.clear(rainbowNickLabels)
-		if syncFileEnabled and type(delfile) == "function" then pcall(delfile, syncMyFile) end
+		syncDelete()
 	end
 end
 ClearSightPart6Build()
@@ -9648,10 +9895,11 @@ local function ClearSightSettingsBuild()
 			end},
 		},
 		ClientSync = {
-			{t = "action", n = "Отправить токен в чат сейчас", b = "Отправить", run = function()
+			{t = "text", n = "URL релея", f = "SyncUrl", max = 200},
+			{t = "action", n = "Отправить пакет сейчас", b = "Синхронизировать сейчас", run = function()
 				if _G.ClearSightSyncSend then _G.ClearSightSyncSend() end
 			end},
-			{t = "action", n = "Состояние канала", b = "Статус", run = function()
+			{t = "action", n = "Транспорт, комната и счётчики", b = "Статус", run = function()
 				if _G.ClearSightSyncStatus then _G.ClearSightSyncStatus() end
 			end},
 		},
