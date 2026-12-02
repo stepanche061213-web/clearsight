@@ -1184,6 +1184,7 @@ UI.shatterBuild = function()
 	-- Снимок: копия окна без UIScale (масштаб уже на слое осколков),
 	-- только видимое содержимое — скрытые вкладки и ViewportFrame не клонируются.
 	local snap = shatterClone(UI.window)
+	if not snap then return end
 	snap.Name = "Snapshot"
 	snap.Visible = true
 	snap.AnchorPoint = Vector2.new(0, 0)
@@ -1260,11 +1261,16 @@ UI.shatterPlay = function(opening)
 	UI.shatterId += 1
 	local myId = UI.shatterId
 
-	UI.window.Visible = false -- окно скрыто: его роль играют осколки
+	-- Снимок снимаем до скрытия окна: shatterClone пропускает невидимые GuiObject.
 	UI.shatterBuild()
+	local pieces = UI.shatterPieces
+	if not pieces or #pieces == 0 then
+		UI.window.Visible = opening
+		return
+	end
+	UI.window.Visible = false -- окно скрыто: его роль играют осколки
 
 	local total = UI.shMaxDelay + UI.shCrackTime + UI.shFlyTime
-	local pieces = UI.shatterPieces
 	local started = os.clock()
 
 	if opening then
