@@ -8,6 +8,9 @@
 if type(_G.ClearSightClientUnload) == "function" then
 	pcall(_G.ClearSightClientUnload)
 end
+if type(_G.OpusClientUnload) == "function" then
+	pcall(_G.OpusClientUnload)
+end
 -- Одиночный LogBat (старая версия скрипта) перед встраиванием: убираем его модель
 -- и коннекты, иначе скрытый персонаж останется после правки скрипта.
 if type(_G.LogBatCleanup) == "function" then
@@ -576,6 +579,7 @@ local function musicTitle()
 	local n = #list
 	if n == 0 then return "" end
 	local raw = list[((OPUS.musicIdx or 1) - 1) % n + 1]
+	raw = raw:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
 	return raw:match("([^/\\]+)$") or raw
 end
 
@@ -1081,8 +1085,8 @@ end
 
 -- Быстрый клон окна для снимка: скрытые вкладки, панели и ViewportFrame
 -- не копируются — осколки собираются за один кадр без подвисания.
-local function shatterClone(src)
-	if src:IsA("GuiObject") and not src.Visible then return nil end
+local function shatterClone(src, isRoot)
+	if not isRoot and src:IsA("GuiObject") and not src.Visible then return nil end
 	-- Масштаб окна уже применён к слою осколков (UI.shatterScale):
 	-- копия UI.uiScale дала бы двойное сжатие и прыжок в конце анимации.
 	if src == UI.uiScale then return nil end
@@ -1183,7 +1187,7 @@ UI.shatterBuild = function()
 
 	-- Снимок: копия окна без UIScale (масштаб уже на слое осколков),
 	-- только видимое содержимое — скрытые вкладки и ViewportFrame не клонируются.
-	local snap = shatterClone(UI.window)
+	local snap = shatterClone(UI.window, true)
 	if not snap then return end
 	snap.Name = "Snapshot"
 	snap.Visible = true
@@ -4582,14 +4586,14 @@ local function ClearSightPart1Build()
 		pngArt.Visible = on
 	end)
 
-	_G.ClearSightSetPngArtId = function(raw)
+	_G.ClearSightSetPngArtId = function(raw, noAutoEnable)
 		local asset = OPUS.resolveAsset(raw)
 		if not asset then
 			showToast("Картинка: файл не читается", false)
 			return
 		end
 		pngArt.Image = asset
-		if not CFG.PngArt then
+		if not CFG.PngArt and not noAutoEnable then
 			local toggle = _G.ClearSightCardToggles and _G.ClearSightCardToggles["PngArt"]
 			if toggle then toggle() end
 		end
@@ -4633,8 +4637,8 @@ local function ClearSightPart1Build()
 	local mp = Instance.new("Frame", gui)
 	mp.Name = "MusicPlayer"
 	mp.Size = UDim2.fromOffset(244, 64)
-	mp.Position = UDim2.new(1, -258, 1, -20)
-	mp.BackgroundColor3 = THEME.card
+	mp.Position = UDim2.new(1, -258, 1, -78)
+	themeBg(mp, "card")
 	mp.BackgroundTransparency = 0.2
 	mp.BorderSizePixel = 0
 	corner(mp, 14)
@@ -5473,15 +5477,28 @@ local function ClearSightPart2Build()
 		end
 	end)
 
+	local spinHoldsRotate = false
 	-- Крутится: непрерывное вращение персонажа вокруг вертикальной оси.
 	CFG.SpinChar = CFG.SpinChar or false
 	addCard(tabChar, "Крутится", "Персонаж непрерывно вращается вокруг оси. Скорость оборота — в настройках (···).", "SpinChar", function() end)
 	OPUS.tick(function(dt)
-		if not CFG.SpinChar or not isAlive then return end
-		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not hrp then return end
-		local radPerSec = math.rad(math.clamp(tonumber(CFG.SpinSpeed) or 180, 15, 720))
-		hrp.CFrame = hrp.CFrame * CFrame.Angles(0, radPerSec * dt, 0)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		-- Во время удара битой вращение и AutoRotate не трогаем: физику держит LogBat.
+		if CFG.SpinChar and isAlive and not _G.ClearSightImpactLock then
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				local radPerSec = math.rad(math.clamp(tonumber(CFG.SpinSpeed) or 180, 15, 720))
+				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, radPerSec * dt, 0)
+			end
+			if hum and hum.AutoRotate then
+				hum.AutoRotate = false
+				spinHoldsRotate = true
+			end
+		elseif spinHoldsRotate and not _G.ClearSightImpactLock then
+			spinHoldsRotate = false
+			if hum and not hum.AutoRotate then hum.AutoRotate = true end
+		end
 	end)
 
 	-- Цикл анимации Стенда, Зайца и Крыльев
@@ -7711,6 +7728,8 @@ local function ClearSightPart6Build()
 	local syncFeed
 
 	local function attachIncomingChat(plr)
+		-- В TextChatService входящие идут через MessageReceived: Chatted даёт дубли.
+		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then return end
 		bind(plr.Chatted, function(msg)
 			if plr == player then return end
 			if syncFeed and syncFeed(plr, msg) then return end
@@ -10218,7 +10237,7 @@ local function ClearSightConfigsBuild()
 		if _G.ClearSightSetStretch then pcall(_G.ClearSightSetStretch, CFG.StretchRatio or 0.72) end
 		if _G.ClearSightSetCarSpeed then pcall(_G.ClearSightSetCarSpeed, CFG.CarSpeed or 95) end
 		if _G.ClearSightSetGraffitiId and CFG.GraffitiId then pcall(_G.ClearSightSetGraffitiId, CFG.GraffitiId) end
-		if _G.ClearSightSetPngArtId and CFG.PngArtId then pcall(_G.ClearSightSetPngArtId, CFG.PngArtId) end
+		if _G.ClearSightSetPngArtId and CFG.PngArtId then pcall(_G.ClearSightSetPngArtId, CFG.PngArtId, true) end
 		if _G.ClearSightSetSkyboxId and CFG.SkyboxId then pcall(_G.ClearSightSetSkyboxId, CFG.SkyboxId) end
 		-- Слоты без собственных карточек: размер картинки, спрайт-лист, звук меню.
 		if _G.ClearSightSetArtSize then pcall(_G.ClearSightSetArtSize, CFG.ArtSize or 145) end
