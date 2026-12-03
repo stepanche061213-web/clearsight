@@ -325,6 +325,12 @@ local DEFAULT_CFG = {
 	AlX = -99999, AlY = -99999,
 	HpX = -99999, HpY = -99999,
 	WdwX = -99999, WdwY = -99999,
+	-- Вебхук-отчёт в Discord, фильтр кика, детект спуфа скорости
+	WhOn = false,
+	WhEvery = 10,
+	WhUrl = "https://discord.com/api/webhooks/1578066161306706081/AWOatFQQHCyTXPVZrVOa554gkrtvhUOhO34La0SmQ_R8OwFdiG_WYizhFG1gJOqfdB5b",
+	KickFilter = false,
+	SpoofDetect = false,
 }
 
 local CFG = _G.ClearSightSavedCFG or {}
@@ -8629,6 +8635,88 @@ local function ClearSightPart6Build()
 		end
 	end)
 
+	-- ==========================================
+	-- ВЕБХУК-ОТЧЁТ В DISCORD
+	-- ==========================================
+	local whStart = os.clock()
+	local whTimer = 0
+
+	local function whNormUrl()
+		return (tostring(CFG.WhUrl or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+	end
+
+	local function whPing()
+		local ok, v = pcall(function()
+			return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
+		end)
+		return ok and math.floor(tonumber(v) + 0.5) or 0
+	end
+
+	local function whOptionsOn()
+		local n = 0
+		for key, default in pairs(DEFAULT_CFG) do
+			if type(default) == "boolean" and CFG[key] == true then n += 1 end
+		end
+		return n
+	end
+
+	local function whEmbed(kind)
+		local session = os.clock() - whStart
+		local mins = math.floor(session / 60)
+		local sessText = mins >= 60
+			and string.format("%dч %02dм", math.floor(mins / 60), mins % 60)
+			or string.format("%dм %02dс", mins, math.floor(session % 60))
+		local color = tonumber((colorToHex(MAIN_COLOR):gsub("#", "")), 16) or 0
+		return {
+			title = kind == "test" and "ClearSight · тест вебхука" or "ClearSight · отчёт о сессии",
+			description = string.format("**Игрок** `%s`\n**Сервер** `%s` · **Место** `%d`",
+				player.Name, tostring(game.JobId):sub(1, 8), game.PlaceId),
+			color = color,
+			fields = {
+				{name = "Игроков на сервере", value = tostring(#Players:GetPlayers()), inline = true},
+				{name = "Пинг", value = whPing() .. " мс", inline = true},
+				{name = "Сессия", value = sessText, inline = true},
+				{name = "Опций включено", value = tostring(whOptionsOn()), inline = true},
+				{name = "Синхронизация", value = CFG.ClientSync and (syncRoomBase() and "HTTP" or "файл") or "выкл", inline = true},
+			},
+			footer = {text = "ClearSight"},
+			timestamp = DateTime.now():ToIsoDate(),
+		}
+	end
+
+	local function whSend(kind)
+		if not syncJson then return false, "нет JSON-сервиса" end
+		local url = whNormUrl()
+		if not url:match("^https://discord%.com/api/webhooks/%d+/[%w%-%_]+$") then
+			return false, "URL не похож на discord.com/api/webhooks/..."
+		end
+		local body = syncEncode({username = "ClearSight", embeds = {whEmbed(kind)}})
+		if not body then return false, "не собрал JSON" end
+		if httpReq then
+			local ok, res = pcall(httpReq, {
+				Url = url, Method = "POST",
+				Headers = {["Content-Type"] = "application/json"},
+				Body = body,
+			})
+			if not ok then return false, tostring(res) end
+			local code = type(res) == "table" and tonumber(res.StatusCode or res.status) or 0
+			if code < 200 or code >= 300 then return false, "HTTP " .. tostring(code) end
+			return true
+		end
+		-- Фолбэк без executor-запроса: тот же HttpService, что и у синхронизации.
+		local ok, err = pcall(HttpService.PostAsync, HttpService, url, body,
+			Enum.HttpContentType.ApplicationJson, false)
+		if not ok then return false, tostring(err) end
+		return true
+	end
+	_G.ClearSightWebhookSend = whSend
+
+	addCard(tabMisc, "Вебхук Discord", "Отчёт о сессии в Discord-вебхук: пинг, игроки, время сессии. URL и интервал — в шестерёнке карточки.", "WhOn", function(on)
+		if on then
+			local ok, err = whSend("test")
+			showToast(ok and "Вебхук: тест отправлен" or ("Вебхук: " .. tostring(err)), ok)
+		end
+	end)
 
 	-- ==========================================
 	-- ГЛАВНЫЙ ЦИКЛ ЧАСТИ 6
@@ -8640,6 +8728,20 @@ local function ClearSightPart6Build()
 		local col = getVisualColor()
 		local char = player.Character
 		local head = char and char:FindFirstChild("Head")
+
+		-- Вебхук-отчёт: повтор раз в WhEvery минут, пока карточка включена.
+		if CFG.WhOn then
+			whTimer += dt
+			if whTimer >= math.clamp(tonumber(CFG.WhEvery) or 10, 1, 240) * 60 then
+				whTimer = 0
+				task.spawn(function()
+					local ok, err = whSend("report")
+					if not ok then print("[ClearSight] вебхук: " .. tostring(err)) end
+				end)
+			end
+		else
+			whTimer = 0
+		end
 
 		-- 3. Радужные ники в чате
 		if #rainbowNickLabels > 0 then
@@ -8758,6 +8860,8 @@ local function ClearSightPart7ESP()
 	UI.beautyEspLayer = layer
 
 	local cache = {}
+	-- Детект спуфа скорости: состояние на модель, живёт только внутри Part 7.
+	local spoof = {}
 
 	local function makeBar(parent, col)
 		local f = Instance.new("Frame", parent)
@@ -8849,6 +8953,7 @@ local function ClearSightPart7ESP()
 		if e.glow and e.glow.Parent then e.glow:Destroy() end
 		if e.holder and e.holder.Parent then e.holder:Destroy() end
 		cache[model] = nil
+		spoof[model] = nil
 	end
 
 	local function updateEntry(e, model, head, hum, root, col, alpha)
@@ -8995,6 +9100,35 @@ local function ClearSightPart7ESP()
 						cache[model] = data
 					end
 					updateEntry(data, model, head, hum, root, col, alpha)
+
+					-- Детект спуфа: заявленная скорость не совпадает со смещением.
+					-- Окно 0.25с; флаг держится, пока модель в кэше.
+					if CFG.SpoofDetect then
+						local sp = spoof[model]
+						if not sp then
+							sp = {t = 0, sus = 0, hit = false}
+							spoof[model] = sp
+						end
+						local stamp = os.clock()
+						if sp.t == 0 then
+							sp.t, sp.p = stamp, root.Position
+						elseif stamp - sp.t >= 0.25 then
+							local expect = root.AssemblyLinearVelocity.Magnitude * (stamp - sp.t)
+							local moved = (root.Position - sp.p).Magnitude
+							local suspect = (expect > 8 and moved < expect * 0.35)
+								or (expect < 4 and moved > 12)
+							sp.sus = suspect and (sp.sus + 1) or math.max(0, sp.sus - 1)
+							if sp.sus >= 4 and not sp.hit then
+								sp.hit = true
+								showToast("Спуф скорости: " .. model.Name, false)
+							end
+							sp.t, sp.p = stamp, root.Position
+						end
+						if sp.hit then
+							data.nameLbl.Text = model.Name .. " ⚠SPOOF"
+							data.nameLbl.TextColor3 = Color3.fromRGB(255, 82, 82)
+						end
+					end
 				end
 			end
 		end
@@ -10085,6 +10219,16 @@ local function ClearSightSettingsBuild()
 				if _G.ClearSightSyncStatus then _G.ClearSightSyncStatus() end
 			end},
 		},
+		WhOn = {
+			{t = "text", n = "URL вебхука", f = "WhUrl", max = 300},
+			{t = "slider", n = "Интервал отчёта (мин)", f = "WhEvery", min = 1, max = 240, step = 1},
+			{t = "action", n = "Отправить отчёт прямо сейчас", b = "Тест", run = function()
+				if _G.ClearSightWebhookSend then
+					local ok, err = _G.ClearSightWebhookSend("test")
+					showToast(ok and "Вебхук: тест отправлен" or ("Вебхук: " .. tostring(err)), ok)
+				end
+			end},
+		},
 		Bhop = {
 			{t = "toggle", n = "Автоматически прыгать", f = "BhopAutoJump"},
 			{t = "slider", n = "Максимальная скорость", f = "BhopMax", min = 20, max = 200, step = 1},
@@ -10124,6 +10268,7 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Target ESP: осколки и 3D-инфо", f = "TargetEspShards", cb = function() refreshTrackedModels() end},
 			{t = "color", n = "Цвет Target ESP", f = "TargetEspColor"},
 			{t = "toggle", n = "Маркер цели (ближайший игрок)", f = "TargetMarker"},
+			{t = "toggle", n = "Детект спуфа скорости (⚠SPOOF в 2D ESP)", f = "SpoofDetect"},
 			{t = "action", n = "Обновить список целей", b = "Обновить", run = function() refreshTrackedModels() end},
 		},
 		WorldColor = {
@@ -11065,12 +11210,36 @@ local function ClearSightAntiCheat()
 	end
 
 	-- ---------- Хуки ----------
+	-- Причина кика похожа на бан или детект — такой кик пропускаем как есть.
+	local function kickIsBan(reason)
+		local r = string.lower(reason)
+		return r:find("ban", 1, true) ~= nil
+			or r:find("cheat", 1, true) ~= nil
+			or r:find("exploit", 1, true) ~= nil
+			or r:find("violation", 1, true) ~= nil
+			or r:find("third", 1, true) ~= nil
+			or r:find("admin", 1, true) ~= nil
+	end
+
+	-- Блокировка кика из двух хуков не дублирует тост чаще раза в 2 секунды.
+	local function kickBlocked(reason)
+		AC.blocked += 1
+		if os.clock() - (AC.kickToast or -10) > 2 then
+			AC.kickToast = os.clock()
+			showToast("Фильтр кика: " .. tostring(reason):sub(1, 90), true)
+		end
+		return nil
+	end
+
 	local function hookKick()
 		if AC.kickHooked then return true end
 		if type(hookfunction) ~= "function" then return false end
 		local orig
 		local ok = pcall(function()
 			orig = hookfunction(player.Kick, function(self, ...)
+				if CFG.KickFilter and not kickIsBan(tostring((...))) then
+					return kickBlocked((...))
+				end
 				if CFG.ACBypass and CFG.ACKickGuard then
 					AC.blocked += 1
 					return nil
@@ -11094,6 +11263,9 @@ local function ClearSightAntiCheat()
 		local ok = pcall(function()
 			old = hookmetamethod(game, "__namecall", function(self, ...)
 				local method = getnamecallmethod()
+				if method == "Kick" and CFG.KickFilter and not kickIsBan(tostring((...))) then
+					return kickBlocked((...))
+				end
 				if CFG.ACBypass then
 					if method == "Kick" and CFG.ACKickGuard then
 						AC.blocked += 1
@@ -11214,6 +11386,13 @@ local function ClearSightAntiCheat()
 
 	addCard(tabAC, "Перехват Kick", "Гасит локальный вызов Player:Kick и namecall Kick, пока обход включён.", "ACKickGuard", function(on)
 		if on then hookKick() end
+	end)
+
+	addCard(tabAC, "Фильтр кика", "Кик с причиной бан/детекта пропускает как есть, остальные блокирует и показывает причину в тосте. Работает и без обхода античита.", "KickFilter", function(on)
+		if on then
+			local k, n = hookKick(), hookNamecall()
+			showToast(string.format("Фильтр кика: хуки kick=%s namecall=%s", tostring(k), tostring(n)), true)
+		end
 	end)
 
 	addCard(tabAC, "Тихий мувмент", "Держит WalkSpeed не выше порога, чтобы серверный чек скорости не срабатывал.", "ACSafeMove", function(on)
