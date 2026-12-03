@@ -236,6 +236,7 @@ local DEFAULT_CFG = {
 	BeautyEspGlow = true,
 	TargetEspShards = false,
 	TargetEspColor = "",
+	TargetMarker = false,
 	TracerThick = 2,
 	TracerColor = "#A0BEFF",
 	TracerOrigin = "Низ экрана",
@@ -1563,6 +1564,7 @@ local function ClearSightSearchBuild()
 	ESP = "esp wallhack outline see players",
 	Tracers = "tracers lines",
 	TargetEspShards = "esp shards target",
+	TargetMarker = "marker маркер цель ближайший",
 	Hitboxes = "hitbox hitboxes",
 	Bhop = "bhop bunnyhop jump",
 	Fly = "fly flight полет полёт летать",
@@ -3682,6 +3684,154 @@ local bhopIdle = 0
 local bhopGround = 0
 local lastAimScan = 0
 
+-- ==========================================
+-- МАРКЕР ЦЕЛИ: вращающаяся картинка над ближайшим живым игроком в 60 стадах.
+-- Пул BillboardGui на якоре в камере, рисуется в главном цикле (см. ниже).
+-- ==========================================
+local MARKER = {
+	image = "rbxassetid://114677874909839",
+	scale = 2.6,
+	range = 60,
+	colorKey = "TargetEspColor",
+	anchor = nil, -- Part в CurrentCamera, держит BillboardGui
+	items = {},   -- {gui, img}
+	used = 0,
+	target = nil,
+	last = nil,   -- цель, ушедшая из радиуса: кадр догоняет анимацию
+	prog = 0,     -- 0..1, плавное появление
+	scanT = 0,
+	rotAngle = 0,
+	rotSpeed = 0,
+	reversing = false,
+}
+
+local function markerAnchor()
+	if MARKER.anchor and MARKER.anchor.Parent then return MARKER.anchor end
+	local a = Instance.new("Part")
+	a.Name = "ClearSightMarkerAnchor"
+	a.Anchored = true
+	a.CanCollide = false
+	a.CanQuery = false
+	a.CanTouch = false
+	a.Transparency = 1
+	a.Size = Vector3.new(0.1, 0.1, 0.1)
+	a.Parent = workspace.CurrentCamera
+	MARKER.anchor = a
+	MARKER.items = {} -- старые билборды ушли вместе со старым якорем
+	MARKER.used = 0
+	return a
+end
+
+local function markerItem()
+	local anchor = markerAnchor()
+	local gui = Instance.new("BillboardGui")
+	gui.Adornee = anchor
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.Size = UDim2.fromScale(1, 1)
+	gui.Enabled = false
+
+	local img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.Position = UDim2.fromScale(0.5, 0.5)
+	img.Size = UDim2.fromScale(1, 1)
+	img.Image = MARKER.image
+	img.Parent = gui
+	gui.Parent = anchor
+
+	local item = { gui = gui, img = img }
+	MARKER.items[#MARKER.items + 1] = item
+	return item
+end
+
+local function markerScan()
+	local char = player.Character
+	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+	local best, bestDist = nil, MARKER.range
+	if myRoot then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local ch = plr ~= player and plr.Character
+			local root = ch and ch:FindFirstChild("HumanoidRootPart")
+			local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+			if root and hum and hum.Health > 0 then
+				local d = (root.Position - myRoot.Position).Magnitude
+				if d < bestDist then best, bestDist = ch, d end
+			end
+		end
+	end
+	MARKER.target = best
+end
+
+local function markerHide()
+	for _, it in ipairs(MARKER.items) do
+		if it.gui.Enabled then it.gui.Enabled = false end
+	end
+	MARKER.used = 0
+end
+
+local function markerStep(dt)
+	MARKER.scanT += dt
+	if MARKER.scanT >= 0.2 then
+		MARKER.scanT = 0
+		markerScan()
+	end
+
+	local t = MARKER.target
+	local has = t ~= nil and t.Parent ~= nil
+	if has then MARKER.last = t end
+
+	MARKER.prog = math.clamp(MARKER.prog + (has and 1 or -1) * (dt / 0.4), 0, 1)
+	local ease = 1 - (1 - MARKER.prog) ^ 3
+	if not has and MARKER.prog <= 0 then MARKER.last = nil end
+
+	MARKER.used = 0
+	local box = MARKER.last
+	if box and box.Parent and ease > 0.01 then
+		local anchor = markerAnchor()
+		anchor.Position = box:GetBoundingBox().Position
+
+		-- Вращение с разгоном и обратным ходом, как в оригинале.
+		local k = dt * 60
+		if not MARKER.reversing then
+			MARKER.rotSpeed += 0.01 * k
+			if MARKER.rotSpeed > 2.3 then
+				MARKER.rotSpeed = 2.3
+				MARKER.reversing = true
+			end
+		else
+			MARKER.rotSpeed -= 0.01 * k
+			if MARKER.rotSpeed < -2.3 then
+				MARKER.rotSpeed = -2.3
+				MARKER.reversing = false
+			end
+		end
+		MARKER.rotAngle = (MARKER.rotAngle + MARKER.rotSpeed * k) % 360
+
+		MARKER.used = 1
+		local item = MARKER.items[1] or markerItem()
+		local side = 1.8 * ease * MARKER.scale
+		item.gui.Enabled = true
+		item.gui.Size = UDim2.fromScale(side, side)
+		item.img.ImageTransparency = 1 - ease
+		item.img.ImageColor3 = getVisualColor(0, MARKER.colorKey)
+		item.img.Rotation = MARKER.rotAngle
+	end
+	for i = MARKER.used + 1, #MARKER.items do
+		local it = MARKER.items[i]
+		if it.gui.Enabled then it.gui.Enabled = false end
+	end
+end
+
+local function markerDestroy()
+	if MARKER.anchor then MARKER.anchor:Destroy() end
+	MARKER.anchor = nil
+	MARKER.items = {}
+	MARKER.used = 0
+	MARKER.target, MARKER.last = nil, nil
+	MARKER.prog = 0
+end
+
 -- Сброс разгона при выключении BunnyHop (иначе WalkSpeed остается до 48)
 onBhopChanged = function(on)
 	if on then return end
@@ -3853,6 +4003,15 @@ bind(RunService.RenderStepped, function(dt)
 	UI.wmDot.BackgroundColor3 = col
 	UI.wmStroke.Color = col
 	UI.winStroke.Color = col
+
+	-- Маркер цели: картинка над ближайшим игроком
+	if CFG.TargetMarker then
+		markerStep(dt)
+	elseif MARKER.used > 0 or MARKER.target then
+		markerHide()
+		MARKER.target, MARKER.last = nil, nil
+		MARKER.prog = 0
+	end
 
 	-- Банихоп: только ускорение. Скорость держим, пока персонаж бежит.
 	if CFG.Bhop then
@@ -9964,6 +10123,7 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Подсветка модели в 2D ESP", f = "BeautyEspGlow"},
 			{t = "toggle", n = "Target ESP: осколки и 3D-инфо", f = "TargetEspShards", cb = function() refreshTrackedModels() end},
 			{t = "color", n = "Цвет Target ESP", f = "TargetEspColor"},
+			{t = "toggle", n = "Маркер цели (ближайший игрок)", f = "TargetMarker"},
 			{t = "action", n = "Обновить список целей", b = "Обновить", run = function() refreshTrackedModels() end},
 		},
 		WorldColor = {
@@ -11167,6 +11327,9 @@ _G.ClearSightClientUnload = function()
 		if p and p.Parent then p.Transparency = t end
 	end
 	table.clear(savedTrans)
+
+	-- Маркер цели: якорь в камере и билборды убираем
+	pcall(markerDestroy)
 
 	-- Восстановление камеры, мыши и освещения
 	if _G.ClearSightSpectating then
