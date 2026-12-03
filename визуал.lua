@@ -93,6 +93,7 @@ local OPUS = {
 		MenuScale = true, Panic = true, EmotePreset = true,
 		UiVisuals = true, BeautyESP = true, EspHighlight = true,
 		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true, WmX = true,
+		WmPlace = true, WmSpeed = true,
 	BhopAutoJump = true,
 	HaloSpeed = true, HaloHeight = true,
 	CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
@@ -309,6 +310,8 @@ local DEFAULT_CFG = {
 	WmName = true,
 	WmPing = true,
 	WmHealth = false,
+	WmPlace = true,
+	WmSpeed = true,
 	Favs = "",
 	-- Раздельная оптимизация FPS
 	OptShadows = true,
@@ -3663,6 +3666,16 @@ end
 local BASE_SPEED = 16
 local speed = BASE_SPEED
 local fpsCount, fpsTimer, curFps = 0, 0, 60
+-- Название плейса: один сетевой запрос, ответ живёт весь сеанс.
+local wmPlaceName = "Place " .. game.PlaceId
+task.spawn(function()
+	local ok, info = pcall(function()
+		return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+	end)
+	if ok and type(info) == "table" and type(info.Name) == "string" and info.Name ~= "" then
+		wmPlaceName = info.Name
+	end
+end)
 local cursorHidByScript = false
 local bhopTimer = nil
 local bhopIdle = 0
@@ -3807,7 +3820,17 @@ bind(RunService.RenderStepped, function(dt)
 		if CFG.WmName ~= false then
 			seg[#seg + 1] = "ClearSight"
 		end
+		if CFG.WmPlace ~= false then
+			-- RichText: имя плейса экранируем, там могут быть < и &.
+			-- RichText: угловые скобки в имени плейса дали бы свой тег.
+			seg[#seg + 1] = wmPlaceName:gsub("[<>]", "")
+		end
 		seg[#seg + 1] = string.format('<font color="#6E91FF">%d fps</font>', curFps)
+		if CFG.WmSpeed ~= false and hrp then
+			local v = hrp.AssemblyLinearVelocity
+			local ground = Vector3.new(v.X, 0, v.Z).Magnitude
+			seg[#seg + 1] = string.format('<font color="#6E91FF">%d studs/s</font>', math.floor(ground + 0.5))
+		end
 		if CFG.WmPing ~= false then
 			local okPing, pingVal = pcall(function()
 				return StatsService.Network.ServerStatsItem["Data Ping"]:GetValue()
@@ -10174,6 +10197,8 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Название", f = "WmName"},
 			{t = "toggle", n = "Пинг", f = "WmPing"},
 			{t = "toggle", n = "Здоровье", f = "WmHealth"},
+			{t = "toggle", n = "Название игры", f = "WmPlace"},
+			{t = "toggle", n = "Скорость движений", f = "WmSpeed"},
 			{t = "slider", n = "Высота (px)", f = "WmY", min = 40, max = 260, step = 1, cb = function() applyWatermark() end},
 		},
 	}
