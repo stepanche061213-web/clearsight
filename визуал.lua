@@ -324,6 +324,7 @@ local DEFAULT_CFG = {
 	MusicVol = 30,
 	MusicX = -99999, MusicY = -99999,
 	SpinSpeed = 180,
+	SpinCam = "Вперёд",
 	-- Вотермарка (карточка «Ватермарка»)
 	UiVisuals = true,
 	WmAvatar = true,
@@ -1637,7 +1638,7 @@ local function ClearSightSearchBuild()
 	Arraylist = "arraylist list active",
 	ArrayList = "arraylist list active",
 	StealSkinBtn = "skin steal",
-	SpinChar = "spin крутится вращение rotate поворот",
+	SpinChar = "spin крутилка крутится вращение rotate поворот",
 	MenuSounds = "sound звук меню click клик щелчок",
 	Music = "music музыка трек song фоновая",
 	Optimize = "optimization optimize fps boost performance lag shadows",
@@ -5708,7 +5709,7 @@ local function ClearSightPart2Build()
 	local spinHoldsRotate = false
 	-- Крутится: непрерывное вращение персонажа вокруг вертикальной оси.
 	CFG.SpinChar = CFG.SpinChar or false
-	addCard(tabChar, "Крутится", "Персонаж непрерывно вращается вокруг оси. Скорость оборота — в настройках (···).", "SpinChar", function() end)
+	addCard(tabChar, "Крутилка", "Персонаж непрерывно вращается вокруг оси. Скорость и направление камеры — в настройках (···).", "SpinChar", function() end)
 	OPUS.tick(function(dt)
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -5716,8 +5717,19 @@ local function ClearSightPart2Build()
 		if CFG.SpinChar and isAlive and not _G.ClearSightImpactLock then
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				local radPerSec = math.rad(math.clamp(tonumber(CFG.SpinSpeed) or 180, 15, 720))
+				local radPerSec = math.rad(math.clamp(tonumber(CFG.SpinSpeed) or 180, 15, 3600))
 				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, radPerSec * dt, 0)
+			end
+			-- Направление камеры: вперёд / вверх / вниз (абсолютный поворот, идемпотентен).
+			local camAim = CFG.SpinCam
+			if camAim == "Вверх" or camAim == "Вниз" then
+				local cf = camera.CFrame
+				local flat = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+				if flat.Magnitude > 0.05 then
+					local pitch = math.rad((camAim == "Вверх") and 60 or -60)
+					local look = flat.Unit * math.cos(pitch) + Vector3.yAxis * math.sin(pitch)
+					camera.CFrame = CFrame.lookAt(cf.Position, cf.Position + look, Vector3.yAxis)
+				end
 			end
 			if hum and hum.AutoRotate then
 				hum.AutoRotate = false
@@ -10528,7 +10540,8 @@ local function ClearSightSettingsBuild()
 			end},
 		},
 		SpinChar = {
-			{t = "slider", n = "Скорость (град/с)", f = "SpinSpeed", min = 15, max = 720, step = 15},
+			{t = "slider", n = "Скорость (град/с)", f = "SpinSpeed", min = 15, max = 3600, step = 15},
+			{t = "choice", n = "Камера смотрит", f = "SpinCam", opts = {"Вперёд", "Вверх", "Вниз"}},
 		},
 		MenuScale = {
 			{t = "slider", n = "Масштаб окна (%)", f = "UIScale", min = 0.6, max = 1.2, step = 0.05, cb = function()
