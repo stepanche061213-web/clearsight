@@ -263,6 +263,19 @@ local DEFAULT_CFG = {
 	HitEffectColor = "",
 	DashColor = "",
 	StandColor = "",
+	-- Цвета эффектов (12 пипеток в настройках функций)
+	MeteorColor = "",
+	ShineColor = "",
+	DomeColor = "",
+	BeamColor = "",
+	StardustColor = "",
+	TraceColor = "",
+	VisorColor = "",
+	OrbitColor = "",
+	RibbonColor = "",
+	DischargeColor = "",
+	DamageTextColor = "",
+	LandingWaveColor = "",
 	SyncUrl = "",
 	Aura = false,
 	AuraType = "Спираль",
@@ -293,6 +306,9 @@ local DEFAULT_CFG = {
 	-- Новые модули (Anti-AFK, Spectate, масштаб меню, избранное, паника)
 	AntiAfk = false,
 	Spectate = false,
+	-- Третье лицо там, где игра запирает камеру на первом лице
+	ThirdPerson = false,
+	TpZoom = 60,
 	Panic = false,
 	MenuScale = false,
 	UIScale = 0.85,
@@ -3186,6 +3202,26 @@ local function ClearSightTabsCardsBuild()
 	addCard(tabWorld, "Neon Rain", "Яркий неоновый ливень вокруг камеры.", "NeonRain")
 	addCard(tabWorld, "Space & Bloom", "Космическое небо, огромная луна и глубокое свечение.", "SpaceNight", updateSpaceWorld)
 	addCard(tabWorld, "Hyper FOV", "Широкий киберспортивный обзор с ускорением.", "HyperFOV", function(on) if not on and camera then camera.FieldOfView = DEFAULT_FOV end end)
+	addCard(tabWorld, "Третье лицо", "Снимает запертый на первом лице камер-режим: классическая камера и отдаление колесом. Дистанция — в шестерёнке.", "ThirdPerson", function(on)
+		if on then
+			pcall(function()
+				player.CameraMode = Enum.CameraMode.Classic
+				player.CameraMaxZoomDistance = math.clamp(tonumber(CFG.TpZoom) or 60, 10, 200)
+			end)
+		end
+	end)
+	OPUS.tick(function()
+		if not CFG.ThirdPerson then return end
+		pcall(function()
+			if player.CameraMode ~= Enum.CameraMode.Classic then
+				player.CameraMode = Enum.CameraMode.Classic
+			end
+			local zoom = math.clamp(tonumber(CFG.TpZoom) or 60, 10, 200)
+			if player.CameraMaxZoomDistance < zoom then
+				player.CameraMaxZoomDistance = zoom
+			end
+		end)
+	end)
 
 	addCard(tabChar, "Rainbow RGB", "Плавное радужное переливание абсолютно всех эффектов.", "RainbowMode")
 	addCard(tabChar, "Self Chams", "Прозрачный силуэт персонажа с яркой неоновой обводкой.", "SelfChams", rebuildCharacterVisuals)
@@ -10283,9 +10319,11 @@ local function ClearSightSettingsBuild()
 		},
 		LightningStorm = {
 			{t = "color", n = "Цвет молний", f = "LightningColor"},
+			{t = "color", n = "Цвет разрядов", f = "DischargeColor"},
 		},
 		WorldScanner = {
 			{t = "color", n = "Цвет импульса", f = "ScannerColor"},
+			{t = "color", n = "Цвет столбов", f = "BeamColor"},
 		},
 		MagicCircle = {
 			{t = "color", n = "Цвет печати", f = "MagicCircleColor"},
@@ -10301,6 +10339,13 @@ local function ClearSightSettingsBuild()
 		},
 		BlackHoleSky = {
 			{t = "color", n = "Цвет колец", f = "BlackHoleColor"},
+		},
+		SpaceNight = {
+			{t = "color", n = "Цвет метеоров", f = "MeteorColor"},
+			{t = "color", n = "Цвет звёздной пыли", f = "StardustColor"},
+		},
+		CustomSkybox = {
+			{t = "color", n = "Цвет купола", f = "DomeColor"},
 		},
 		SelfChams = {
 			{t = "color", n = "Цвет силуэта", f = "SelfChamsColor"},
@@ -10321,6 +10366,7 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Мировые искры", f = "WorldParticles"},
 			{t = "choice", n = "Текст-частицы", f = "ParticleText", opts = {"Нет", "Доллар ($)", "Код V1", "Код V2"}},
 			{t = "toggle", n = "Созвездия", f = "Constellations"},
+			{t = "color", n = "Цвет сияния", f = "ShineColor"},
 		},
 		Tracers = {
 			{t = "slider", n = "Толщина линии", f = "TracerThick", min = 1, max = 8, step = 0.5},
@@ -10330,6 +10376,12 @@ local function ClearSightSettingsBuild()
 		HyperFOV = {
 			{t = "slider", n = "Угол обзора", f = "FovValue", min = 70, max = 140, step = 1},
 		},
+		ThirdPerson = {
+			{t = "slider", n = "Дистанция камеры", f = "TpZoom", min = 10, max = 200, step = 5},
+		},
+		CustomCrosshair = {
+			{t = "color", n = "Цвет визора", f = "VisorColor"},
+		},
 		Aura = {
 			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Спираль", "Энергия", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}, cb = function() callCard("Aura", CFG.Aura) end},
 			{t = "slider", n = "Скорость", f = "AuraSpeed", min = 20, max = 300, step = 5},
@@ -10338,6 +10390,10 @@ local function ClearSightSettingsBuild()
 			{t = "slider", n = "Радиус орбиты", f = "CrystalRadius", min = 1, max = 6, step = 0.25},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет ауры", f = "AuraColor"},
+			{t = "color", n = "Цвет орбит", f = "OrbitColor"},
+		},
+		LimbFlow = {
+			{t = "color", n = "Цвет лент", f = "RibbonColor"},
 		},
 		Wings = {
 			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
@@ -10356,6 +10412,7 @@ local function ClearSightSettingsBuild()
 			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли"}},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет под ногами", f = "BottomColor"},
+			{t = "color", n = "Цвет волны приземления", f = "LandingWaveColor"},
 		},
 		Pets = {
 			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц"}, cb = function() callCard("Pets", CFG.Pets) end},
@@ -10365,6 +10422,7 @@ local function ClearSightSettingsBuild()
 			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы"}, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "slider", n = "Длина шлейфа", f = "TrailLife", min = 0.1, max = 3, step = 0.05, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "color", n = "Цвет шлейфа", f = "TrailColor"},
+			{t = "color", n = "Цвет следов", f = "TraceColor"},
 		},
 		JumpCircle = {
 			{t = "choice", n = "Тип кругов", f = "JumpCircleType", opts = {"Двойные", "Гексагон"}},
@@ -10376,6 +10434,7 @@ local function ClearSightSettingsBuild()
 		},
 		HitEffectMyHits = {
 			{t = "color", n = "Цвет эффекта", f = "HitEffectColor"},
+			{t = "color", n = "Цвет цифр урона", f = "DamageTextColor"},
 		},
 		Emotes = {
 			{t = "choice", n = "Эмоция", f = "EmotePreset", opts = {"Floss", "Dolphin", "Shrug", "Tilt", "Salute", "Spin"}, cb = function()
