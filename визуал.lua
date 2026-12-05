@@ -5707,9 +5707,10 @@ local function ClearSightPart2Build()
 	end)
 
 	local spinHoldsRotate = false
+	local spinYaw = 0
 	-- Крутится: непрерывное вращение персонажа вокруг вертикальной оси.
 	CFG.SpinChar = CFG.SpinChar or false
-	addCard(tabChar, "Крутилка", "Персонаж непрерывно вращается вокруг оси. Скорость и направление камеры — в настройках (···).", "SpinChar", function() end)
+	addCard(tabChar, "Крутилка", "Персонаж непрерывно вращается вокруг оси и может смотреть вверх/вниз — наклон задаётся в настройках (···). Камера остаётся свободной.", "SpinChar", function() end)
 	OPUS.tick(function(dt)
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -5718,18 +5719,14 @@ local function ClearSightPart2Build()
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
 				local radPerSec = math.rad(math.clamp(tonumber(CFG.SpinSpeed) or 180, 15, 3600))
-				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, radPerSec * dt, 0)
-			end
-			-- Направление камеры: вперёд / вверх / вниз (абсолютный поворот, идемпотентен).
-			local camAim = CFG.SpinCam
-			if camAim == "Вверх" or camAim == "Вниз" then
-				local cf = camera.CFrame
-				local flat = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
-				if flat.Magnitude > 0.05 then
-					local pitch = math.rad((camAim == "Вверх") and 60 or -60)
-					local look = flat.Unit * math.cos(pitch) + Vector3.yAxis * math.sin(pitch)
-					camera.CFrame = CFrame.lookAt(cf.Position, cf.Position + look, Vector3.yAxis)
-				end
+				spinYaw = (spinYaw + radPerSec * dt) % (math.pi * 2)
+				-- Наклон персонажа задаётся в настройках; камера при этом свободная.
+				local aim = CFG.SpinCam
+				local pitch = (aim == "Вверх") and math.rad(55)
+					or (aim == "Вниз") and math.rad(-55) or 0
+				hrp.CFrame = CFrame.new(hrp.Position)
+					* CFrame.Angles(0, spinYaw, 0)
+					* CFrame.Angles(pitch, 0, 0)
 			end
 			if hum and hum.AutoRotate then
 				hum.AutoRotate = false
@@ -10541,7 +10538,7 @@ local function ClearSightSettingsBuild()
 		},
 		SpinChar = {
 			{t = "slider", n = "Скорость (град/с)", f = "SpinSpeed", min = 15, max = 3600, step = 15},
-			{t = "choice", n = "Камера смотрит", f = "SpinCam", opts = {"Вперёд", "Вверх", "Вниз"}},
+			{t = "choice", n = "Персонаж смотрит", f = "SpinCam", opts = {"Вперёд", "Вверх", "Вниз"}},
 		},
 		MenuScale = {
 			{t = "slider", n = "Масштаб окна (%)", f = "UIScale", min = 0.6, max = 1.2, step = 0.05, cb = function()
