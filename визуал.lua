@@ -212,12 +212,15 @@ local DEFAULT_CFG = {
 	AimMode = "Ближайший",
 	AimWalls = "Нельзя через стены",
 	AimIgnore = "",
+	AimKey = "G",
 	FovValue = 108,
 	BhopMax = 48,
 	BhopBoost = 3.5,
 	BhopAutoJump = false,
 	DashDist = 26,
 	DashTime = 0.3,
+	DashKey = "LeftControl",
+	FarDashKey = "Q",
 	SuperDashDist = 55,
 	EspFill = 65,
 	EspNames = true,
@@ -2800,7 +2803,7 @@ bind(UIS.InputBegan, function(input, gpe)
 	end
 
 	-- G включает и выключает аим
-	if not gpe and input.KeyCode == Enum.KeyCode.G then
+	if not gpe and input.KeyCode == Enum.KeyCode[tostring(CFG.AimKey or "G")] then
 		CFG.Aim = not CFG.Aim
 		if CFG.Aim then
 			refreshTrackedModels()
@@ -2814,7 +2817,8 @@ bind(UIS.InputBegan, function(input, gpe)
 		return
 	end
 
-	if not gpe and CFG.Dash and not dashBusy and input.KeyCode == Enum.KeyCode.LeftControl then
+	if not gpe and CFG.Dash and not dashBusy
+		and input.KeyCode == Enum.KeyCode[tostring(CFG.DashKey or "LeftControl")] then
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if not hrp then return end
@@ -3243,10 +3247,10 @@ local function ClearSightTabsCardsBuild()
 	addCard(tabChar, "Ground Cards", "Разлетающиеся карточки со звездами на полу.", "GroundCards")
 	addCard(tabChar, "World Sparkles", "Парящие светящиеся искры в воздухе вокруг вас.", "WorldParticles")
 
-	addCard(tabCombat, "Target Aim [G]", "Включение клавишей G. В шестерёнке: режим цели (ближайший враг или под прицелом), проверка стен, плавность и список «кого не трогать».", "Aim", function(on) if not on then lockedModel = nil else refreshTrackedModels() end end)
+	addCard(tabCombat, "Target Aim", "Клавиша — в шестерёнке (по умолчанию G). Там же режим цели, стены, плавность и список «кого не трогать».", "Aim", function(on) if not on then lockedModel = nil else refreshTrackedModels() end end)
 	addCard(tabCombat, "BunnyHop", "Разгон на прыжках: каждый прыжок на ходу добавляет скорость до предела. Скорость держится, пока бежишь.", "Bhop", function(on) if onBhopChanged then onBhopChanged(on) end end)
 	addCard(tabCombat, "Fly", "Свободный полёт: WASD по камере, Space вверх, LeftShift вниз. Скорость — в шестерёнке.", "Fly", function(on) if not on and _G.ClearSightFlyStop then _G.ClearSightFlyStop() end end)
-	addCard(tabCombat, "Рывок [Ctrl / Q]", "Одна функция на два ключа: Ctrl — плавный рывок по WASD, Q — мгновенный дальний вперёд. Дистанции в шестерёнке.", "Dash")
+	addCard(tabCombat, "Рывок", "Плавный рывок по WASD и дальний рывок вперёд — клавиши, дистанции и цвет в шестерёнке (по умолчанию Ctrl и Q).", "Dash")
 	addCard(tabCombat, "ESP", "Подсветка моделей, 2D-рамка и Target ESP — режимы и цвета в настройках (···).", "ESP", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Tracers", "Линии от низа экрана к каждому противнику.", "Tracers", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Spin Crosshair", "Кастомный вращающийся неоновый прицел.", "CustomCrosshair")
@@ -7576,7 +7580,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	-- Обработка клавиш Q (дальний рывок), B (Граффити) и Space (Wall Hop в цикле ниже)
 	bind(UIS.InputBegan, function(inp, gpe)
 		if gpe or UIS:GetFocusedTextBox() then return end
-		if inp.KeyCode == Enum.KeyCode.Q then
+		if inp.KeyCode == Enum.KeyCode[tostring(CFG.FarDashKey or "Q")] then
 			triggerSuperDash()
 		elseif inp.KeyCode == Enum.KeyCode.B then
 			-- G занят Aim (секция 4) и пользовательскими биндами, поэтому граффити на B.
@@ -10228,6 +10232,7 @@ local function ClearSightSettingsBuild()
 
 	local DEFS = {
 		Aim = {
+			{t = "choice", n = "Клавиша аима", f = "AimKey", opts = {"G", "R", "T", "X", "V", "Z", "H", "Y", "U", "C"}},
 			{t = "choice", n = "Режим цели", f = "AimMode", opts = {"Ближайший", "На кого смотрю"}, cb = function()
 				lockedModel = nil
 				if CFG.Aim then lockedModel = findTarget() end
@@ -10277,6 +10282,8 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Удар битой", f = "BatHit", cb = function() callCard("CustomModel", CFG.CustomModel) end},
 		},
 		Dash = {
+			{t = "choice", n = "Клавиша плавного рывка", f = "DashKey", opts = {"LeftControl", "LeftAlt", "X", "C", "V", "Z", "R", "T"}},
+			{t = "choice", n = "Клавиша дальнего рывка", f = "FarDashKey", opts = {"Q", "R", "T", "X", "C", "V", "Z", "H", "Y", "U"}},
 			{t = "slider", n = "Дистанция рывка", f = "DashDist", min = 8, max = 80, step = 1},
 			{t = "slider", n = "Время рывка", f = "DashTime", min = 0.1, max = 1, step = 0.05},
 			{t = "slider", n = "Дистанция Q-рывка", f = "SuperDashDist", min = 20, max = 200, step = 5},
