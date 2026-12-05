@@ -1590,8 +1590,7 @@ local function ClearSightSearchBuild()
 	Hitboxes = "hitbox hitboxes",
 	Bhop = "bhop bunnyhop jump",
 	Fly = "fly flight полет полёт летать",
-	Dash = "dash sprint speed",
-	SuperDash = "dash boost",
+	Dash = "dash sprint speed boost q ctrl рывок",
 	WallHop = "wall jump climb",
 	Antifling = "fling antifling",
 	Headgear = "hat halo crown horns headgear oreol ореол",
@@ -3247,7 +3246,7 @@ local function ClearSightTabsCardsBuild()
 	addCard(tabCombat, "Target Aim [G]", "Включение клавишей G. В шестерёнке: режим цели (ближайший враг или под прицелом), проверка стен, плавность и список «кого не трогать».", "Aim", function(on) if not on then lockedModel = nil else refreshTrackedModels() end end)
 	addCard(tabCombat, "BunnyHop", "Разгон на прыжках: каждый прыжок на ходу добавляет скорость до предела. Скорость держится, пока бежишь.", "Bhop", function(on) if onBhopChanged then onBhopChanged(on) end end)
 	addCard(tabCombat, "Fly", "Свободный полёт: WASD по камере, Space вверх, LeftShift вниз. Скорость — в шестерёнке.", "Fly", function(on) if not on and _G.ClearSightFlyStop then _G.ClearSightFlyStop() end end)
-	addCard(tabCombat, "Smooth Dash", "Плавный рывок на LeftCtrl + WASD с потоком ветра.", "Dash")
+	addCard(tabCombat, "Рывок [Ctrl / Q]", "Одна функция на два ключа: Ctrl — плавный рывок по WASD, Q — мгновенный дальний вперёд. Дистанции в шестерёнке.", "Dash")
 	addCard(tabCombat, "ESP", "Подсветка моделей, 2D-рамка и Target ESP — режимы и цвета в настройках (···).", "ESP", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Tracers", "Линии от низа экрана к каждому противнику.", "Tracers", function(on) if on then refreshTrackedModels() end end)
 	addCard(tabCombat, "Spin Crosshair", "Кастомный вращающийся неоновый прицел.", "CustomCrosshair")
@@ -6765,7 +6764,6 @@ local function ClearSightPart5Build()
 	local tabMisc = tabs["Разное"] or createTab("Разное", "")
 
 	CFG.WallHop = CFG.WallHop or false
-	CFG.SuperDash = CFG.SuperDash or false
 	CFG.Antifling = CFG.Antifling or false
 	CFG.ScreenStretch = CFG.ScreenStretch or false
 	CFG.SpawnCar = CFG.SpawnCar or false
@@ -6948,7 +6946,7 @@ local function ClearSightPart5Build()
 	-- ==========================================
 	local superDashBusy = false
 	local function triggerSuperDash()
-		if not CFG.SuperDash or superDashBusy then return end
+		if not CFG.Dash or superDashBusy then return end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if not hrp then return end
@@ -7392,7 +7390,7 @@ local function ClearSightPart5Build()
 	-- КАРТОЧКИ И НАСТРОЙКИ ВО ВКЛАДКЕ «РАЗНОЕ»
 	-- ==========================================
 	addCard(tabMisc, "Wall Hop", "Позволяет взбираться и отпрыгивать даже от ровных стен (Зажать Пробел).", "WallHop")
-	addCard(tabMisc, "Быстрый Рывок [Клавиша Q]", "Дальний мгновенный рывок вперёд со звуковым кольцом.", "SuperDash")
+
 	addCard(tabMisc, "Antifling", "Не даёт рейдж-читерам выкинуть вас за карту.", "Antifling", function(on)
 		if not on and _G.ClearSightAntiflingRestore then _G.ClearSightAntiflingRestore() end
 	end)
@@ -7575,7 +7573,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	end)
 	if CFG.Emotes then task.defer(playSelectedEmote) end
 
-	-- Обработка клавиш Q (Супер-рывок), B (Граффити) и Space (Wall Hop в цикле ниже)
+	-- Обработка клавиш Q (дальний рывок), B (Граффити) и Space (Wall Hop в цикле ниже)
 	bind(UIS.InputBegan, function(inp, gpe)
 		if gpe or UIS:GetFocusedTextBox() then return end
 		if inp.KeyCode == Enum.KeyCode.Q then
@@ -10281,6 +10279,7 @@ local function ClearSightSettingsBuild()
 		Dash = {
 			{t = "slider", n = "Дистанция рывка", f = "DashDist", min = 8, max = 80, step = 1},
 			{t = "slider", n = "Время рывка", f = "DashTime", min = 0.1, max = 1, step = 0.05},
+			{t = "slider", n = "Дистанция Q-рывка", f = "SuperDashDist", min = 20, max = 200, step = 5},
 			{t = "color", n = "Цвет рывка", f = "DashColor"},
 		},
 		ESP = {
@@ -10343,9 +10342,6 @@ local function ClearSightSettingsBuild()
 		SpaceNight = {
 			{t = "color", n = "Цвет метеоров", f = "MeteorColor"},
 			{t = "color", n = "Цвет звёздной пыли", f = "StardustColor"},
-		},
-		CustomSkybox = {
-			{t = "color", n = "Цвет купола", f = "DomeColor"},
 		},
 		SelfChams = {
 			{t = "color", n = "Цвет силуэта", f = "SelfChamsColor"},
@@ -10466,9 +10462,7 @@ local function ClearSightSettingsBuild()
 			{t = "text", n = "Путь / ID неба", f = "SkyboxId", max = 400, cb = function(v)
 				if _G.ClearSightSetSkyboxId then _G.ClearSightSetSkyboxId(v) end
 			end},
-		},
-		SuperDash = {
-			{t = "slider", n = "Дистанция", f = "SuperDashDist", min = 20, max = 200, step = 5},
+			{t = "color", n = "Цвет купола", f = "DomeColor"},
 		},
 		PngArt = {
 			{t = "text", n = "Путь / ID", f = "PngArtId", max = 400, cb = function(v)
@@ -10861,7 +10855,7 @@ local function ClearSightConfigsBuild()
 			"HitEffectMyHits", "WorldColor", "CustomSkybox", "SpaceNight",
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
-			"CustomModel", "HpCounter", "Antifling", "SuperDash", "Dash",
+			"CustomModel", "HpCounter", "Antifling", "Dash",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
 			"ScreenStretch", "MenuSounds", "Music",
 		}) do
