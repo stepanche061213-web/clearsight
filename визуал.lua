@@ -61,6 +61,7 @@ local ClearSight = {
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
 		"ClearSightPart5Unload", "ClearSightPart6Unload",
+		"ClearSightPart12Unload",
 		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
@@ -99,6 +100,10 @@ local ClearSight = {
 	BhopAutoJump = true,
 	HaloSpeed = true, HaloHeight = true,
 	CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
+	BackWeaponType = true, BackWeaponColor = true,
+	BladeFanCount = true, BladeFanColor = true,
+	GlowEyesColor = true, FaceMaskType = true, FaceMaskColor = true,
+	BraceletsColor = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
@@ -207,6 +212,19 @@ local DEFAULT_CFG = {
 	JumpCircleType = "Двойные",
 	GroundCards = false,
 	WorldParticles = false,
+	BackWeapon = false,
+	BackWeaponType = "Катана",
+	BackWeaponColor = "",
+	BladeFan = false,
+	BladeFanCount = 5,
+	BladeFanColor = "",
+	GlowEyes = false,
+	GlowEyesColor = "",
+	FaceMask = false,
+	FaceMaskType = "Кибер",
+	FaceMaskColor = "",
+	RuneBracelets = false,
+	BraceletsColor = "",
 
 	-- Вкладка: Бой и Движение
 	Aim = false,
@@ -1714,7 +1732,12 @@ local function ClearSightSearchBuild()
 	Headgear = "hat halo crown horns headgear oreol ореол santa новогодняя шапка новый год",
 	Wings = "wings angel demon cloak плащ крылья спин тьма darkness",
 	Trail = "trail trace crystals искры кристаллы",
-	Pets = "pet companion верити verity",
+	Pets = "pet companion верити verity дрон drone",
+	BackWeapon = "back weapon sword katana blade клинок катана меч за спиной оружие",
+	BladeFan = "blade fan swords клинки веер лезвия",
+	GlowEyes = "eyes glow glowing глаза свечение светящиеся",
+	FaceMask = "mask face они oni кибер cyber маска лицо",
+	RuneBracelets = "bracelets rune браслеты руны запястья щиколотки",
 	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы flame пламя огонь",
 	JumpCircle = "jump circle ring снежинка snowflake",
 	BottomCircle = "circle ring bottom pulse ground снежинка snowflake",
@@ -3499,7 +3522,7 @@ local function ClearSightTabsCardsBuild()
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
-	addCard(tabChar, "Питомец", "Смайлик, заяц или Верити — тип выбирается в настройках.", "Pets", function(on)
+	addCard(tabChar, "Питомец", "Смайлик, заяц, Верити или дрон-разведчик — тип выбирается в настройках.", "Pets", function(on)
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
 	addCard(tabChar, "Шлейф", "Неон, силуэт, дым или кристаллы — тип выбирается в настройках.", "Trail", function(on)
@@ -6385,6 +6408,26 @@ local function ClearSightPart2Build()
 	addVerityPetPart(Vector3.new(0.22, 0.22, 0.22), CFrame.new(0.08, 0.28, 0.82), Enum.PartType.Ball)
 	addVerityPetPart(Vector3.new(0.06, 0.86, 0.86), CFrame.new(0, 0.26, -0.12) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
 
+	-- Питомец «Дрон»: сферический корпус, гиро-кольцо, объектив и луч-сканер.
+	local droneFolder = Instance.new("Folder", vFolder)
+	droneFolder.Name = "ClearSightDronePet"
+	local function makeDronePart(size, mat, col, shape, trans)
+		local p = Instance.new("Part", droneFolder)
+		if shape then p.Shape = shape end
+		p.Size = size
+		p.Material = mat
+		p.Color = col
+		p.Transparency = trans or 1
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.CastShadow = false
+		return p
+	end
+	local droneBody = makeDronePart(Vector3.new(0.86, 0.86, 0.86), Enum.Material.Metal, Color3.fromRGB(30, 34, 44), Enum.PartType.Ball)
+	local droneRing = makeDronePart(Vector3.new(0.08, 1.3, 1.3), Enum.Material.Neon, MAIN_COLOR, Enum.PartType.Cylinder)
+	local droneLens = makeDronePart(Vector3.new(0.3, 0.3, 0.3), Enum.Material.Neon, MAIN_COLOR, Enum.PartType.Ball)
+	local droneBeam = makeDronePart(Vector3.new(0.05, 0.05, 5.5), Enum.Material.Neon, MAIN_COLOR, nil, 0.72)
+
 	-- 3. СКИН-ЧЕЙНДЖЕР: КРАЖА СКИНА У ИГРОКОВ НА СЕРВЕРЕ
 	local function stealPlayerSkin(onlyPlr)
 		local char = player.Character
@@ -6478,6 +6521,9 @@ local function ClearSightPart2Build()
 	local bunnyWasVisible = false
 	local verityPos = Vector3.zero
 	local verityWasVisible = false
+	local dronePos = nil
+	local droneCF = nil
+	local droneWasVisible = false
 
 	ClearSight.tick(function(dt)
 		if not isAlive then return end
@@ -6585,6 +6631,50 @@ local function ClearSightPart2Build()
 			bunnyWasVisible = false
 			for _, p in pairs(bunnyParts) do p.Transparency = 1 end
 		end
+
+		-- Анимация дрона: полёт у плеча, цель в радиусе 80 и луч-сканер.
+		if CFG.Pets and CFG.PetType == "Дрон" and hrp then
+			droneWasVisible = true
+			local targetPos = hrp.CFrame:PointToWorldSpace(Vector3.new(2.2, 1.7, 0.4))
+			if not dronePos or (targetPos - dronePos).Magnitude > 50 then
+				dronePos = targetPos
+			else
+				dronePos = dronePos:Lerp(targetPos, math.clamp(dt * 6, 0, 1))
+			end
+			local bob = math.sin(now * 2.6) * 0.18
+			local best, bestDist = nil, 80
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= player then
+					local c = plr.Character
+					local r = c and c:FindFirstChild("HumanoidRootPart")
+					local h = c and c:FindFirstChildOfClass("Humanoid")
+					if r and h and h.Health > 0 then
+						local d = (r.Position - dronePos).Magnitude
+						if d < bestDist then best, bestDist = r, d end
+					end
+				end
+			end
+			local look = best and (best.Position - dronePos) or hrp.CFrame.LookVector * 4
+			if look.Magnitude < 0.1 then look = hrp.CFrame.LookVector end
+			local desired = CFrame.lookAt(dronePos + Vector3.new(0, bob, 0),
+				dronePos + look.Unit * 3 + Vector3.new(0, bob, 0))
+			droneCF = droneCF and droneCF:Lerp(desired, math.clamp(dt * 7, 0, 1)) or desired
+			droneBody.CFrame = droneCF
+			droneBody.Transparency = 0.02
+			droneRing.CFrame = droneCF * CFrame.Angles(now * 2.4, now * 0.9, math.rad(90))
+			droneRing.Color = petCol
+			droneRing.Transparency = 0.05
+			droneLens.CFrame = droneCF * CFrame.new(0, 0, -0.42)
+			droneLens.Color = petCol
+			droneLens.Transparency = 0.02
+			droneBeam.CFrame = droneCF * CFrame.new(0, 0, -3.1)
+			droneBeam.Color = petCol
+			droneBeam.Transparency = 0.72 + math.sin(now * 3) * 0.06
+		elseif droneWasVisible then
+			droneWasVisible = false
+			droneCF = nil
+			for _, p in ipairs({droneBody, droneRing, droneLens, droneBeam}) do p.Transparency = 1 end
+		end
 	end)
 
 	bind(player.CharacterAdded, function()
@@ -6639,6 +6729,7 @@ local function ClearSightPart2Build()
 		standFolder:ClearAllChildren()
 		table.clear(standParts)
 		for _, p in pairs(bunnyParts) do p.Transparency = 1 end
+		for _, p in ipairs({droneBody, droneRing, droneLens, droneBeam}) do p.Transparency = 1 end
 	end
 end
 ClearSightPart2Build()
@@ -9078,7 +9169,7 @@ local function ClearSightPart6Build()
 	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}
 	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}
 	local TRAIL_LIST = {"Неон", "Силуэт", "Дым", "Кристаллы"}
-	local PET_LIST = {"Смайлик", "Заяц", "Верити"}
+	local PET_LIST = {"Смайлик", "Заяц", "Верити", "Дрон"}
 	local AURA_LIST = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era"}
 
 	local function listIndex(list, value)
@@ -9372,6 +9463,13 @@ local function ClearSightPart6Build()
 			for _, side in ipairs({-1, 1}) do
 				syncPart(holder, ball, Vector3.new(0.1, 0.5, 1.2), Color3.new(1, 1, 1), CFrame.new(side * 1.1, 0.2, 0), nil, 0.1)
 			end
+		elseif st.petType == 4 then
+			-- Дрон: корпус, гиро-кольцо, объектив и полупрозрачный луч.
+			local body = syncPart(holder, hrp, Vector3.new(0.86, 0.86, 0.86), Color3.fromRGB(30, 34, 44), CFrame.new(2.2, 1.7, 0.4), Enum.PartType.Ball)
+			body.Material = Enum.Material.Metal
+			syncPart(holder, body, Vector3.new(0.08, 1.3, 1.3), col, CFrame.new() * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.05)
+			syncPart(holder, body, Vector3.new(0.3, 0.3, 0.3), col, CFrame.new(0, 0, -0.42), Enum.PartType.Ball)
+			syncPart(holder, body, Vector3.new(0.05, 0.05, 5.5), col, CFrame.new(0, 0, -3.1), nil, 0.72)
 		elseif st.petType ~= 3 then
 			local body = syncPart(holder, hrp, Vector3.new(0.95, 0.8, 1.15), col, CFrame.new(-3.0, -1.8, 1.5), Enum.PartType.Ball, 0.05)
 			syncPart(holder, body, Vector3.new(0.7, 0.7, 0.7), col, CFrame.new(0, 0.45, -0.45), Enum.PartType.Ball, 0.05)
@@ -11106,6 +11204,368 @@ local function ClearSightPart10Visuals()
 end
 ClearSightPart10Visuals()
 
+-- ==========================================
+-- 12. ДОПОЛНИТЕЛЬНЫЕ ВИЗУАЛЫ ПЕРСОНАЖА
+-- Оружие за спиной, веер клинков, глаза, маска и рунические браслеты.
+-- ==========================================
+local function ClearSightPart12CharExtras()
+	CFG.BackWeapon = CFG.BackWeapon or false
+	CFG.BladeFan = CFG.BladeFan or false
+	CFG.GlowEyes = CFG.GlowEyes or false
+	CFG.FaceMask = CFG.FaceMask or false
+	CFG.RuneBracelets = CFG.RuneBracelets or false
+	CFG.BladeFanCount = math.clamp(tonumber(CFG.BladeFanCount) or 5, 4, 6)
+
+	local fx = Instance.new("Folder", vFolder)
+	fx.Name = "ClearSightPart12FX"
+	local weaponFolder = Instance.new("Folder", fx)
+	weaponFolder.Name = "BackWeapon"
+	local fanFolder = Instance.new("Folder", fx)
+	fanFolder.Name = "BladeFan"
+	local eyesFolder = Instance.new("Folder", fx)
+	eyesFolder.Name = "GlowEyes"
+	local maskFolder = Instance.new("Folder", fx)
+	maskFolder.Name = "FaceMask"
+	local braceletFolder = Instance.new("Folder", fx)
+	braceletFolder.Name = "RuneBracelets"
+
+	local DARK = Color3.fromRGB(24, 26, 34)
+	local weaponParts, weaponTorso = {}, nil
+	local fanParts = {}
+	local fanCF = nil
+	local eyeParts = {}
+	local eyeHead = nil
+	local maskNeon = {}
+	local maskHead = nil
+	local braceletParts = {}
+
+	local function makeFxPart(folder, size, color, trans, mat, shape)
+		local p = Instance.new("Part", folder)
+		if shape then p.Shape = shape end
+		p.Size = size
+		p.Material = mat or Enum.Material.Neon
+		p.Color = color
+		p.Transparency = trans or 0
+		p.Anchored = false
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.Massless, p.CastShadow = true, false
+		return p
+	end
+
+	local function weldToBase(p, base, c0)
+		local w = Instance.new("Weld", p)
+		w.Part0, w.Part1 = base, p
+		w.C0 = c0
+		return w
+	end
+
+	-- 1. Катана / два клинка / кибер-меч за спиной.
+	local function addWeapon(base, c0, size, mat, color, phase, paint)
+		local p = makeFxPart(weaponFolder, size, color or DARK, 0, mat)
+		weldToBase(p, base, c0)
+		if paint then table.insert(weaponParts, {p = p, phase = phase or 0}) end
+		return p
+	end
+
+	local function rebuildWeapon()
+		weaponFolder:ClearAllChildren()
+		table.clear(weaponParts)
+		weaponTorso = nil
+		if not CFG.BackWeapon or not isAlive then return end
+		local char = player.Character
+		local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+		if not torso then return end
+		weaponTorso = torso
+		local kind = CFG.BackWeaponType or "Катана"
+		if kind == "Два клинка" then
+			for _, side in ipairs({-1, 1}) do
+				local root = CFrame.new(side * 0.28, 0.1, 0.76)
+					* CFrame.Angles(math.rad(8), 0, side * math.rad(38))
+				addWeapon(torso, root * CFrame.new(0, -0.62, 0), Vector3.new(0.15, 0.72, 0.15), Enum.Material.SmoothPlastic, DARK)
+				addWeapon(torso, root * CFrame.new(0, -0.22, 0), Vector3.new(0.32, 0.06, 0.32), Enum.Material.SmoothPlastic, DARK)
+				addWeapon(torso, root * CFrame.new(0, 1.25, 0), Vector3.new(0.1, 2.7, 0.05), Enum.Material.Neon, nil, side * 0.08, true)
+			end
+		elseif kind == "Кибер-меч" then
+			local root = CFrame.new(-0.15, 0.15, 0.78)
+				* CFrame.Angles(math.rad(14), math.rad(6), math.rad(-18))
+			addWeapon(torso, root * CFrame.new(0, -0.72, 0), Vector3.new(0.18, 0.7, 0.18), Enum.Material.Metal, DARK)
+			addWeapon(torso, root * CFrame.new(0, -0.3, 0), Vector3.new(0.6, 0.1, 0.22), Enum.Material.SmoothPlastic, DARK)
+			addWeapon(torso, root * CFrame.new(0, 1.35, 0), Vector3.new(0.46, 3.2, 0.12), Enum.Material.Metal, DARK)
+			addWeapon(torso, root * CFrame.new(0, 1.35, -0.06), Vector3.new(0.18, 3.0, 0.08), Enum.Material.Neon, nil, 0, true)
+		else
+			local root = CFrame.new(-0.38, -0.1, 0.72)
+				* CFrame.Angles(math.rad(12), math.rad(10), math.rad(-36))
+			addWeapon(torso, root * CFrame.new(0, -0.66, 0), Vector3.new(0.16, 0.72, 0.16), Enum.Material.SmoothPlastic, DARK)
+			addWeapon(torso, root * CFrame.new(0, -0.26, 0), Vector3.new(0.34, 0.07, 0.34), Enum.Material.SmoothPlastic, DARK)
+			addWeapon(torso, root * CFrame.new(0, 1.28, 0), Vector3.new(0.12, 2.9, 0.05), Enum.Material.Metal, DARK)
+			addWeapon(torso, root * CFrame.new(0.07, 1.28, -0.02), Vector3.new(0.035, 2.86, 0.055), Enum.Material.Neon, nil, 0, true)
+		end
+	end
+
+	-- 2. Веер парящих клинков: 6 заготовок, лишние скрываются.
+	local FAN_MAX = 6
+	for i = 1, FAN_MAX do
+		local base = makeFxPart(fanFolder, Vector3.new(0.09, 1.1, 0.16), MAIN_COLOR, 1)
+		base.Anchored = true
+		local tip = Instance.new("WedgePart", fanFolder)
+		tip.Size = Vector3.new(0.09, 0.34, 0.16)
+		tip.Material = Enum.Material.Neon
+		tip.Color = MAIN_COLOR
+		tip.Transparency = 1
+		tip.Anchored = true
+		tip.CanCollide, tip.CanQuery, tip.CanTouch = false, false, false
+		tip.CastShadow = false
+		tip.Massless = true
+		fanParts[i] = {base = base, tip = tip}
+	end
+
+	-- 3. Светящиеся глаза со шлейфом.
+	local function rebuildEyes()
+		eyesFolder:ClearAllChildren()
+		table.clear(eyeParts)
+		eyeHead = nil
+		if not CFG.GlowEyes or not isAlive then return end
+		local char = player.Character
+		local head = char and char:FindFirstChild("Head")
+		if not head then return end
+		eyeHead = head
+		for _, side in ipairs({-1, 1}) do
+			local eye = makeFxPart(eyesFolder, Vector3.new(0.15, 0.12, 0.08), MAIN_COLOR, 0.02)
+			weldToBase(eye, head, CFrame.new(side * 0.17, 0.06, -0.55))
+			local a0 = Instance.new("Attachment", eye)
+			a0.Position = Vector3.new(0, 0.05, 0)
+			local a1 = Instance.new("Attachment", eye)
+			a1.Position = Vector3.new(0, -0.05, 0)
+			local tr = Instance.new("Trail", eye)
+			tr.Attachment0, tr.Attachment1 = a0, a1
+			tr.Lifetime = 0.25
+			tr.MinLength = 0
+			tr.LightEmission = 1
+			tr.FaceCamera = true
+			tr.Color = ColorSequence.new(MAIN_COLOR)
+			tr.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.1),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			tr.WidthScale = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+			table.insert(eyeParts, {p = eye, trail = tr, phase = side * 0.06})
+		end
+	end
+
+	-- 4. Кибер-маска или маска Они.
+	local function addMask(base, c0, size, mat, color, paint)
+		local p = makeFxPart(maskFolder, size, color or DARK, 0, mat)
+		weldToBase(p, base, c0)
+		if paint then table.insert(maskNeon, p) end
+		return p
+	end
+
+	local function addFang(base, c0, side)
+		local p = Instance.new("WedgePart", maskFolder)
+		p.Size = Vector3.new(0.1, 0.26, 0.1)
+		p.Material = Enum.Material.Neon
+		p.Color = MAIN_COLOR
+		p.Transparency = 0
+		p.Anchored = false
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.Massless, p.CastShadow = true, false
+		weldToBase(p, base, c0)
+		table.insert(maskNeon, p)
+		return p
+	end
+
+	local function rebuildMask()
+		maskFolder:ClearAllChildren()
+		table.clear(maskNeon)
+		maskHead = nil
+		if not CFG.FaceMask or not isAlive then return end
+		local char = player.Character
+		local head = char and char:FindFirstChild("Head")
+		if not head then return end
+		maskHead = head
+		if CFG.FaceMaskType == "Они" then
+			addMask(head, CFrame.new(0, -0.02, -0.5) * CFrame.Angles(math.rad(-4), 0, 0),
+				Vector3.new(0.86, 0.56, 0.18), Enum.Material.SmoothPlastic, Color3.fromRGB(28, 20, 26))
+			addMask(head, CFrame.new(-0.2, 0.1, -0.6) * CFrame.Angles(0, 0, math.rad(-8)),
+				Vector3.new(0.3, 0.06, 0.04), Enum.Material.Neon, nil, true)
+			addMask(head, CFrame.new(0.2, 0.1, -0.6) * CFrame.Angles(0, 0, math.rad(8)),
+				Vector3.new(0.3, 0.06, 0.04), Enum.Material.Neon, nil, true)
+			for _, side in ipairs({-1, 1}) do
+				addFang(head, CFrame.new(side * 0.2, -0.3, -0.58) * CFrame.Angles(math.rad(180), 0, 0), side)
+				addMask(head, CFrame.new(side * 0.3, 0.5, -0.4) * CFrame.Angles(0, 0, side * math.rad(-22)),
+					Vector3.new(0.08, 0.4, 0.08), Enum.Material.SmoothPlastic, DARK)
+			end
+		else
+			addMask(head, CFrame.new(0, -0.12, -0.5), Vector3.new(0.92, 0.44, 0.2),
+				Enum.Material.SmoothPlastic, Color3.fromRGB(18, 22, 30))
+			addMask(head, CFrame.new(0, 0.12, -0.52), Vector3.new(0.96, 0.05, 0.22), Enum.Material.Neon, nil, true)
+			addMask(head, CFrame.new(0, -0.2, -0.52), Vector3.new(0.8, 0.04, 0.22), Enum.Material.Neon, nil, true)
+			addMask(head, CFrame.new(0, 0, -0.56), Vector3.new(0.05, 0.4, 0.06), Enum.Material.Neon, nil, true)
+			for _, side in ipairs({-1, 1}) do
+				addMask(head, CFrame.new(side * 0.38, -0.02, -0.52) * CFrame.Angles(0, 0, side * math.rad(24)),
+					Vector3.new(0.05, 0.3, 0.06), Enum.Material.Neon, nil, true)
+			end
+		end
+	end
+
+	-- 5. Рунические браслеты: 8 групп по 5 сегментов под R15 и R6.
+	local BRACELET_LIMBS = {
+		"LeftHand", "RightHand", "LeftFoot", "RightFoot",
+		"Left Arm", "Right Arm", "Left Leg", "Right Leg",
+	}
+	for limbIdx = 1, #BRACELET_LIMBS do
+		local group = {}
+		for seg = 1, 5 do
+			local p = makeFxPart(braceletFolder, Vector3.new(0.05, 0.07, 0.24), MAIN_COLOR, 1)
+			p.Anchored = true
+			group[seg] = p
+		end
+		braceletParts[limbIdx] = group
+	end
+
+	ClearSight.tick(function(dt)
+		local now = os.clock()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local head = char and char:FindFirstChild("Head")
+		local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+
+		-- Оружие: пересборка при респавне и смене типа, живой цвет.
+		if CFG.BackWeapon and isAlive and torso then
+			if torso ~= weaponTorso then rebuildWeapon() end
+			for _, e in ipairs(weaponParts) do
+				if e.p.Parent then e.p.Color = getVisualColor(e.phase, "BackWeaponColor") end
+			end
+		elseif #weaponParts > 0 then
+			weaponFolder:ClearAllChildren()
+			table.clear(weaponParts)
+			weaponTorso = nil
+		end
+
+		-- Глаза: приварены к голове, цвет и шлейф обновляются каждый кадр.
+		if CFG.GlowEyes and isAlive and head then
+			if head ~= eyeHead then rebuildEyes() end
+			for _, e in ipairs(eyeParts) do
+				local col = getVisualColor(e.phase, "GlowEyesColor")
+				e.p.Color = col
+				e.p.Transparency = 0.02
+				e.trail.Color = ColorSequence.new(col)
+			end
+		elseif #eyeParts > 0 then
+			eyesFolder:ClearAllChildren()
+			table.clear(eyeParts)
+			eyeHead = nil
+		end
+
+		-- Маска: пересборка при респавне и смене типа, цвет неона.
+		if CFG.FaceMask and isAlive and head then
+			if head ~= maskHead then rebuildMask() end
+			local col = getVisualColor(0, "FaceMaskColor")
+			for _, p in ipairs(maskNeon) do
+				if p.Parent then p.Color = col end
+			end
+		elseif #maskNeon > 0 then
+			maskFolder:ClearAllChildren()
+			table.clear(maskNeon)
+			maskHead = nil
+		end
+
+		-- Веер клинков: волна левитации, следование за корпусом, наклон на бегу.
+		if CFG.BladeFan and isAlive and hrp then
+			local target = hrp.CFrame * CFrame.new(0, 0.9, 0.9)
+			if not fanCF or (target.Position - fanCF.Position).Magnitude > 40 then
+				fanCF = target
+			else
+				fanCF = fanCF:Lerp(target, math.clamp(dt * 6, 0, 1))
+			end
+			local count = math.clamp(math.floor(tonumber(CFG.BladeFanCount) or 5), 4, 6)
+			local lean = hum and math.min(hum.MoveDirection.Magnitude, 1) or 0
+			for i, e in ipairs(fanParts) do
+				if i <= count then
+					local ang = math.rad(-52 + (i - 1) * (104 / (count - 1)))
+					local wave = math.sin(now * 2.2 + i * 0.8) * 0.12
+					local bcf = fanCF
+						* CFrame.new(math.sin(ang) * 1.05, 0.15 + math.cos(ang) * 0.5 + wave, 0)
+						* CFrame.Angles(math.rad(lean * 26), 0, -ang)
+					e.base.CFrame = bcf * CFrame.new(0, 0.52, 0)
+					e.tip.CFrame = bcf * CFrame.new(0, 1.24, 0) * CFrame.Angles(math.rad(180), 0, 0)
+					local col = getVisualColor(i * 0.07, "BladeFanColor")
+					e.base.Color = col
+					e.tip.Color = col
+					e.base.Transparency = 0.04
+					e.tip.Transparency = 0.04
+				else
+					e.base.Transparency = 1
+					e.tip.Transparency = 1
+				end
+			end
+		else
+			for _, e in ipairs(fanParts) do
+				e.base.Transparency = 1
+				e.tip.Transparency = 1
+			end
+			fanCF = nil
+		end
+
+		-- Браслеты: сегменты вращаются вокруг оси запястий и щиколоток.
+		if CFG.RuneBracelets and isAlive and char then
+			for limbIdx = 1, #BRACELET_LIMBS do
+				local limb = char:FindFirstChild(BRACELET_LIMBS[limbIdx])
+				local group = braceletParts[limbIdx]
+				if limb and limb:IsA("BasePart") and group then
+					local radius = math.max(limb.Size.X, limb.Size.Z) * 0.5 + 0.06
+					local offY = -limb.Size.Y * 0.28
+					for seg, p in ipairs(group) do
+						local ang = now * (0.9 + limbIdx * 0.08) + seg * (math.pi * 2 / #group)
+						p.CFrame = limb.CFrame
+							* CFrame.new(math.cos(ang) * radius, offY, math.sin(ang) * radius)
+							* CFrame.Angles(0, -ang, 0)
+						p.Color = getVisualColor(limbIdx * 0.04 + seg * 0.06, "BraceletsColor")
+						p.Transparency = 0.06
+					end
+				elseif group then
+					for _, p in ipairs(group) do p.Transparency = 1 end
+				end
+			end
+		else
+			for _, group in ipairs(braceletParts) do
+				for _, p in ipairs(group) do p.Transparency = 1 end
+			end
+		end
+	end)
+
+	bind(player.CharacterAdded, function()
+		task.wait(0.5)
+		rebuildWeapon()
+		rebuildEyes()
+		rebuildMask()
+	end)
+
+	local tabChar = tabs["Персонаж"]
+	if tabChar then
+		addCard(tabChar, "Оружие за спиной", "Катана, два клинка или кибер-меч — тип и цвет в настройках.", "BackWeapon", rebuildWeapon)
+		addCard(tabChar, "Веер клинков", "4–6 неоновых лезвий парят полукругом за спиной.", "BladeFan")
+		addCard(tabChar, "Светящиеся глаза", "Неоновые глаза со шлейфом при резких поворотах.", "GlowEyes", rebuildEyes)
+		addCard(tabChar, "Маска", "Кибер-щиток или маска Они — тип и цвет в настройках.", "FaceMask", rebuildMask)
+		addCard(tabChar, "Рунические браслеты", "Вращающиеся неоновые кольца на запястьях и щиколотках.", "RuneBracelets")
+	end
+
+	_G.ClearSightPart12Unload = function()
+		if fx.Parent then fx:Destroy() end
+		table.clear(weaponParts)
+		table.clear(fanParts)
+		table.clear(eyeParts)
+		table.clear(maskNeon)
+		table.clear(braceletParts)
+		weaponTorso, eyeHead, maskHead, fanCF = nil, nil, nil, nil
+	end
+end
+ClearSightPart12CharExtras()
+
 -- Глобальная функция чистой выгрузки
 -- ==========================================
 -- 7. НАСТРОЙКИ ФУНКЦИЙ (ШЕСТЕРЁНКА НА КАРТОЧКЕ)
@@ -11731,8 +12191,26 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет волны приземления", f = "LandingWaveColor"},
 		},
 		Pets = {
-			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц", "Верити"}, cb = function() callCard("Pets", CFG.Pets) end},
+			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц", "Верити", "Дрон"}, cb = function() callCard("Pets", CFG.Pets) end},
 			{t = "color", n = "Цвет питомца", f = "PetsColor"},
+		},
+		BackWeapon = {
+			{t = "choice", n = "Тип оружия", f = "BackWeaponType", opts = {"Катана", "Два клинка", "Кибер-меч"}, cb = function() callCard("BackWeapon", CFG.BackWeapon) end},
+			{t = "color", n = "Цвет клинка", f = "BackWeaponColor"},
+		},
+		BladeFan = {
+			{t = "slider", n = "Количество клинков", f = "BladeFanCount", min = 4, max = 6, step = 1},
+			{t = "color", n = "Цвет клинков", f = "BladeFanColor"},
+		},
+		GlowEyes = {
+			{t = "color", n = "Цвет глаз", f = "GlowEyesColor"},
+		},
+		FaceMask = {
+			{t = "choice", n = "Тип маски", f = "FaceMaskType", opts = {"Кибер", "Они"}, cb = function() callCard("FaceMask", CFG.FaceMask) end},
+			{t = "color", n = "Цвет маски", f = "FaceMaskColor"},
+		},
+		RuneBracelets = {
+			{t = "color", n = "Цвет браслетов", f = "BraceletsColor"},
 		},
 		Trail = {
 			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы"}, cb = function() callCard("Trail", CFG.Trail) end},
@@ -12192,6 +12670,7 @@ local function ClearSightConfigsBuild()
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "Dash",
+			"BackWeapon", "BladeFan", "GlowEyes", "FaceMask", "RuneBracelets",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
 			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
