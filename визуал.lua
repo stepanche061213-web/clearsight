@@ -76,9 +76,12 @@ local OPUS = {
 		PngArtId = true, ArtSprite = true,
 		ArtSize = true, ArtCols = true, ArtRows = true, ArtFps = true,
 		ArtTexW = true, ArtTexH = true, ArtX = true, ArtY = true,
+		ArtGifFrames = true,
 		MenuSounds = true, MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
 		SpinSpeed = true,
 		MusicId = true, MusicVol = true, MusicX = true, MusicY = true,
+		MusicLyrics = true, MusicLyricsText = true, MusicLyricsStep = true,
+		BatSantaHat = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -281,7 +284,7 @@ local DEFAULT_CFG = {
 	LandingWaveColor = "",
 	SyncUrl = "",
 	Aura = false,
-	AuraType = "Спираль",
+	AuraType = "Flame Aura",
 	AuraSpeed = 100,
 	AuraScale = 100,
 	BottomType = "Кольцо",
@@ -302,6 +305,7 @@ local DEFAULT_CFG = {
 	ArtFps = 12,
 	ArtTexW = 512,
 	ArtTexH = 512,
+	ArtGifFrames = "",
 	ArtX = -99999, ArtY = -99999,
 	CarSpeed = 95,
 	StretchRatio = 0.72,
@@ -322,7 +326,11 @@ local DEFAULT_CFG = {
 	Music = false,
 	MusicId = "",
 	MusicVol = 30,
+	MusicLyrics = false,
+	MusicLyricsText = "",
+	MusicLyricsStep = 3.2,
 	MusicX = -99999, MusicY = -99999,
+	BatSantaHat = true,
 	SpinSpeed = 180,
 	SpinCam = "Вперёд",
 	-- Вотермарка (карточка «Ватермарка»)
@@ -497,6 +505,14 @@ if CFG.ModelType == "Картошка" then
 	CFG.ModelType = "Картофель"
 elseif CFG.ModelType == "Тун тун сахур" then
 	CFG.ModelType = "Бревно"
+end
+
+-- Новогоднее обновление: убранные типы переводим на ближайшие актуальные.
+if CFG.AuraType == "Спираль" or CFG.AuraType == "Энергия" then
+	CFG.AuraType = "Flame Aura"
+end
+if CFG.WingType == "Свет" then
+	CFG.WingType = "Ангел"
 end
 
 -- Точка наведения и радиус захвата больше не настраиваются:
@@ -1597,21 +1613,21 @@ local function ClearSightSearchBuild()
 	Dash = "dash sprint speed boost q ctrl рывок",
 	WallHop = "wall jump climb",
 	Antifling = "fling antifling",
-	Headgear = "hat halo crown horns headgear oreol ореол",
-	Wings = "wings angel demon cloak плащ крылья спин",
-	Trail = "trail trace",
-	Pets = "pet companion",
-	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы",
-	JumpCircle = "jump circle ring",
-	BottomCircle = "circle ring bottom pulse ground",
+	Headgear = "hat halo crown horns headgear oreol ореол santa новогодняя шапка новый год",
+	Wings = "wings angel demon cloak плащ крылья спин тьма darkness",
+	Trail = "trail trace crystals искры кристаллы",
+	Pets = "pet companion верити verity",
+	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы flame пламя огонь",
+	JumpCircle = "jump circle ring снежинка snowflake",
+	BottomCircle = "circle ring bottom pulse ground снежинка snowflake",
 	MagicCircle = "magic circle",
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
-	PngArt = "png art image картинка на экране изображение picture photo",
+	PngArt = "png art image gif картинка на экране изображение picture photo анимация кадры",
 	ClientSync = "sync synchronization url relay json",
 	BeautyESP = "esp beauty beautiful box skeleton health",
 	WorldColor = "world color fog clouds atmosphere sky weather",
-	Particles = "particles sparks fire smoke dust snow stars emitter",
+	Particles = "particles sparks fire smoke dust snow stars emitter снежинки снег",
 	CustomSkybox = "skybox sky",
 	SpaceNight = "space night stars",
 	NeonRain = "rain neon",
@@ -1628,7 +1644,7 @@ local function ClearSightSearchBuild()
 	WorldScanner = "scanner scan list",
 	Stand = "stand jojo",
 	SelfChams = "chams color character",
-	CustomModel = "custom model кастомная модель картофель бревно",
+	CustomModel = "custom model кастомная модель картофель бревно верити verity новогодняя шапка",
 	HpCounter = "hp counter health счётчик хп здоровье",
 	ParticleText = "text particles dollars binary code one zero",
 	LimbFlow = "limbs flow",
@@ -1640,7 +1656,7 @@ local function ClearSightSearchBuild()
 	StealSkinBtn = "skin steal",
 	SpinChar = "spin крутилка крутится вращение rotate поворот",
 	MenuSounds = "sound звук меню click клик щелчок",
-	Music = "music музыка трек song фоновая",
+	Music = "music музыка трек song фоновая текст lyrics слова песни",
 	Optimize = "optimization optimize fps boost performance lag shadows",
 	ACBypass = "anticheat anti cheat bypass protection kick reports",
 	ACAutoScan = "anticheat autoscan detect scripts",
@@ -2760,6 +2776,83 @@ local function spawnJumpVisuals(char)
 		end
 	end
 
+	if CFG.JumpCircle and CFG.JumpCircleType == "Снежинка" and canCircle then
+		canCircle = false
+		task.delay(0.3, function() canCircle = true end)
+
+		local holder = Instance.new("Folder", vFolder)
+		local col = getVisualColor(0, "JumpCircleColor")
+		local col2 = getVisualColor(0.35, "JumpCircleColor")
+		local items = {}
+
+		local core = Instance.new("Part", holder)
+		core.Shape = Enum.PartType.Cylinder
+		core.Material = Enum.Material.Neon
+		core.Anchored, core.CanCollide, core.CanQuery = true, false, false
+		core.CastShadow = false
+		core.Color = col
+		core.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+		table.insert(items, {part = core, kind = "core"})
+
+		for i = 1, 6 do
+			local ang = (i - 1) / 6 * math.pi * 2
+			local ray = Instance.new("Part", holder)
+			ray.Material = Enum.Material.Neon
+			ray.Anchored, ray.CanCollide, ray.CanQuery = true, false, false
+			ray.CastShadow = false
+			ray.Color = col
+			table.insert(items, {part = ray, kind = "ray", ang = ang})
+
+			for b = 1, 2 do
+				local branch = Instance.new("Part", holder)
+				branch.Material = Enum.Material.Neon
+				branch.Anchored, branch.CanCollide, branch.CanQuery = true, false, false
+				branch.CastShadow = false
+				branch.Color = b == 1 and col2 or col
+				table.insert(items, {
+					part = branch, kind = "branch", ang = ang,
+					tilt = (b == 1 and 1 or -1) * math.rad(42),
+				})
+			end
+		end
+
+		local startAt = os.clock()
+		local duration = 0.8
+		local conn
+		conn = bind(RunService.RenderStepped, function()
+			local t = (os.clock() - startAt) / duration
+			if t >= 1 or not holder.Parent then
+				conn:Disconnect()
+				holder:Destroy()
+				return
+			end
+			local eased = 1 - (1 - t) ^ 3
+			local mul = (0.5 + 3.4 * eased) * ((CFG.JumpCircleSize or 100) / 100)
+			local rot = t * math.rad(55)
+			local fade = 0.05 + 0.92 * t
+			local base = CFrame.new(pos)
+			for _, it in ipairs(items) do
+				if it.kind == "core" then
+					local d = 1.15 * mul
+					it.part.Size = Vector3.new(0.06, d, d)
+					it.part.CFrame = base * CFrame.Angles(0, rot, math.rad(90))
+				elseif it.kind == "ray" then
+					local len = 2.5 * mul
+					it.part.Size = Vector3.new(0.15, 0.05, len)
+					it.part.CFrame = base * CFrame.Angles(0, it.ang + rot, 0)
+						* CFrame.new(len / 2, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+				else
+					local r = 1.55 * mul
+					local len = 0.72 * mul
+					it.part.Size = Vector3.new(0.11, 0.045, len)
+					it.part.CFrame = base * CFrame.Angles(0, it.ang + rot, 0)
+						* CFrame.new(r, 0, 0) * CFrame.Angles(0, math.pi / 2 - it.tilt, 0)
+				end
+				it.part.Transparency = fade
+			end
+		end)
+	end
+
 	if CFG.GroundCards then
 		for _ = 1, 3 do
 			local offset = Vector3.new((math.random() - 0.5) * 9, 2, (math.random() - 0.5) * 9)
@@ -3064,7 +3157,7 @@ do
 		if CFG.HornsHat then CFG.Headgear, CFG.HeadType, migrated = true, "Рога", true end
 
 		if CFG.DarkWings then CFG.Wings, CFG.WingType, migrated = true, "Тьма", true end
-		if CFG.LightWings then CFG.Wings, CFG.WingType, migrated = true, "Свет", true end
+		if CFG.LightWings then CFG.Wings, CFG.WingType, migrated = true, "Ангел", true end
 		if CFG.DemonWings then CFG.Wings, CFG.WingType, migrated = true, "Демон", true end
 
 		if CFG.SmileyPet then CFG.Pets, CFG.PetType, migrated = true, "Смайлик", true end
@@ -3229,22 +3322,22 @@ local function ClearSightTabsCardsBuild()
 
 	addCard(tabChar, "Rainbow RGB", "Плавное радужное переливание абсолютно всех эффектов.", "RainbowMode")
 	addCard(tabChar, "Self Chams", "Прозрачный силуэт персонажа с яркой неоновой обводкой.", "SelfChams", rebuildCharacterVisuals)
-	addCard(tabChar, "Крылья и плащ", "Ангел, тьма, свет, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
+	addCard(tabChar, "Крылья и плащ", "Ангел, объёмные крылья тьмы, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
-	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога или ореол — тип выбирается в настройках.", "Headgear", function(on)
+	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога, ореол или новогодняя шапка — тип выбирается в настройках.", "Headgear", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
-	addCard(tabChar, "Питомец", "Смайлик или заяц — тип выбирается в настройках.", "Pets", function(on)
+	addCard(tabChar, "Питомец", "Смайлик, заяц или Верити — тип выбирается в настройках.", "Pets", function(on)
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
 	addCard(tabChar, "Шлейф", "Неон, силуэт, дым или кристаллы — тип выбирается в настройках.", "Trail", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP3FX then _G.ClearSightRebuildP3FX() end
 	end)
-	addCard(tabChar, "Круги прыжка", "Двойные кольца или гексагон — тип выбирается в настройках.", "JumpCircle")
+	addCard(tabChar, "Круги прыжка", "Двойные кольца, гексагон или снежинка — тип выбирается в настройках.", "JumpCircle")
 	addCard(tabChar, "Ground Cards", "Разлетающиеся карточки со звездами на полу.", "GroundCards")
 	addCard(tabChar, "World Sparkles", "Парящие светящиеся искры в воздухе вокруг вас.", "WorldParticles")
 
@@ -4811,7 +4904,7 @@ local function ClearSightPart1Build()
 	pngArt.Visible = CFG.PngArt
 	UI.makeHudDraggable(pngArt, "ArtX", "ArtY")
 
-	addCard(tabs["Разное"] or createTab("Разное", ""), "Картинка на экране", "Любое изображение на экране: путь/ID, размер и спрайт-лист — в настройках (···). Перетаскивается мышью.", "PngArt", function(on)
+	addCard(tabs["Разное"] or createTab("Разное", ""), "Картинка на экране", "Любое изображение или GIF на экране: путь/ID, размер, спрайт-лист и кадры GIF — в настройках (···). Перетаскивается мышью.", "PngArt", function(on)
 		pngArt.Visible = on
 	end)
 
@@ -4834,13 +4927,40 @@ local function ClearSightPart1Build()
 		pngArt.Size = UDim2.fromOffset(size, size)
 	end
 
-	-- Опциональная анимация спрайт-листа: столбцы × строк кадров.
+	-- Анимация спрайт-листа (столбцы × строк) либо GIF: список кадров через запятую.
 	-- ImageRectSize/Offset принимают Vector2 в пикселях, не UDim2.
 	local artFrameIdx, artFrameT = 0, 0
+	local artGifRaw, artGifFrames, artGifIdx, artGifT = nil, {}, 0, 0
 	OPUS.tick(function(dt)
+		local gifRaw = tostring(CFG.ArtGifFrames or "")
+		if gifRaw ~= artGifRaw then
+			artGifRaw = gifRaw
+			table.clear(artGifFrames)
+			for part in string.gmatch(gifRaw, "[^,|]+") do
+				local asset = OPUS.resolveAsset(part)
+				if asset then table.insert(artGifFrames, asset) end
+			end
+		end
+		if not CFG.PngArt then
+			pngArt.ImageRectOffset = Vector2.zero
+			pngArt.ImageRectSize = Vector2.zero
+			return
+		end
+		local fps = math.clamp(tonumber(CFG.ArtFps) or 12, 1, 60)
+		if #artGifFrames > 0 then
+			pngArt.ImageRectOffset = Vector2.zero
+			pngArt.ImageRectSize = Vector2.zero
+			artGifT += dt
+			if artGifT >= 1 / fps then
+				artGifT = 0
+				artGifIdx = (artGifIdx % #artGifFrames) + 1
+				pngArt.Image = artGifFrames[artGifIdx]
+			end
+			return
+		end
 		local cols = math.max(1, math.floor(tonumber(CFG.ArtCols) or 1))
 		local rows = math.max(1, math.floor(tonumber(CFG.ArtRows) or 1))
-		if not CFG.PngArt or not CFG.ArtSprite or cols * rows <= 1 then
+		if not CFG.ArtSprite or cols * rows <= 1 then
 			pngArt.ImageRectOffset = Vector2.zero
 			pngArt.ImageRectSize = Vector2.zero
 			return
@@ -4849,7 +4969,6 @@ local function ClearSightPart1Build()
 		local texH = math.max(1, tonumber(CFG.ArtTexH) or 512)
 		local frameW = texW / cols
 		local frameH = texH / rows
-		local fps = math.clamp(tonumber(CFG.ArtFps) or 12, 1, 60)
 		artFrameT += dt
 		if artFrameT >= 1 / fps then
 			artFrameT = 0
@@ -4859,6 +4978,51 @@ local function ClearSightPart1Build()
 			pngArt.ImageRectSize = Vector2.new(frameW, frameH)
 			pngArt.ImageRectOffset = Vector2.new(col * frameW, row * frameH)
 		end
+	end)
+
+	-- Текст песни на экране: строки через «|», смена по интервалу MusicLyricsStep.
+	local songText = Instance.new("TextLabel", gui)
+	songText.Name = "MusicLyricsHud"
+	songText.AnchorPoint = Vector2.new(0.5, 1)
+	songText.Position = UDim2.new(0.5, 0, 1, -104)
+	songText.Size = UDim2.new(0.7, 0, 0, 48)
+	songText.BackgroundTransparency = 1
+	songText.Text = ""
+	songText.TextWrapped = true
+	songText.TextSize = 26
+	songText.Font = Enum.Font.GothamBold
+	songText.Visible = false
+	songText.ZIndex = 60
+	songText.TextColor3 = MAIN_COLOR
+	local songTextStroke = Instance.new("UIStroke", songText)
+	songTextStroke.Thickness = 2
+	songTextStroke.Transparency = 0.2
+	songTextStroke.Color = Color3.fromRGB(0, 0, 0)
+
+	local lyricRaw, lyricLines = nil, {}
+	OPUS.tick(function()
+		local raw = tostring(CFG.MusicLyricsText or "")
+		if raw ~= lyricRaw then
+			lyricRaw = raw
+			table.clear(lyricLines)
+			for part in string.gmatch(raw, "[^|]+") do
+				local line = part:gsub("^%s+", ""):gsub("%s+$", "")
+				if line ~= "" then table.insert(lyricLines, line) end
+			end
+		end
+		local active = CFG.Music and CFG.MusicLyrics and #lyricLines > 0
+			and musicSound.IsPlaying and not OPUS.musicPaused
+		if not active then
+			songText.Visible = false
+			return
+		end
+		local step = math.clamp(tonumber(CFG.MusicLyricsStep) or 3.2, 1, 10)
+		local idx = math.floor((musicSound.TimePosition or 0) / step) % #lyricLines + 1
+		local line = lyricLines[idx]
+		if songText.Text ~= line then songText.Text = line end
+		songText.TextColor3 = getVisualColor(0)
+		songTextStroke.Color = getVisualColor(0.5)
+		songText.Visible = true
 	end)
 
 	-- Плеер музыки на экране: крутящийся кружок-обложка, название, время,
@@ -5008,6 +5172,155 @@ local function ClearSightPart2Build()
 		return w
 	end
 
+	-- Новогодняя шапка: белая опушка, красный конус из сегментов и помпон.
+	-- anchorPart задаёт систему координат, offsetCF — точку и наклон основания.
+	local function buildSantaHat(parent, anchorPart, offsetCF)
+		local white = Color3.fromRGB(248, 248, 252)
+		local red = Color3.fromRGB(198, 34, 46)
+		local base = offsetCF or CFrame.new(0, 0.55, 0)
+
+		local spine = makePart(parent, Vector3.new(0.1, 0.1, 0.1), Enum.Material.SmoothPlastic, white, 1)
+		spine.Name = "SantaHatSpine"
+		weldTo(anchorPart, spine, base * CFrame.Angles(math.rad(14), 0, 0))
+
+		local brim = makePart(parent, Vector3.new(0.3, 1.5, 1.5), Enum.Material.SmoothPlastic, white, 0, Enum.PartType.Cylinder)
+		brim.Name = "SantaHatBrim"
+		weldTo(spine, brim, CFrame.new(0, 0.03, 0) * CFrame.Angles(0, 0, math.rad(90)))
+
+		local segs = {
+			{y = 0.28, d = 1.32, len = 0.5},
+			{y = 0.66, d = 1.06, len = 0.48},
+			{y = 1.00, d = 0.82, len = 0.46},
+			{y = 1.32, d = 0.6, len = 0.44},
+		}
+		for i, spec in ipairs(segs) do
+			local seg = makePart(parent, Vector3.new(spec.len, spec.d, spec.d), Enum.Material.Fabric, red, 0, Enum.PartType.Cylinder)
+			seg.Name = "SantaHatCone"
+			weldTo(spine, seg, CFrame.new(0, spec.y, 0.04 * i)
+				* CFrame.Angles(math.rad(10 + i * 4), 0, math.rad(90)))
+		end
+
+		local pom = makePart(parent, Vector3.new(0.52, 0.52, 0.52), Enum.Material.SmoothPlastic, white, 0, Enum.PartType.Ball)
+		pom.Name = "SantaHatPom"
+		weldTo(spine, pom, CFrame.new(0, 1.62, 0.24))
+	end
+
+	-- Верити: процедурная мини-модель с ушками, светящимися глазами, крылышками,
+	-- хвостом и неоновыми акцентами. Ноги и руки качаются при ходьбе.
+	local verityRig = {}
+	local function buildVerityModel(hrp, folder)
+		table.clear(verityRig)
+		verityRig.walkPhase = 0
+		local rotZ90 = CFrame.Angles(0, 0, math.rad(90))
+		local cream = Color3.fromRGB(244, 240, 232)
+		local soft = Color3.fromRGB(228, 220, 208)
+		local dark = Color3.fromRGB(24, 22, 28)
+
+		local root = makePart(folder, Vector3.new(0.5, 0.5, 0.5), Enum.Material.SmoothPlastic, cream, 1)
+		root.Name = "VerityRoot"
+		root.CFrame = hrp.CFrame
+		weldTo(hrp, root, CFrame.new())
+		verityRig.root = root
+
+		local body = makePart(folder, Vector3.new(2.1, 2.5, 1.6), Enum.Material.SmoothPlastic, cream, 0, Enum.PartType.Ball)
+		body.Name = "VerityBody"
+		weldTo(root, body, CFrame.new(0, -0.1, 0))
+
+		local belly = makePart(folder, Vector3.new(1.35, 1.5, 0.4), Enum.Material.SmoothPlastic, Color3.fromRGB(255, 255, 255), 0.15, Enum.PartType.Ball)
+		weldTo(body, belly, CFrame.new(0, -0.15, -0.72))
+
+		local head = makePart(folder, Vector3.new(1.55, 1.45, 1.4), Enum.Material.SmoothPlastic, cream, 0, Enum.PartType.Ball)
+		head.Name = "VerityHead"
+		weldTo(root, head, CFrame.new(0, 1.3, -0.06))
+
+		local muzzle = makePart(folder, Vector3.new(0.72, 0.5, 0.5), Enum.Material.SmoothPlastic, soft, 0, Enum.PartType.Ball)
+		weldTo(head, muzzle, CFrame.new(0, -0.28, -0.62))
+
+		local nose = makePart(folder, Vector3.new(0.2, 0.16, 0.16), Enum.Material.Neon, dark, 0, Enum.PartType.Ball)
+		weldTo(muzzle, nose, CFrame.new(0, 0.08, -0.26))
+
+		for _, side in ipairs({-1, 1}) do
+			local ear = makePart(folder, Vector3.new(0.42, 0.78, 0.32), Enum.Material.SmoothPlastic, cream, 0)
+			weldTo(head, ear, CFrame.new(side * 0.42, 0.82, 0.02) * CFrame.Angles(0, 0, side * math.rad(-14)))
+			local inner = makePart(folder, Vector3.new(0.2, 0.5, 0.22), Enum.Material.Neon, soft, 0)
+			inner.Name = "PetColored"
+			weldTo(ear, inner, CFrame.new(0, 0.02, -0.1))
+
+			local eye = makePart(folder, Vector3.new(0.3, 0.32, 0.2), Enum.Material.Neon, soft, 0, Enum.PartType.Ball)
+			eye.Name = "PetColored"
+			weldTo(head, eye, CFrame.new(side * 0.35, 0.12, -0.66))
+			local pupil = makePart(folder, Vector3.new(0.13, 0.16, 0.1), Enum.Material.Neon, dark, 0, Enum.PartType.Ball)
+			weldTo(eye, pupil, CFrame.new(0, 0, -0.1))
+
+			local glint = makePart(folder, Vector3.new(0.06, 0.06, 0.05), Enum.Material.Neon, Color3.new(1, 1, 1), 0, Enum.PartType.Ball)
+			weldTo(eye, glint, CFrame.new(0.06, 0.08, -0.14))
+		end
+
+		-- Мини-крылышки: три пера на сторону с неоновой кромкой.
+		for _, side in ipairs({-1, 1}) do
+			for i = 1, 3 do
+				local blade = makePart(folder, Vector3.new(0.08, 0.3, 1.25 - i * 0.2), Enum.Material.SmoothPlastic, soft, 0.1)
+				weldTo(root, blade, CFrame.new(side * (0.55 + i * 0.16), 0.7 - i * 0.16, 0.72)
+					* CFrame.Angles(0, side * math.rad(58), side * math.rad(20 - i * 8)))
+				local tip = makePart(folder, Vector3.new(0.09, 0.09, 1.25 - i * 0.2), Enum.Material.Neon, soft, 0)
+				tip.Name = "PetColored"
+				weldTo(blade, tip, CFrame.new(0, 0.15, 0))
+			end
+		end
+
+		local collar = makePart(folder, Vector3.new(0.22, 1.15, 1.15), Enum.Material.Neon, soft, 0.05, Enum.PartType.Cylinder)
+		collar.Name = "PetColored"
+		weldTo(root, collar, CFrame.new(0, 0.72, -0.02) * rotZ90)
+
+		local gem = makePart(folder, Vector3.new(0.32, 0.32, 0.32), Enum.Material.Neon, soft, 0, Enum.PartType.Ball)
+		gem.Name = "PetColored"
+		weldTo(body, gem, CFrame.new(0, 0.35, -0.82))
+
+		-- Хвост из трёх шаров с неоновым кончиком.
+		local tailBase = makePart(folder, Vector3.new(0.4, 0.4, 0.4), Enum.Material.SmoothPlastic, cream, 0, Enum.PartType.Ball)
+		weldTo(body, tailBase, CFrame.new(0, -0.7, 0.85))
+		local tailMid = makePart(folder, Vector3.new(0.34, 0.34, 0.34), Enum.Material.SmoothPlastic, cream, 0, Enum.PartType.Ball)
+		weldTo(tailBase, tailMid, CFrame.new(0.1, 0.28, 0.28))
+		local tailTip = makePart(folder, Vector3.new(0.3, 0.3, 0.3), Enum.Material.Neon, soft, 0, Enum.PartType.Ball)
+		tailTip.Name = "PetColored"
+		weldTo(tailMid, tailTip, CFrame.new(0.1, 0.24, 0.24))
+
+		local legC1 = (CFrame.new(0, -0.8, 0) * rotZ90):Inverse()
+		local armC1 = (CFrame.new(0, -0.62, 0) * rotZ90):Inverse()
+		verityRig.legBase = {CFrame.new(-0.45, -0.78, 0), CFrame.new(0.45, -0.78, 0)}
+		verityRig.armBase = {
+			CFrame.new(-1.02, 0.72, 0) * CFrame.Angles(0, 0, math.rad(8)),
+			CFrame.new(1.02, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-8)),
+		}
+		local legs, arms = {}, {}
+		for i = 1, 2 do
+			local leg = makePart(folder, Vector3.new(1.6, 0.32, 0.32), Enum.Material.SmoothPlastic, cream, 0, Enum.PartType.Cylinder)
+			legs[i] = weldTo(root, leg, verityRig.legBase[i], legC1)
+			local foot = makePart(folder, Vector3.new(0.48, 0.36, 0.6), Enum.Material.SmoothPlastic, soft, 0, Enum.PartType.Ball)
+			weldTo(leg, foot, CFrame.new(-0.78, 0, -0.12))
+
+			local arm = makePart(folder, Vector3.new(1.24, 0.28, 0.28), Enum.Material.SmoothPlastic, cream, 0, Enum.PartType.Cylinder)
+			arms[i] = weldTo(root, arm, verityRig.armBase[i], armC1)
+			local hand = makePart(folder, Vector3.new(0.36, 0.36, 0.36), Enum.Material.SmoothPlastic, soft, 0, Enum.PartType.Ball)
+			weldTo(arm, hand, CFrame.new(-0.64, 0, 0))
+		end
+		verityRig.legs, verityRig.arms = legs, arms
+	end
+
+	-- Анимация ходьбы Верити: ноги и руки в противофазе, лёгкое покачивание.
+	local function tickVerity(dt, hum)
+		local r = verityRig
+		if not r.root or not r.root.Parent or not r.legs or not r.arms then return end
+		local moving = hum and hum.MoveDirection.Magnitude > 0.1
+		r.walkPhase += dt * (moving and 10 or 2)
+		local amp = moving and math.rad(36) or math.rad(2)
+		local swing = math.sin(r.walkPhase) * amp
+		r.legs[1].C0 = r.legBase[1] * CFrame.Angles(swing, 0, 0)
+		r.legs[2].C0 = r.legBase[2] * CFrame.Angles(-swing, 0, 0)
+		r.arms[1].C0 = r.armBase[1] * CFrame.Angles(-swing * 0.8, 0, 0)
+		r.arms[2].C0 = r.armBase[2] * CFrame.Angles(swing * 0.8, 0, 0)
+	end
+
 	-- Деревянная модель: бревно с лицом, тонкие конечности и бита.
 	-- Удар (ЛКМ / E / F) отбрасывает цель, пока CFG.BatHit включён.
 	local batParts = {}
@@ -5053,6 +5366,9 @@ local function ClearSightPart2Build()
 		local topCap = makePart(folder, Vector3.new(0.08, 1.66, 1.66), Enum.Material.Wood, topCol, 0, Enum.PartType.Cylinder)
 		topCap.Name = "BatCap"
 		weldTo(body, topCap, CFrame.new(1.5, 0, 0))
+		if CFG.BatSantaHat ~= false then
+			buildSantaHat(folder, topCap, CFrame.new(0.06, 0, 0) * CFrame.Angles(0, 0, math.rad(-90)))
+		end
 
 		-- Лицо: глаза, зрачки, блики, брови, нос и рот.
 		for _, side in ipairs({-1, 1}) do
@@ -5465,34 +5781,62 @@ local function ClearSightPart2Build()
 		local wingCol = getVisualColor(0, "WingsColor")
 		local headCol = getVisualColor(0, "HeadgearColor")
 
-		-- А) Крылья Тьмы (Черно-неоновые лезвия)
+		-- А) Крылья Тьмы: два яруса обсидиановых лезвий, неоновая кромка,
+		-- светящиеся узлы у плеч и тёмный дым с кончиков.
 		if CFG.Wings and CFG.WingType == "Тьма" then
+			local obsidian = Color3.fromRGB(14, 10, 18)
 			for _, side in ipairs({-1, 1}) do
-				for i = 1, 7 do
-					local blade = makePart(p2CharFolder, Vector3.new(0.1, 0.38, 3.0 - i * 0.32), Enum.Material.Neon, Color3.fromRGB(18, 12, 25), 0.1)
-					local edge = makePart(p2CharFolder, Vector3.new(0.12, 0.08, 3.0 - i * 0.32), Enum.Material.Neon, wingCol, 0)
-					edge.Name = "WingColored"
-					weldTo(blade, edge, CFrame.new(0, 0.18, 0))
+				local node = makePart(p2CharFolder, Vector3.new(0.55, 0.55, 0.55), Enum.Material.Neon, wingCol, 0.05, Enum.PartType.Ball)
+				node.Name = "WingColored"
+				weldTo(torso, node, CFrame.new(side * 0.55, 1.0, 0.4))
+				local nodeCore = makePart(p2CharFolder, Vector3.new(0.26, 0.26, 0.26), Enum.Material.Neon, Color3.new(1, 1, 1), 0.15, Enum.PartType.Ball)
+				weldTo(node, nodeCore, CFrame.new(0, 0, 0))
 
-					local baseC0 = CFrame.new(side * (0.4 + i * 0.34), 0.85 - i * 0.22, 0.65)
-						* CFrame.Angles(0, side * math.rad(68), side * math.rad(22 - i * 8))
+				for i = 1, 7 do
+					local blade = makePart(p2CharFolder, Vector3.new(0.12, 0.42, 3.1 - i * 0.3), Enum.Material.SmoothPlastic, obsidian, 0.05)
+					local edge = makePart(p2CharFolder, Vector3.new(0.14, 0.09, 3.1 - i * 0.3), Enum.Material.Neon, wingCol, 0)
+					edge.Name = "WingColored"
+					weldTo(blade, edge, CFrame.new(0, 0.2, 0))
+					local baseC0 = CFrame.new(side * (0.4 + i * 0.34), 0.9 - i * 0.2, 0.68)
+						* CFrame.Angles(0, side * math.rad(68), side * math.rad(24 - i * 7))
 					local w = weldTo(torso, blade, baseC0)
 					table.insert(p2WingMotors, {weld = w, base = baseC0, side = side, idx = i})
-				end
-			end
-		end
 
-		-- Б) Переработанные Крылья Света (Сияющие золотисто-белые лучи)
-		if CFG.Wings and CFG.WingType == "Свет" then
-			for _, side in ipairs({-1, 1}) do
-				local core = makePart(p2CharFolder, Vector3.new(0.35, 0.35, 0.35), Enum.Material.Neon, Color3.fromRGB(255, 250, 220), 0.1, Enum.PartType.Ball)
-				weldTo(torso, core, CFrame.new(side * 0.75, 0.4, 0.6))
-				for i = 1, 8 do
-					local ray = makePart(p2CharFolder, Vector3.new(0.06, 0.22, 3.3 - i * 0.3), Enum.Material.Neon, Color3.fromRGB(255, 245, 200), 0.05)
-					local baseC0 = CFrame.new(side * (0.5 + i * 0.3), 1.0 - i * 0.2, 0.6)
-						* CFrame.Angles(0, side * math.rad(72), side * math.rad(28 - i * 7))
-					local w = weldTo(torso, ray, baseC0)
-					table.insert(p2WingMotors, {weld = w, base = baseC0, side = side, idx = i})
+					if i == 7 then
+						local smoke = Instance.new("ParticleEmitter", blade)
+						smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+						smoke.Rate = 9
+						smoke.Lifetime = NumberRange.new(0.7, 1.4)
+						smoke.Speed = NumberRange.new(0.3, 1.1)
+						smoke.SpreadAngle = Vector2.new(30, 30)
+						smoke.LightEmission = 0.15
+						smoke.Size = NumberSequence.new(0.8, 2.2)
+						smoke.Transparency = NumberSequence.new(0.55, 1)
+						smoke.Color = ColorSequence.new(obsidian, Color3.fromRGB(48, 34, 66))
+
+						local embers = Instance.new("ParticleEmitter", blade)
+						embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+						embers.Rate = 14
+						embers.Lifetime = NumberRange.new(0.5, 1)
+						embers.Speed = NumberRange.new(0.5, 2)
+						embers.SpreadAngle = Vector2.new(45, 45)
+						embers.LightEmission = 1
+						embers.Size = NumberSequence.new(0.28)
+						embers.Transparency = NumberSequence.new(0.1, 1)
+						embers.Color = ColorSequence.new(wingCol)
+					end
+				end
+
+				-- Второй ярус: короткие лезвия ниже и ближе к спине.
+				for i = 1, 5 do
+					local blade = makePart(p2CharFolder, Vector3.new(0.1, 0.3, 1.95 - i * 0.22), Enum.Material.SmoothPlastic, obsidian, 0.15)
+					local edge = makePart(p2CharFolder, Vector3.new(0.11, 0.07, 1.95 - i * 0.22), Enum.Material.Neon, wingCol, 0.1)
+					edge.Name = "WingColored"
+					weldTo(blade, edge, CFrame.new(0, 0.14, 0))
+					local baseC0 = CFrame.new(side * (0.42 + i * 0.3), 0.35 - i * 0.14, 0.78)
+						* CFrame.Angles(0, side * math.rad(58), side * math.rad(8 - i * 6))
+					local w = weldTo(torso, blade, baseC0)
+					table.insert(p2WingMotors, {weld = w, base = baseC0, side = side, idx = i + 10})
 				end
 			end
 		end
@@ -5527,7 +5871,12 @@ local function ClearSightPart2Build()
 			end
 		end
 
-		-- Д) Hat: Рога
+		-- Д) Hat: Новогодняя шапка
+		if CFG.Headgear and CFG.HeadType == "Новогодняя шапка" then
+			buildSantaHat(p2CharFolder, head, CFrame.new(0, 0.62, 0.02))
+		end
+
+		-- Е) Hat: Рога
 		if CFG.Headgear and CFG.HeadType == "Рога" then
 			for _, side in ipairs({-1, 1}) do
 				for seg = 1, 5 do
@@ -5542,7 +5891,7 @@ local function ClearSightPart2Build()
 			end
 		end
 
-		-- Е) Скин-чейнджер: Headless + Korblox
+		-- Ж) Скин-чейнджер: Headless + Korblox
 		if CFG.HeadlessKorblox then
 			savedLimbState[head] = head.Transparency
 			head.Transparency = 1
@@ -5567,7 +5916,7 @@ local function ClearSightPart2Build()
 			end
 		end
 
-		-- Ж) Custom Model (Картофель или Бревно)
+		-- З) Custom Model (Картофель, Бревно или Верити)
 		if CFG.CustomModel then
 			for _, d in ipairs(char:GetDescendants()) do
 				if (d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" and not d:IsDescendantOf(p2CharFolder)) or d:IsA("Decal") then
@@ -5579,6 +5928,8 @@ local function ClearSightPart2Build()
 			if CFG.ModelType == "Бревно" then
 				buildBat(hrp, p2CharFolder)
 				attachBatFling(char, hrp)
+			elseif CFG.ModelType == "Верити" then
+				buildVerityModel(hrp, p2CharFolder)
 			else
 				local modelBody = makePart(p2CharFolder, Vector3.new(3.2, 4.2, 2.8), Enum.Material.SmoothPlastic, Color3.fromRGB(198, 152, 92), 0, Enum.PartType.Ball)
 				weldTo(hrp, modelBody, CFrame.new(0, 0, 0))
@@ -5651,6 +6002,36 @@ local function ClearSightPart2Build()
 		p.Transparency = 1
 	end
 
+	-- Питомец «Верити»: корпус, голова с ушками, глаза, мини-крылья, хвост, акцент.
+	local verityFolder = Instance.new("Folder", vFolder)
+	verityFolder.Name = "ClearSightVerityPet"
+	local verityPetParts = {}
+	local function addVerityPetPart(size, off, shape, fixedColor)
+		local p = Instance.new("Part", verityFolder)
+		if shape then p.Shape = shape end
+		p.Size = size
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+		p.CastShadow = false
+		p.Material = Enum.Material.Neon
+		p.Transparency = 1
+		table.insert(verityPetParts, {part = p, off = off, fixed = fixedColor})
+		return p
+	end
+	local vWhite = Color3.fromRGB(250, 250, 255)
+	addVerityPetPart(Vector3.new(0.95, 0.85, 1.2), CFrame.new(0, 0, 0), Enum.PartType.Ball)
+	addVerityPetPart(Vector3.new(0.78, 0.72, 0.72), CFrame.new(0, 0.55, -0.35), Enum.PartType.Ball)
+	addVerityPetPart(Vector3.new(0.16, 0.62, 0.22), CFrame.new(-0.22, 1.02, -0.32) * CFrame.Angles(math.rad(-12), 0, math.rad(9)))
+	addVerityPetPart(Vector3.new(0.16, 0.62, 0.22), CFrame.new(0.22, 1.02, -0.32) * CFrame.Angles(math.rad(-12), 0, math.rad(-9)))
+	addVerityPetPart(Vector3.new(0.1, 0.34, 0.12), CFrame.new(-0.22, 1.0, -0.4) * CFrame.Angles(math.rad(-12), 0, math.rad(9)))
+	addVerityPetPart(Vector3.new(0.1, 0.34, 0.12), CFrame.new(0.22, 1.0, -0.4) * CFrame.Angles(math.rad(-12), 0, math.rad(-9)))
+	addVerityPetPart(Vector3.new(0.16, 0.18, 0.12), CFrame.new(-0.16, 0.62, -0.68), Enum.PartType.Ball, vWhite)
+	addVerityPetPart(Vector3.new(0.16, 0.18, 0.12), CFrame.new(0.16, 0.62, -0.68), Enum.PartType.Ball, vWhite)
+	addVerityPetPart(Vector3.new(0.06, 0.34, 0.9), CFrame.new(-0.5, 0.32, 0.58) * CFrame.Angles(0, math.rad(52), math.rad(22)))
+	addVerityPetPart(Vector3.new(0.06, 0.34, 0.9), CFrame.new(0.5, 0.32, 0.58) * CFrame.Angles(0, math.rad(-52), math.rad(-22)))
+	addVerityPetPart(Vector3.new(0.28, 0.28, 0.28), CFrame.new(0, 0.05, 0.66), Enum.PartType.Ball)
+	addVerityPetPart(Vector3.new(0.22, 0.22, 0.22), CFrame.new(0.08, 0.28, 0.82), Enum.PartType.Ball)
+	addVerityPetPart(Vector3.new(0.06, 0.86, 0.86), CFrame.new(0, 0.26, -0.12) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+
 	-- 3. СКИН-ЧЕЙНДЖЕР: КРАЖА СКИНА У ИГРОКОВ НА СЕРВЕРЕ
 	local function stealPlayerSkin(onlyPlr)
 		local char = player.Character
@@ -5695,7 +6076,7 @@ local function ClearSightPart2Build()
 	-- Добавление карточек во вкладку «Персонаж»
 	addCard(tabChar, "Stand", "Виртуальный персонаж-защитник позади вас.", "Stand", buildStand)
 	addCard(tabChar, "Headless + Korblox", "Скрывает голову и заменяет правую ногу на Korblox.", "HeadlessKorblox", rebuildPart2Char)
-	addCard(tabChar, "Кастомная модель", "Заменяет модель персонажа на картофель или деревянную фигуру с битой. Модель бьётся — флингует других игроков.", "CustomModel", rebuildPart2Char)
+	addCard(tabChar, "Кастомная модель", "Заменяет модель персонажа на картофель, деревянную фигуру с битой (и новогодней шапкой) или Верити. Бревно бьётся — флингует других игроков.", "CustomModel", rebuildPart2Char)
 
 	CFG.StealSkinBtn = false
 	addCard(tabChar, "Украсть скин игрока", "Копирует одежду и цвета случайного игрока на сервере.", "StealSkinBtn", function(on)
@@ -5742,6 +6123,8 @@ local function ClearSightPart2Build()
 	local standCF = CFrame.new()
 	local bunnyPos = Vector3.zero
 	local bunnyWasVisible = false
+	local verityPos = Vector3.zero
+	local verityWasVisible = false
 
 	OPUS.tick(function(dt)
 		if not isAlive then return end
@@ -5760,6 +6143,8 @@ local function ClearSightPart2Build()
 						obj.Color = wingCol
 					elseif obj.Name == "HeadColored" then
 						obj.Color = headCol
+					elseif obj.Name == "PetColored" then
+						obj.Color = petCol
 					end
 				end
 			end
@@ -5770,10 +6155,13 @@ local function ClearSightPart2Build()
 				end
 			end
 
-			-- Анимация деревянной модели: ноги, руки и бита.
+			-- Анимация кастомных моделей: бревно (бита) и Верити (ходьба).
 			if CFG.CustomModel and CFG.ModelType == "Бревно" then
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				tickBat(dt, hum)
+			elseif CFG.CustomModel and CFG.ModelType == "Верити" then
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				tickVerity(dt, hum)
 			end
 		end
 
@@ -5787,6 +6175,31 @@ local function ClearSightPart2Build()
 				sp.part.CFrame = standCF * sp.offset
 				sp.part.Color = standCol
 			end
+		end
+
+		-- Анимация питомца «Верити»: левитация, поворот по движению.
+		if CFG.Pets and CFG.PetType == "Верити" and hrp then
+			verityWasVisible = true
+			local targetPos = hrp.CFrame:PointToWorldSpace(Vector3.new(2.8, 0.6, 1.4))
+			if (targetPos - verityPos).Magnitude > 50 then
+				verityPos = targetPos
+			else
+				verityPos = verityPos:Lerp(targetPos, math.clamp(dt * 6, 0, 1))
+			end
+			local bob = math.sin(now * 3.2) * 0.28
+			local moveDir = (hrp.AssemblyLinearVelocity.Magnitude > 1) and hrp.AssemblyLinearVelocity
+				or hrp.CFrame.LookVector
+			local face = Vector3.new(moveDir.X, 0, moveDir.Z)
+			if face.Magnitude < 0.05 then face = hrp.CFrame.LookVector end
+			local vCF = CFrame.lookAt(verityPos + Vector3.new(0, bob, 0), verityPos + face.Unit * 2 + Vector3.new(0, bob, 0))
+			for _, entry in ipairs(verityPetParts) do
+				entry.part.CFrame = vCF * entry.off
+				entry.part.Color = entry.fixed or petCol
+				entry.part.Transparency = 0.05
+			end
+		elseif verityWasVisible then
+			verityWasVisible = false
+			for _, entry in ipairs(verityPetParts) do entry.part.Transparency = 1 end
 		end
 
 		-- Анимация Зайца
@@ -5873,11 +6286,11 @@ ClearSightPart2Build()
 local function ClearSightPart3Build()
 	if CFG.AuraSpiral or CFG.AuraEnergy or CFG.AuraOreon then
 		CFG.Aura = true
-		CFG.AuraType = CFG.AuraEnergy and "Энергия" or (CFG.AuraOreon and "Ореон" or "Спираль")
+		CFG.AuraType = CFG.AuraOreon and "Ореон" or "Flame Aura"
 		CFG.AuraSpiral, CFG.AuraEnergy, CFG.AuraOreon = false, false, false
 	end
 	CFG.Aura = CFG.Aura or false
-	CFG.AuraType = CFG.AuraType or "Спираль"
+	CFG.AuraType = CFG.AuraType or "Flame Aura"
 	CFG.TrailType = CFG.TrailType or "Неон"
 	CFG.JumpCircleType = CFG.JumpCircleType or "Двойные"
 	CFG.LimbFlow = CFG.LimbFlow or false
@@ -5900,16 +6313,13 @@ local function ClearSightPart3Build()
 		return p
 	end
 
-	-- 1. AURA «СПИРАЛЬ» (Переделанная двойная ДНК-спираль с перемычками)
-	local HELIX_COUNT = 20
-	local helixA, helixB, helixRungs = {}, {}, {}
-	for i = 1, HELIX_COUNT do
-		helixA[i] = newFxPart(Vector3.new(0.12, 0.12, 0.5))
-		helixB[i] = newFxPart(Vector3.new(0.12, 0.12, 0.5))
+	-- 1. AURA «FLAME AURA»: вращающееся кольцо неоновых языков пламени у ног.
+	local FLAME_RING_COUNT = 14
+	local flameRing = {}
+	for i = 1, FLAME_RING_COUNT do
+		flameRing[i] = newFxPart(Vector3.new(0.34, 0.7, 0.34))
 	end
-	for i = 1, 7 do
-		helixRungs[i] = newFxPart(Vector3.new(0.06, 0.06, 3.2))
-	end
+	local flameCore = newFxPart(Vector3.new(0.6, 0.5, 0.6), Enum.PartType.Ball)
 
 	-- 2. AURA «ОРЕОН» (Созвездие из 8 звезд и соединяющих линий вокруг игрока)
 	local OREON_COUNT = 8
@@ -5928,7 +6338,18 @@ local function ClearSightPart3Build()
 	local bottomDisk = newFxPart(Vector3.new(0.04, 6.2, 6.2), Enum.PartType.Cylinder)
 	local bottomPos = Vector3.zero
 
-	-- 4. AURA «ЭНЕРГИЯ», TRAIL «ДЫМ» И «ПОТОК» (Линии от рук и ног)
+	-- «Снежинка» под ногами: 6 лучей, 12 ответвлений и центральный шестигранник.
+	local snowRays, snowBranches = {}, {}
+	for i = 1, 6 do
+		snowRays[i] = newFxPart(Vector3.new(0.16, 0.05, 1))
+	end
+	for i = 1, 12 do
+		snowBranches[i] = newFxPart(Vector3.new(0.12, 0.04, 1))
+	end
+	local snowCore = newFxPart(Vector3.new(0.05, 1.2, 1.2), Enum.PartType.Cylinder)
+	local snowPos = Vector3.zero
+
+	-- 4. FLAME EMITTERS, TRAIL «ДЫМ» И «ПОТОК» (Линии от рук и ног)
 	local charFxObjects = {}
 	local function clearCharP3FX()
 		for _, obj in ipairs(charFxObjects) do
@@ -5947,29 +6368,44 @@ local function ClearSightPart3Build()
 		local auraCol = getVisualColor(0, "AuraColor")
 		local trailCol = getVisualColor(0, "TrailColor")
 
-		-- Аура «Энергия» (пламя и искры вокруг частей тела)
-		if CFG.Aura and CFG.AuraType == "Энергия" then
+		-- Flame Aura: поднимающиеся языки пламени и искры вокруг частей тела.
+		if CFG.Aura and CFG.AuraType == "Flame Aura" then
+			local speedMul = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local scaleMul = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
 			for _, part in ipairs(char:GetChildren()) do
 				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
 					local flame = Instance.new("ParticleEmitter", part)
-					flame.Name = "ClearSightEnergyEmitter"
+					flame.Name = "ClearSightFlameEmitter"
 					flame.Texture = "rbxasset://textures/particles/fire_main.dds"
-					flame.Rate = 18 * ((CFG.AuraSpeed or 100) / 100)
-					flame.Lifetime = NumberRange.new(0.35, 0.55)
-					flame.Speed = NumberRange.new(1.5, 3)
-					flame.Acceleration = Vector3.new(0, 5, 0)
-					flame.SpreadAngle = Vector2.new(25, 25)
+					flame.Rate = 20 * speedMul
+					flame.Lifetime = NumberRange.new(0.4, 0.8)
+					flame.Speed = NumberRange.new(1.6 * speedMul, 3.2 * speedMul)
+					flame.Acceleration = Vector3.new(0, 7, 0)
+					flame.SpreadAngle = Vector2.new(22, 22)
 					flame.LightEmission = 1
 					flame.Size = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, 0.2),
-						NumberSequenceKeypoint.new(0.3, 0.75),
+						NumberSequenceKeypoint.new(0, 0.25 * scaleMul),
+						NumberSequenceKeypoint.new(0.35, 0.9 * scaleMul),
 						NumberSequenceKeypoint.new(1, 0),
 					})
-					flame.Transparency = NumberSequence.new(0.35, 1)
+					flame.Transparency = NumberSequence.new(0.3, 1)
 					flame.Color = ColorSequence.new(auraCol)
 					table.insert(charFxObjects, flame)
 				end
 			end
+			local sparks = Instance.new("ParticleEmitter", hrp)
+			sparks.Name = "ClearSightFlameSparks"
+			sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			sparks.Rate = 26 * speedMul
+			sparks.Lifetime = NumberRange.new(0.6, 1.2)
+			sparks.Speed = NumberRange.new(2, 5)
+			sparks.Acceleration = Vector3.new(0, 3, 0)
+			sparks.SpreadAngle = Vector2.new(70, 70)
+			sparks.LightEmission = 1
+			sparks.Size = NumberSequence.new(0.42 * scaleMul)
+			sparks.Transparency = NumberSequence.new(0.1, 1)
+			sparks.Color = ColorSequence.new(auraCol, getVisualColor(0.4, "AuraColor"))
+			table.insert(charFxObjects, sparks)
 		end
 
 		-- Trail «Дым»
@@ -6058,31 +6494,47 @@ local function ClearSightPart3Build()
 	end
 
 	local function spawnCrystalShard(hrp, col)
-		for i = 1, 2 do
-			local shard = Instance.new("Part", p3Folder)
-			local thickness = 0.22 + (i == 1 and 0.12 or 0)
-			shard.Size = Vector3.new(thickness, 0.65 + i * 0.15, thickness)
-			shard.Anchored = true
-			shard.CanCollide = false
-			shard.CanQuery = false
-			shard.CanTouch = false
-			shard.CastShadow = false
-			shard.Material = Enum.Material.Neon
-			shard.Color = (i == 1) and col or getVisualColor(0.35, "TrailColor")
-			shard.Transparency = i == 1 and 0.05 or 0.25
+		local life = math.clamp(tonumber(CFG.TrailLife) or 0.9, 0.3, 3)
+		local col2 = getVisualColor(0.35, "TrailColor")
+		local base = hrp.CFrame
+		local spin = math.rad(math.random(160, 280))
 
-			local spread = (math.random() - 0.5) * (2.2 + i * 0.6)
-			local offset = Vector3.new(spread, (math.random() - 0.5) * 1.6, 1.4)
-			local startPos = hrp.CFrame:PointToWorldSpace(offset)
-			shard.CFrame = CFrame.new(startPos) * CFrame.Angles(math.rad(35), math.rad(math.random(0, 360)), math.rad(35))
+		-- Основной заострённый осколок: поднимается, вращается и тает.
+		local main = Instance.new("Part", p3Folder)
+		main.Size = Vector3.new(0.34, 1.25, 0.34)
+		main.Anchored, main.CanCollide, main.CanQuery = true, false, false
+		main.CanTouch, main.CastShadow = false, false
+		main.Material = Enum.Material.Neon
+		main.Color = col
+		main.Transparency = 0.05
+		local startPos = base:PointToWorldSpace(Vector3.new((math.random() - 0.5) * 2.2, (math.random() - 0.5) * 1.4, 1.5))
+		main.CFrame = CFrame.new(startPos) * CFrame.Angles(math.rad(math.random(-40, 40)), math.rad(math.random(0, 360)), math.rad(math.random(-40, 40)))
+		TweenService:Create(main, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.05, 1.9, 0.05),
+			CFrame = main.CFrame * CFrame.new(0, 1.1, 0) * CFrame.Angles(0, spin, 0),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(main, life + 0.1)
 
-			local spin = math.rad(math.random(140, 260)) * (i == 1 and 1 or -1)
-			TweenService:Create(shard, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = Vector3.new(0.04, 0.12, 0.04),
-				CFrame = shard.CFrame * CFrame.new(offset.X * 0.25, 1.4, 0) * CFrame.Angles(0, spin, 0),
+		-- Мелкие искры-осколки вокруг, разлетаются и крутятся.
+		for i = 1, 3 do
+			local spark = Instance.new("Part", p3Folder)
+			local s = 0.09 + math.random() * 0.1
+			spark.Size = Vector3.new(s, s * 2.1, s)
+			spark.Anchored, spark.CanCollide, spark.CanQuery = true, false, false
+			spark.CanTouch, spark.CastShadow = false, false
+			spark.Material = Enum.Material.Neon
+			spark.Color = (i % 2 == 0) and col2 or col
+			spark.Transparency = 0.1
+			local off = Vector3.new((math.random() - 0.5) * 2.6, (math.random() - 0.4) * 1.4, 1.2 + math.random() * 0.8)
+			spark.CFrame = CFrame.new(base:PointToWorldSpace(off))
+				* CFrame.Angles(math.rad(math.random(-50, 50)), math.rad(math.random(0, 360)), math.rad(math.random(-50, 50)))
+			TweenService:Create(spark, TweenInfo.new(life * 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = spark.CFrame * CFrame.new(off.X * 0.4, 0.8 + math.random() * 0.8, 0)
+					* CFrame.Angles(0, spin * (i % 2 == 0 and -1 or 1), 0),
 				Transparency = 1,
 			}):Play()
-			Debris:AddItem(shard, 0.75)
+			Debris:AddItem(spark, life * 0.7 + 0.05)
 		end
 	end
 
@@ -6171,12 +6623,12 @@ local function ClearSightPart3Build()
 	end)
 
 	-- Добавление карточек в меню
-	addCard(tabChar, "Аура", "Спираль, энергия, Ореон, кристаллы, энергосфера или орбы — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
+	addCard(tabChar, "Аура", "Flame Aura, Ореон, кристаллы, энергосфера или орбы — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
 	addCard(tabChar, "Поток", "Энергетические линии, идущие от рук и ног.", "LimbFlow", rebuildCharP3FX)
-	addCard(tabChar, "Эффекты под ногами", "Кольцо или пульс земли — тип выбирается в настройках.", "BottomCircle")
+	addCard(tabChar, "Эффекты под ногами", "Кольцо, пульс земли или снежинка — тип выбирается в настройках.", "BottomCircle")
 
 	-- Цикл рендера Части 3 (с защитой от лишних записей при выключенных модулях)
-	local p3Active = {spiral = false, oreon = false, bottom = false}
+	local p3Active = {flame = false, oreon = false, bottom = false, snow = false}
 
 	OPUS.tick(function(dt)
 		if not isAlive then return end
@@ -6195,8 +6647,8 @@ local function ClearSightPart3Build()
 		if #charFxObjects > 0 then
 			for _, obj in ipairs(charFxObjects) do
 				if obj and obj.Parent and (obj:IsA("ParticleEmitter") or obj:IsA("Trail")) then
-					-- Пламя «Энергии» — свой цвет ауры, остальное — шлейфы/поток.
-					if obj.Name == "ClearSightEnergyEmitter" then
+					-- Пламя Flame Aura — свой цвет ауры, остальное — шлейфы/поток.
+					if obj.Name == "ClearSightFlameEmitter" or obj.Name == "ClearSightFlameSparks" then
 						obj.Color = ColorSequence.new(auraCol)
 					else
 						obj.Color = ColorSequence.new(trailCol, trailCol2)
@@ -6205,52 +6657,31 @@ local function ClearSightPart3Build()
 			end
 		end
 
-		-- 1. Аура «Спираль»
-		if CFG.Aura and CFG.AuraType == "Спираль" and hrp then
-			p3Active.spiral = true
+		-- 1. Flame Aura: вращающееся огненное кольцо у ног.
+		if CFG.Aura and CFG.AuraType == "Flame Aura" and hrp then
+			p3Active.flame = true
 			local center = hrp.Position
-			local feetY = center.Y - 2.8
-			local height = 5.2 * ((CFG.AuraScale or 100) / 100)
-			local radius = 2.1 * ((CFG.AuraScale or 100) / 100)
-			local phase = now * 2.4 * ((CFG.AuraSpeed or 100) / 100)
-
-			local function getHelixPt(h, strandOffset)
-				local ang = h * math.pi * 4 - phase + strandOffset
-				return Vector3.new(center.X + math.cos(ang) * radius, feetY + h * height, center.Z + math.sin(ang) * radius)
+			local scale = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
+			local speed = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local radius = 2.0 * scale
+			for i, tongue in ipairs(flameRing) do
+				local ang = (i - 1) / #flameRing * math.pi * 2 + now * 1.9 * speed
+				local h = 0.7 + math.sin(now * 4.4 + i * 0.9) * 0.35
+				tongue.Size = Vector3.new(0.34 * scale, h * scale, 0.34 * scale)
+				tongue.CFrame = CFrame.new(center + Vector3.new(math.cos(ang) * radius, -2.55 + h * 0.5, math.sin(ang) * radius))
+					* CFrame.Angles(math.rad(-16), -ang, math.rad(10))
+				tongue.Color = (i % 2 == 0) and auraCol or auraCol2
+				tongue.Transparency = 0.12
 			end
-
-			for i = 1, HELIX_COUNT do
-				local h0 = (i - 1) / HELIX_COUNT
-				local h1 = i / HELIX_COUNT
-				local a1, a2 = getHelixPt(h0, 0), getHelixPt(h1, 0)
-				local b1, b2 = getHelixPt(h0, math.pi), getHelixPt(h1, math.pi)
-
-				helixA[i].Size = Vector3.new(0.11, 0.11, (a2 - a1).Magnitude + 0.05)
-				helixA[i].CFrame = CFrame.lookAt((a1 + a2) / 2, a2)
-				helixA[i].Color = auraCol
-				helixA[i].Transparency = 0.1
-
-				helixB[i].Size = Vector3.new(0.11, 0.11, (b2 - b1).Magnitude + 0.05)
-				helixB[i].CFrame = CFrame.lookAt((b1 + b2) / 2, b2)
-				helixB[i].Color = auraCol2
-				helixB[i].Transparency = 0.1
-			end
-
-			for i, rung in ipairs(helixRungs) do
-				local h = (i - 0.5) / #helixRungs
-				local pA, pB = getHelixPt(h, 0), getHelixPt(h, math.pi)
-				rung.Size = Vector3.new(0.05, 0.05, (pB - pA).Magnitude)
-				rung.CFrame = CFrame.lookAt((pA + pB) / 2, pB)
-				rung.Color = auraCol
-				rung.Transparency = 0.45
-			end
-		elseif p3Active.spiral then
-			p3Active.spiral = false
-			for i = 1, HELIX_COUNT do
-				helixA[i].Transparency = 1
-				helixB[i].Transparency = 1
-			end
-			for _, rung in ipairs(helixRungs) do rung.Transparency = 1 end
+			local coreD = 0.9 * scale
+			flameCore.Size = Vector3.new(coreD, coreD * 0.6, coreD)
+			flameCore.CFrame = CFrame.new(center + Vector3.new(0, -2.62, 0))
+			flameCore.Color = auraCol2
+			flameCore.Transparency = 0.72
+		elseif p3Active.flame then
+			p3Active.flame = false
+			for _, tongue in ipairs(flameRing) do tongue.Transparency = 1 end
+			flameCore.Transparency = 1
 		end
 
 		-- 2. Аура «Ореон»
@@ -6312,6 +6743,50 @@ local function ClearSightPart3Build()
 			p3Active.bottom = false
 			for _, seg in ipairs(bottomRing) do seg.Transparency = 1 end
 			bottomDisk.Transparency = 1
+		end
+
+		-- 3.1 Bottom «Снежинка»: вращающаяся плоская снежинка под ногами.
+		if CFG.BottomCircle and CFG.BottomType == "Снежинка" and hrp then
+			p3Active.snow = true
+			local targetGround = Vector3.new(hrp.Position.X, hrp.Position.Y - 2.92, hrp.Position.Z)
+			if (targetGround - snowPos).Magnitude > 40 then
+				snowPos = targetGround
+			else
+				snowPos = snowPos:Lerp(targetGround, math.clamp(dt * 14, 0, 1))
+			end
+			local scale = math.clamp((CFG.VfxScale or 100) / 100, 0.5, 2)
+			local rot = now * 0.55
+			local base = CFrame.new(snowPos)
+			local rayLen = 2.9 * scale
+			for i, ray in ipairs(snowRays) do
+				local ang = (i - 1) / 6 * math.pi * 2 + rot
+				ray.Size = Vector3.new(0.16 * scale, 0.05, rayLen)
+				ray.CFrame = base * CFrame.Angles(0, ang, 0)
+					* CFrame.new(rayLen / 2, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+				ray.Color = bottomCol
+				ray.Transparency = 0.08
+				for b = 1, 2 do
+					local branch = snowBranches[(i - 1) * 2 + b]
+					local tilt = (b == 1 and 1 or -1) * math.rad(46)
+					local r = 1.65 * scale
+					local len = 0.9 * scale
+					branch.Size = Vector3.new(0.12 * scale, 0.04, len)
+					branch.CFrame = base * CFrame.Angles(0, ang, 0)
+						* CFrame.new(r, 0, 0) * CFrame.Angles(0, math.pi / 2 - tilt, 0)
+					branch.Color = bottomCol2
+					branch.Transparency = 0.12
+				end
+			end
+			local coreD = 1.2 * scale
+			snowCore.Size = Vector3.new(0.05, coreD, coreD)
+			snowCore.CFrame = base * CFrame.Angles(0, rot, math.rad(90))
+			snowCore.Color = bottomCol
+			snowCore.Transparency = 0.05
+		elseif p3Active.snow then
+			p3Active.snow = false
+			for _, p in ipairs(snowRays) do p.Transparency = 1 end
+			for _, p in ipairs(snowBranches) do p.Transparency = 1 end
+			snowCore.Transparency = 1
 		end
 
 		-- 4. Спавн Trail «Силуэт» и «Кристаллы» при движении
@@ -7533,7 +8008,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 
 	addCard(tabMisc, "Звуки меню", "Щелчки при нажатиях карточек. Пресет, громкость и свой звук — в настройках (···).", "MenuSounds", function() end)
 
-	addCard(tabMisc, "Музыка", "Фоновый трек или плейлист (через запятую). Плеер на экране перетаскивается: пропуск и пауза прямо на нём, остальное — в настройках (···).", "Music", function()
+	addCard(tabMisc, "Музыка", "Фоновый трек или плейлист (через запятую). Плеер на экране перетаскивается, текст песни выводится снизу — строки, интервал и включение в настройках (···).", "Music", function()
 		if OPUS.applyMusic then OPUS.applyMusic() end
 	end)
 
@@ -8001,11 +8476,11 @@ local function ClearSightPart6Build()
 	local jobKey16 = (tostring(game.JobId):gsub("[^%w]", "")):sub(1, 16)
 	local roomId = string.format("%d_%s", game.PlaceId, jobKey16)
 
-	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол"}
-	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}
+	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}
+	local WING_LIST = {"Ангел", "Тьма", "Демон", "Плащ света"}
 	local TRAIL_LIST = {"Неон", "Силуэт", "Дым", "Кристаллы"}
-	local PET_LIST = {"Смайлик", "Заяц"}
-	local AURA_LIST = {"Спираль", "Энергия", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}
+	local PET_LIST = {"Смайлик", "Заяц", "Верити"}
+	local AURA_LIST = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}
 
 	local function listIndex(list, value)
 		for i = 1, #list do
@@ -8144,6 +8619,20 @@ local function ClearSightPart6Build()
 			-- Ореол: два покачивающихся кольца над головой.
 			syncPart(holder, head, Vector3.new(0.06, 3.4, 3.4), col, CFrame.new(0, 1.6, 0) * CFrame.Angles(math.rad(12), 0, math.rad(90)), Enum.PartType.Cylinder, 0.12)
 			syncPart(holder, head, Vector3.new(0.04, 2.2, 2.2), SECOND_COLOR, CFrame.new(0, 1.44, 0) * CFrame.Angles(math.rad(-10), 0, math.rad(90)), Enum.PartType.Cylinder, 0.3)
+		elseif t == 6 then
+			-- Новогодняя шапка: опушка, красные сегменты и помпон.
+			local white = Color3.fromRGB(248, 248, 252)
+			local red = Color3.fromRGB(198, 34, 46)
+			syncPart(holder, head, Vector3.new(0.28, 1.5, 1.5), white,
+				CFrame.new(0, 0.68, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			for i = 1, 4 do
+				local d = 1.3 - i * 0.2
+				syncPart(holder, head, Vector3.new(0.46, d, d), red,
+					CFrame.new(0, 0.88 + i * 0.28, 0.05 * i) * CFrame.Angles(math.rad(8 + i * 4), 0, math.rad(90)),
+					Enum.PartType.Cylinder)
+			end
+			syncPart(holder, head, Vector3.new(0.5, 0.5, 0.5), white,
+				CFrame.new(0, 2.2, 0.26), Enum.PartType.Ball)
 		else
 			for _, side in ipairs({-1, 1}) do
 				for seg = 1, 5 do
@@ -8179,17 +8668,7 @@ local function ClearSightPart6Build()
 						* CFrame.Angles(0, side * math.rad(68), side * math.rad(22 - i * 8)))
 				end
 			end
-		elseif t == 3 then
-			for _, side in ipairs({-1, 1}) do
-				syncPart(holder, torso, Vector3.new(0.35, 0.35, 0.35), Color3.fromRGB(255, 250, 220),
-					CFrame.new(side * 0.75, 0.4, 0.6), Enum.PartType.Ball, 0.1)
-				for i = 1, 8 do
-					syncPart(holder, torso, Vector3.new(0.06, 0.22, 3.3 - i * 0.3), Color3.fromRGB(255, 245, 200),
-						CFrame.new(side * (0.5 + i * 0.3), 1.0 - i * 0.2, 0.6)
-						* CFrame.Angles(0, side * math.rad(72), side * math.rad(28 - i * 7)), nil, 0.05)
-				end
-			end
-		elseif t == 5 then
+		elseif t == 4 then
 			-- Плащ света: вертикальные полосы за спиной.
 			for i = 1, 6 do
 				local wave = math.sin(i * 0.8) * 0.12
@@ -8262,33 +8741,40 @@ local function ClearSightPart6Build()
 			for _, side in ipairs({-1, 1}) do
 				syncPart(holder, ball, Vector3.new(0.1, 0.5, 1.2), Color3.new(1, 1, 1), CFrame.new(side * 1.1, 0.2, 0), nil, 0.1)
 			end
-		else
+		elseif st.petType ~= 3 then
 			local body = syncPart(holder, hrp, Vector3.new(0.95, 0.8, 1.15), col, CFrame.new(-3.0, -1.8, 1.5), Enum.PartType.Ball, 0.05)
 			syncPart(holder, body, Vector3.new(0.7, 0.7, 0.7), col, CFrame.new(0, 0.45, -0.45), Enum.PartType.Ball, 0.05)
 			syncPart(holder, body, Vector3.new(0.16, 0.75, 0.22), col, CFrame.new(-0.2, 0.95, -0.4) * CFrame.Angles(math.rad(-10), 0, math.rad(8)), nil, 0.05)
 			syncPart(holder, body, Vector3.new(0.16, 0.75, 0.22), col, CFrame.new(0.2, 0.95, -0.4) * CFrame.Angles(math.rad(-10), 0, math.rad(-8)), nil, 0.05)
 			syncPart(holder, body, Vector3.new(0.32, 0.32, 0.32), col, CFrame.new(0, 0.1, 0.62), Enum.PartType.Ball, 0.05)
+		else
+			-- Верити: корпус, голова с ушками, крылья, хвост и акцент.
+			local body = syncPart(holder, hrp, Vector3.new(0.95, 0.85, 1.2), col, CFrame.new(2.8, 0.6, 1.4), Enum.PartType.Ball, 0.05)
+			syncPart(holder, body, Vector3.new(0.78, 0.72, 0.72), col, CFrame.new(0, 0.55, -0.35), Enum.PartType.Ball, 0.05)
+			syncPart(holder, body, Vector3.new(0.16, 0.62, 0.22), col, CFrame.new(-0.22, 1.02, -0.32) * CFrame.Angles(0, 0, math.rad(6)), nil, 0.05)
+			syncPart(holder, body, Vector3.new(0.16, 0.62, 0.22), col, CFrame.new(0.22, 1.02, -0.32) * CFrame.Angles(0, 0, math.rad(-6)), nil, 0.05)
+			syncPart(holder, body, Vector3.new(0.14, 0.2, 0.12), Color3.new(1, 1, 1), CFrame.new(-0.16, 0.62, -0.68), Enum.PartType.Ball)
+			syncPart(holder, body, Vector3.new(0.14, 0.2, 0.12), Color3.new(1, 1, 1), CFrame.new(0.16, 0.62, -0.68), Enum.PartType.Ball)
+			syncPart(holder, body, Vector3.new(0.06, 0.34, 0.9), col, CFrame.new(-0.5, 0.32, 0.58) * CFrame.Angles(0, math.rad(52), math.rad(22)), nil, 0.1)
+			syncPart(holder, body, Vector3.new(0.06, 0.34, 0.9), col, CFrame.new(0.5, 0.32, 0.58) * CFrame.Angles(0, math.rad(-52), math.rad(-22)), nil, 0.1)
+			syncPart(holder, body, Vector3.new(0.3, 0.3, 0.3), col, CFrame.new(0, 0.1, 0.7), Enum.PartType.Ball, 0.05)
 		end
 	end
 
 	local function syncBuildAura(holder, torso, st, col)
 		if not st.aura then return end
 		local t = st.auraType
-		if t == 4 then
-			-- Кристаллы: шесть вертикальных гранёных столбов вокруг.
-			for i = 1, 6 do
-				local ang = (i - 1) / 6 * math.pi * 2
-				syncPart(holder, torso, Vector3.new(0.35, 1.5, 0.35), col,
-					CFrame.new(math.cos(ang) * 2.7, 1.1, math.sin(ang) * 2.7)
-					* CFrame.Angles(math.rad(14), ang, 0), nil, 0.15)
+		if t == 1 then
+			-- Flame Aura: кольцо языков пламени и раскалённое ядро у ног.
+			for i = 1, 14 do
+				local ang = (i - 1) / 14 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.34, 0.8, 0.34), (i % 2 == 0) and col or SECOND_COLOR,
+					CFrame.new(math.cos(ang) * 2.0, -2.5, math.sin(ang) * 2.0)
+					* CFrame.Angles(math.rad(-16), -ang, math.rad(10)), nil, 0.12)
 			end
-		elseif t == 5 then
-			-- Энергосфера: большая полупрозрачная сфера и ядро.
-			syncPart(holder, torso, Vector3.new(5.8, 5.8, 5.8), col,
-				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.78)
-			syncPart(holder, torso, Vector3.new(1.4, 1.4, 1.4), Color3.new(1, 1, 1),
-				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.25)
-		elseif t == 3 then
+			syncPart(holder, torso, Vector3.new(0.9, 0.6, 0.9), SECOND_COLOR,
+				CFrame.new(0, -2.6, 0), Enum.PartType.Ball, 0.72)
+		elseif t == 2 then
 			-- Ореон: два кольца со смещением по высоте.
 			for ring, y in ipairs({ 1.7, -1.4 }) do
 				for i = 1, 12 do
@@ -8297,22 +8783,20 @@ local function ClearSightPart6Build()
 						CFrame.new(math.cos(ang) * 2.9, y, math.sin(ang) * 2.9), Enum.PartType.Ball)
 				end
 			end
-		elseif t == 1 then
-			-- Спираль: орбы поднимаются вверх по витку.
-			for i = 1, 12 do
-				local ang = (i - 1) / 12 * math.pi * 4
-				syncPart(holder, torso, Vector3.new(0.3, 0.3, 0.3), col,
-					CFrame.new(math.cos(ang) * 2.6, -1.8 + i * 0.36, math.sin(ang) * 2.6),
-					Enum.PartType.Ball)
+		elseif t == 3 then
+			-- Кристаллы: шесть вертикальных гранёных столбов вокруг.
+			for i = 1, 6 do
+				local ang = (i - 1) / 6 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.35, 1.5, 0.35), col,
+					CFrame.new(math.cos(ang) * 2.7, 1.1, math.sin(ang) * 2.7)
+					* CFrame.Angles(math.rad(14), ang, 0), nil, 0.15)
 			end
-		elseif t == 2 then
-			-- Энергия: плотное кольцо у тела.
-			for i = 1, 8 do
-				local ang = (i - 1) / 8 * math.pi * 2
-				syncPart(holder, torso, Vector3.new(0.5, 0.5, 0.5), col,
-					CFrame.new(math.cos(ang) * 1.7, math.sin(i * 1.7) * 0.8, math.sin(ang) * 1.7),
-					Enum.PartType.Ball)
-			end
+		elseif t == 4 then
+			-- Энергосфера: большая полупрозрачная сфера и ядро.
+			syncPart(holder, torso, Vector3.new(5.8, 5.8, 5.8), col,
+				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.78)
+			syncPart(holder, torso, Vector3.new(1.4, 1.4, 1.4), Color3.new(1, 1, 1),
+				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.25)
 		else
 			-- Орбы: классическое кольцо из сфер.
 			for i = 1, 8 do
@@ -8390,6 +8874,23 @@ local function ClearSightPart6Build()
 
 	local function syncBuildBottom(holder, hrp, st, col)
 		if not st.bottom then return end
+		if st.bottomType == "Снежинка" then
+			for i = 1, 6 do
+				local ang = (i - 1) / 6 * math.pi * 2
+				syncPart(holder, hrp, Vector3.new(0.14, 0.06, 2.6), col,
+					CFrame.new(0, -3.05, 0) * CFrame.Angles(0, ang, 0)
+					* CFrame.new(1.3, 0, 0) * CFrame.Angles(0, math.pi / 2, 0), nil, 0.12)
+				for b = 1, 2 do
+					local tilt = (b == 1 and 1 or -1) * math.rad(46)
+					syncPart(holder, hrp, Vector3.new(0.1, 0.05, 0.8), col,
+						CFrame.new(0, -3.03, 0) * CFrame.Angles(0, ang, 0)
+						* CFrame.new(1.5, 0, 0) * CFrame.Angles(0, math.pi / 2 - tilt, 0), nil, 0.16)
+				end
+			end
+			syncPart(holder, hrp, Vector3.new(0.05, 1.0, 1.0), col,
+				CFrame.new(0, -3.04, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.08)
+			return
+		end
 		local pulse = st.bottomType ~= "Кольцо"
 		local n = pulse and 24 or 16
 		local radius = pulse and 2.6 or 2.1
@@ -8407,6 +8908,19 @@ local function ClearSightPart6Build()
 			syncPart(holder, hrp, Vector3.new(1.1, 1.1, 3.0), col,
 				CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)),
 				Enum.PartType.Cylinder, 0.1)
+		elseif st.modelType == "Верити" then
+			local body = syncPart(holder, hrp, Vector3.new(2.1, 2.5, 1.6), col,
+				CFrame.new(0, -0.1, 0), Enum.PartType.Ball, 0.05)
+			syncPart(holder, body, Vector3.new(1.55, 1.45, 1.4), col,
+				CFrame.new(0, 1.4, -0.06), Enum.PartType.Ball, 0.05)
+			for _, side in ipairs({-1, 1}) do
+				syncPart(holder, body, Vector3.new(0.42, 0.78, 0.32), col,
+					CFrame.new(side * 0.42, 2.2, 0) * CFrame.Angles(0, 0, side * math.rad(-14)))
+				syncPart(holder, body, Vector3.new(0.08, 0.3, 1.1), col,
+					CFrame.new(side * 0.62, 0.6, 0.75) * CFrame.Angles(0, side * math.rad(52), side * math.rad(18)))
+			end
+			syncPart(holder, body, Vector3.new(0.3, 0.3, 0.3), SECOND_COLOR,
+				CFrame.new(0, 0.35, -0.8), Enum.PartType.Ball)
 		else
 			syncPart(holder, hrp, Vector3.new(1.7, 2.2, 1.5), col,
 				CFrame.new(0, 0.1, 0), Enum.PartType.Ball, 0.1)
@@ -9348,6 +9862,7 @@ local function ClearSightPart9Particles()
 		["Пыль"] = {tex = "rbxasset://textures/particles/smoke_main.dds", light = 0, size = 0.7, rate = 40, life = 4, speed = 1},
 		["Снег"] = {tex = "rbxasset://textures/particles/sparkles_main.dds", light = 0.4, size = 0.25, rate = 55, life = 6, speed = 1.6},
 		["Звёзды"] = {tex = "rbxasset://textures/particles/sparkles_main.dds", light = 1, size = 0.5, rate = 45, life = 4, speed = 2.2},
+		["Снежинки"] = {tex = "rbxasset://textures/particles/sparkles_main.dds", light = 0.8, size = 0.6, rate = 40, life = 7, speed = 1.4},
 	}
 
 	local function makeHolder(size)
@@ -9401,6 +9916,40 @@ local function ClearSightPart9Particles()
 		tr.Transparency = NumberSequence.new(0.1, 1)
 		tr.Enabled = false
 		orbs[i] = {part = orb, trail = tr}
+	end
+
+	-- 3.1 «Снежинки»: пул лёгких BillboardGui со знаком ❄, падают и качаются.
+	local SNOWFLAKE_POOL = 30
+	local snowPool = {}
+	for i = 1, SNOWFLAKE_POOL do
+		local part = Instance.new("Part", vFolder)
+		part.Size = Vector3.new(0.2, 0.2, 0.2)
+		part.Transparency = 1
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+		part.CastShadow = false
+
+		local bb = Instance.new("BillboardGui", part)
+		bb.Size = UDim2.fromOffset(46, 46)
+		bb.AlwaysOnTop = false
+		bb.MaxDistance = 220
+		bb.Enabled = false
+		local lbl = Instance.new("TextLabel", bb)
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.Text = "❄"
+		lbl.TextScaled = true
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.TextStrokeTransparency = 0.35
+
+		snowPool[i] = {
+			part = part, gui = bb, lbl = lbl,
+			ox = (math.random() - 0.5) * 2,
+			oz = (math.random() - 0.5) * 2,
+			oy = math.random(),
+			phase = math.random() * math.pi * 2,
+			fall = 0.7 + math.random() * 0.6,
+		}
 	end
 
 	local function applyParticleStyle()
@@ -9503,7 +10052,7 @@ local function ClearSightPart9Particles()
 		local base = getVisualColor()
 		local pcol = rainbow and base or hexToColor3(CFG.ParticleColorHex, base)
 
-		mainEmitter.Enabled = CFG.Particles
+		mainEmitter.Enabled = CFG.Particles and CFG.ParticleStyle ~= "Снежинки"
 		if CFG.Particles then
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -9536,6 +10085,38 @@ local function ClearSightPart9Particles()
 					orb.part.Transparency = 1
 					orb.trail.Enabled = false
 				end
+			end
+		end
+
+		-- Снежинки ❄: падают вокруг персонажа или камеры, покачиваются, тают.
+		local snowActive = CFG.Particles and CFG.ParticleStyle == "Снежинки"
+		local snowCount = math.clamp(math.floor((CFG.ParticleRate or 60) * 0.5), 6, SNOWFLAKE_POOL)
+		local snowRange = math.clamp(CFG.ParticleRange or 24, 4, 200)
+		local snowSize = math.clamp(CFG.ParticleSize or 0.6, 0.05, 3)
+		local snowSpeed = math.clamp(CFG.ParticleSpeed or 1.4, 0, 20)
+		local snowFocus = camera.CFrame.Position
+		local sChar = player.Character
+		local sRoot = sChar and sChar:FindFirstChild("HumanoidRootPart")
+		if CFG.ParticleFollow ~= "Камера" and sRoot then
+			snowFocus = sRoot.Position
+		end
+		for i, it in ipairs(snowPool) do
+			local on = snowActive and i <= snowCount
+			it.gui.Enabled = on
+			if on then
+				it.oy -= dt * (0.55 + snowSpeed * 0.45) * it.fall / math.max(snowRange * 0.12, 1)
+				if it.oy < -0.5 then it.oy = 0.5 end
+				local swayX = math.sin(clock * 1.6 + it.phase) * snowRange * 0.12
+				local swayZ = math.cos(clock * 1.3 + it.phase) * snowRange * 0.12
+				local offset = Vector3.new(
+					it.ox * snowRange * 0.5 + swayX,
+					it.oy * snowRange,
+					it.oz * snowRange * 0.5 + swayZ
+				)
+				it.part.CFrame = CFrame.new(snowFocus + offset)
+				it.gui.Size = UDim2.fromOffset(snowSize * 70, snowSize * 70)
+				it.lbl.TextColor3 = pcol
+				it.lbl.TextTransparency = 0.05
 			end
 		end
 
@@ -9622,7 +10203,7 @@ local function ClearSightPart9Particles()
 	end)
 
 	local tabParticles = tabs["Персонаж"] or tabChar
-	addCard(tabParticles, "Партиклы", "Искры, огонь, дым, пыль, снег, звёзды, созвездия, доллары и бинарный код — всё здесь.", "Particles", function(on)
+	addCard(tabParticles, "Партиклы", "Искры, огонь, дым, пыль, снег, звёзды, падающие снежинки ❄, созвездия, доллары и бинарный код — всё здесь.", "Particles", function(on)
 		if not on then
 			mainEmitter.Enabled = false
 		else
@@ -10286,9 +10867,10 @@ local function ClearSightSettingsBuild()
 			{t = "slider", n = "Скорость полёта", f = "FlySpeed", min = 10, max = 300, step = 5},
 		},
 		CustomModel = {
-			{t = "choice", n = "Модель", f = "ModelType", opts = {"Картофель", "Бревно"}, cb = function() callCard("CustomModel", CFG.CustomModel) end},
+			{t = "choice", n = "Модель", f = "ModelType", opts = {"Картофель", "Бревно", "Верити"}, cb = function() callCard("CustomModel", CFG.CustomModel) end},
 			{t = "toggle", n = "Флинг игроков", f = "BatFling", cb = function() callCard("CustomModel", CFG.CustomModel) end},
 			{t = "toggle", n = "Удар битой", f = "BatHit", cb = function() callCard("CustomModel", CFG.CustomModel) end},
+			{t = "toggle", n = "Новогодняя шапка бревну", f = "BatSantaHat", cb = function() callCard("CustomModel", CFG.CustomModel) end},
 		},
 		Dash = {
 			{t = "choice", n = "Клавиша плавного рывка", f = "DashKey", opts = {"LeftControl", "LeftAlt", "X", "C", "V", "Z", "R", "T"}},
@@ -10366,7 +10948,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет Стенда", f = "StandColor"},
 		},
 		Particles = {
-			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды"}, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды", "Снежинки"}, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "color", n = "Цвет частиц", f = "ParticleColorHex"},
 			{t = "slider", n = "Количество", f = "ParticleRate", min = 1, max = 300, step = 5, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "slider", n = "Размер", f = "ParticleSize", min = 0.05, max = 3, step = 0.05, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
@@ -10395,7 +10977,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет визора", f = "VisorColor"},
 		},
 		Aura = {
-			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Спираль", "Энергия", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}, cb = function() callCard("Aura", CFG.Aura) end},
+			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}, cb = function() callCard("Aura", CFG.Aura) end},
 			{t = "slider", n = "Скорость", f = "AuraSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер", f = "AuraScale", min = 50, max = 200, step = 5},
 			{t = "slider", n = "Кристаллов", f = "CrystalCount", min = 3, max = 8, step = 1},
@@ -10408,26 +10990,26 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет лент", f = "RibbonColor"},
 		},
 		Wings = {
-			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
+			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
 			{t = "slider", n = "Скорость волны", f = "HaloSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет крыльев", f = "WingsColor"},
 		},
 		Headgear = {
-			{t = "choice", n = "Тип головного", f = "HeadType", opts = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол"}, cb = function() callCard("Headgear", CFG.Headgear) end},
+			{t = "choice", n = "Тип головного", f = "HeadType", opts = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}, cb = function() callCard("Headgear", CFG.Headgear) end},
 			{t = "slider", n = "Скорость ореола", f = "HaloSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Высота над головой", f = "HaloHeight", min = 0.4, max = 4, step = 0.1},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет головного", f = "HeadgearColor"},
 		},
 		BottomCircle = {
-			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли"}},
+			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли", "Снежинка"}},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет под ногами", f = "BottomColor"},
 			{t = "color", n = "Цвет волны приземления", f = "LandingWaveColor"},
 		},
 		Pets = {
-			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц"}, cb = function() callCard("Pets", CFG.Pets) end},
+			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц", "Верити"}, cb = function() callCard("Pets", CFG.Pets) end},
 			{t = "color", n = "Цвет питомца", f = "PetsColor"},
 		},
 		Trail = {
@@ -10437,7 +11019,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет следов", f = "TraceColor"},
 		},
 		JumpCircle = {
-			{t = "choice", n = "Тип кругов", f = "JumpCircleType", opts = {"Двойные", "Гексагон"}},
+			{t = "choice", n = "Тип кругов", f = "JumpCircleType", opts = {"Двойные", "Гексагон", "Снежинка"}},
 			{t = "slider", n = "Размер колец (%)", f = "JumpCircleSize", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет кругов", f = "JumpCircleColor"},
 		},
@@ -10487,6 +11069,7 @@ local function ClearSightSettingsBuild()
 			{t = "slider", n = "Размер (px)", f = "ArtSize", min = 40, max = 600, step = 5, cb = function(v)
 				if _G.ClearSightSetArtSize then _G.ClearSightSetArtSize(v) end
 			end},
+			{t = "text", n = "Кадры GIF (через запятую)", f = "ArtGifFrames", max = 2000},
 			{t = "toggle", n = "Спрайт-лист (анимация)", f = "ArtSprite"},
 			{t = "slider", n = "Столбцов кадров", f = "ArtCols", min = 1, max = 16, step = 1},
 			{t = "slider", n = "Строк кадров", f = "ArtRows", min = 1, max = 16, step = 1},
@@ -10566,6 +11149,9 @@ local function ClearSightSettingsBuild()
 			{t = "slider", n = "Громкость (%)", f = "MusicVol", min = 0, max = 100, step = 1, cb = function()
 				if OPUS.applyMusic then OPUS.applyMusic() end
 			end},
+			{t = "toggle", n = "Текст на экране", f = "MusicLyrics"},
+			{t = "text", n = "Строки текста (через |)", f = "MusicLyricsText", max = 1200},
+			{t = "slider", n = "Интервал строк (сек)", f = "MusicLyricsStep", min = 1, max = 10, step = 0.2},
 		},
 		UiVisuals = {
 			{t = "toggle", n = "Аватарка", f = "WmAvatar", cb = function() applyWatermark() end},
