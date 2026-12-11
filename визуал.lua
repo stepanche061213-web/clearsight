@@ -67,6 +67,7 @@ local ClearSight = {
 		Theme = true, PngArt = true,
 		ArrayList = true,
 		ClientSync = true, ChatNotifications = true, ChatRainbowNick = true, ChatStarNick = true,
+		SyncUrl = true,
 		StealSkinBtn = true,
 		EspNames = true,
 		TargetMarker = true, SpoofDetect = true,
@@ -291,7 +292,7 @@ local DEFAULT_CFG = {
 	DischargeColor = "",
 	DamageTextColor = "",
 	LandingWaveColor = "",
-	SyncUrl = "",
+	SyncUrl = "https://clears-46656-default-rtdb.europe-west1.firebasedatabase.app",
 	Aura = false,
 	AuraType = "Flame Aura",
 	AuraSpeed = 100,
@@ -537,6 +538,11 @@ local function loadConfig()
 end
 
 loadConfig()
+
+-- Пустой адрес из старого config.json не должен затирать Firebase по умолчанию.
+if type(CFG.SyncUrl) ~= "string" or CFG.SyncUrl:gsub("%s+", "") == "" then
+	CFG.SyncUrl = DEFAULT_CFG.SyncUrl
+end
 
 -- Старые значения ModelType из прошлых версий конфига.
 if CFG.ModelType == "Картошка" then
@@ -9816,32 +9822,38 @@ local function ClearSightPart6Build()
 		if syncFileEnabled and type(delfile) == "function" then pcall(delfile, syncMyFile) end
 	end
 
-	local function syncPullOne(path, expectedUid)
-		local res = syncHttp("GET", path)
-		if not res or type(res.Body) ~= "string" then return false end
-		local st = syncDecode(res.Body)
-		if not st or type(st.uid) ~= "number" then return false end
-		-- expectedUid == nil: uid берётся из пакета.
-		if expectedUid ~= nil and st.uid ~= expectedUid then return false end
-		-- Пакет старше 25 с: игрок закрыл игру — синхронизированные визуалы удаляем.
-		if os.time() - (tonumber(st.ts) or 0) > 25 then return false end
-		local plr = Players:GetPlayerByUserId(st.uid)
-		if plr and plr ~= player then syncApply(plr, st) end
-		return true
-	end
-
-	-- HTTP-опрос по всем игрокам; если релея нет или он молчит — файлы.
+	-- Один общий GET на всю комнату вместо запроса на каждого игрока.
 	local function syncPullAll()
 		local base = syncRoomBase()
+		if not base then
+			syncReadFiles()
+			return 0
+		end
+		local res = syncHttp("GET", base .. ".json")
+		if not res or type(res.Body) ~= "string" then
+			syncReadFiles()
+			return 0
+		end
+		local body = res.Body
+		-- Firebase на пустом пути отдаёт "null": комната пуста, это не ошибка.
+		if body == "" or body == "null" then return 0 end
+		local room = syncDecode(body)
+		if type(room) ~= "table" then
+			syncReadFiles()
+			return 0
+		end
 		local got = 0
-		if base then
-			for _, p in ipairs(Players:GetPlayers()) do
-				if p ~= player and syncPullOne(base .. "/" .. p.UserId .. ".json", p.UserId) then
+		local now = os.time()
+		for _, st in pairs(room) do
+			if type(st) == "table" and type(st.uid) == "number" and st.uid ~= player.UserId
+				and now - (tonumber(st.ts) or 0) <= 25 then
+				local plr = Players:GetPlayerByUserId(st.uid)
+				if plr then
+					syncApply(plr, st)
 					got += 1
 				end
 			end
 		end
-		if got == 0 then syncReadFiles() end
 		return got
 	end
 
@@ -9864,7 +9876,12 @@ local function ClearSightPart6Build()
 		end
 	end)
 
-	_G.ClearSightSyncSend = function() return syncPut(true) end
+	_G.ClearSightSyncSend = function()
+		local ok = syncPut(true)
+		-- Кнопка «Синхронизировать сейчас» сразу читает комнату в фоне.
+		task.spawn(syncPullAll)
+		return ok
+	end
 
 	_G.ClearSightSyncStatus = function()
 		local clients = 0
@@ -11563,7 +11580,12 @@ local function ClearSightSettingsBuild()
 			end},
 		},
 		ClientSync = {
-			{t = "text", n = "URL релея", f = "SyncUrl", max = 200},
+			{t = "text", n = "URL релея", f = "SyncUrl", max = 200, cb = function()
+				-- Смена базы на ходу: отправка сразу тянет и комнату (send делает put + pull).
+				if CFG.ClientSync == true and _G.ClearSightSyncSend then
+					_G.ClearSightSyncSend()
+				end
+			end},
 			{t = "action", n = "Отправить пакет сейчас", b = "Синхронизировать сейчас", run = function()
 				if _G.ClearSightSyncSend then _G.ClearSightSyncSend() end
 			end},
