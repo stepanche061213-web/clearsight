@@ -1,15 +1,12 @@
 -- ==========================================
 -- ClearSight v3.0 (FIXED & OPTIMIZED)
--- LocalScript: StarterPlayer -> StarterPlayerScripts -> OpusClient
+-- LocalScript: StarterPlayer -> StarterPlayerScripts -> ClearSight
 -- ==========================================
 
 
 -- 1. Выгрузка предыдущей копии скрипта при повторном запуске
 if type(_G.ClearSightClientUnload) == "function" then
 	pcall(_G.ClearSightClientUnload)
-end
-if type(_G.OpusClientUnload) == "function" then
-	pcall(_G.OpusClientUnload)
 end
 -- Одиночный LogBat (старая версия скрипта) перед встраиванием: убираем его модель
 -- и коннекты, иначе скрытый персонаж останется после правки скрипта.
@@ -55,11 +52,11 @@ local function spawnThread(fn)
 end
 
 -- ==========================================
--- ЕДИНЫЙ РЕЕСТР РАНТАЙМА OPUS (v4.0)
--- Один RenderStepped на весь скрипт: части регистрируют тикеры через OPUS.tick().
+-- ЕДИНЫЙ РЕЕСТР РАНТАЙМА ClearSight (v4.0)
+-- Один RenderStepped на весь скрипт: части регистрируют тикеры через ClearSight.tick().
 -- serviceKeys — служебные флаги конфига, которые не должны попадать в ArrayList.
 -- ==========================================
-local OPUS = {
+local ClearSight = {
 	tickers = {},
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
@@ -78,6 +75,7 @@ local OPUS = {
 		ArtTexW = true, ArtTexH = true, ArtX = true, ArtY = true,
 		ArtGifFrames = true,
 		MenuSounds = true, MenuSoundPreset = true, MenuSoundVol = true, MenuSoundCustom = true,
+		MenuMusic = true, MenuMusicVol = true, MenuMusicId = true,
 		SpinSpeed = true,
 		MusicId = true, MusicVol = true, MusicX = true, MusicY = true,
 		MusicLyrics = true, MusicLyricsText = true, MusicLyricsStep = true,
@@ -103,11 +101,11 @@ local OPUS = {
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
-_G.ClearSightRuntime = OPUS
+_G.ClearSightRuntime = ClearSight
 
 -- Ввод пользователя → рабочий ресурс: цифры → rbxassetid://, URL/asset → как есть,
 -- путь к файлу на диске → getcustomasset (Xeno). nil, если прочитать не удалось.
-function OPUS.resolveAsset(raw)
+function ClearSight.resolveAsset(raw)
 	if type(raw) ~= "string" then return nil end
 	local s = raw:gsub("^%s+", ""):gsub("%s+$", "")
 	-- Внешние кавычки Windows «Копировать как путь»: "C:\..." и 'C:\...'
@@ -124,19 +122,19 @@ function OPUS.resolveAsset(raw)
 			local ok, asset = pcall(fn, s)
 			if ok and type(asset) == "string" and asset ~= "" then return asset end
 		end
-		-- Абсолютный путь Windows: копируем байты в OpusClient/assets и берём оттуда.
+		-- Абсолютный путь Windows: копируем байты в ClearSight/assets и берём оттуда.
 		local isAbs = s:match("^%a:[/\\]") or s:match("^\\\\")
 		if isAbs and type(readfile) == "function" and type(writefile) == "function" then
 			local name = s:match("([^/\\]+)$") or "asset"
 			local okR, data = pcall(readfile, s)
 			if okR and type(data) == "string" and data ~= "" then
-				local dest = "OpusClient/assets/" .. name
+				local dest = "ClearSight/assets/" .. name
 				local okW = pcall(function()
 					if type(isfolder) == "function" and type(makefolder) == "function" then
-						-- Родитель OpusClient создаём первым: на чистом запуске
-						-- makefolder("OpusClient/assets") падает без него.
-						if not isfolder("OpusClient") then makefolder("OpusClient") end
-						if not isfolder("OpusClient/assets") then makefolder("OpusClient/assets") end
+						-- Родитель ClearSight создаём первым: на чистом запуске
+						-- makefolder("ClearSight/assets") падает без него.
+						if not isfolder("ClearSight") then makefolder("ClearSight") end
+						if not isfolder("ClearSight/assets") then makefolder("ClearSight/assets") end
 					end
 					writefile(dest, data)
 				end)
@@ -152,12 +150,12 @@ function OPUS.resolveAsset(raw)
 end
 
 -- Регистрация тикера возвращает функцию отписки: каждый тикер можно выключить отдельно.
-function OPUS.tick(fn)
+function ClearSight.tick(fn)
 	if type(fn) ~= "function" then
 		return function() end
 	end
 	local entry = {fn = fn, off = false}
-	table.insert(OPUS.tickers, entry)
+	table.insert(ClearSight.tickers, entry)
 	return function()
 		entry.off = true
 	end
@@ -323,6 +321,9 @@ local DEFAULT_CFG = {
 	MenuSoundPreset = "Мяу",
 	MenuSoundVol = 28,
 	MenuSoundCustom = "",
+	MenuMusic = true,
+	MenuMusicVol = 22,
+	MenuMusicId = "rbxassetid://1837849285",
 	Music = false,
 	MusicId = "",
 	MusicVol = 30,
@@ -372,7 +373,7 @@ _G.ClearSightSavedCFG = CFG
 -- ==========================================
 -- КОНФИГ НА ДИСКЕ (переживает перезапуск исполнителя)
 -- ==========================================
-local CONFIG_DIR = "OpusClient"
+local CONFIG_DIR = "ClearSight"
 local CONFIG_PATH = CONFIG_DIR .. "/config.json"
 
 local function fileIOReady()
@@ -380,6 +381,32 @@ local function fileIOReady()
 		and type(writefile) == "function"
 		and type(isfile) == "function"
 end
+
+-- Старая папка OpusClient: переносим конфиг, слоты и ассеты в ClearSight.
+local function migrateLegacyFolder()
+	if not fileIOReady() then return end
+	if type(isfolder) ~= "function" or type(makefolder) ~= "function" then return end
+	if type(listfiles) ~= "function" then return end
+	local legacy = "OpusClient"
+	if isfolder(CONFIG_DIR) or not isfolder(legacy) then return end
+	pcall(function()
+		makefolder(CONFIG_DIR)
+		for _, sub in ipairs({"", "/configs", "/assets"}) do
+			local src = legacy .. sub
+			if isfolder(src) then
+				if sub ~= "" then makefolder(CONFIG_DIR .. sub) end
+				for _, path in ipairs(listfiles(src)) do
+					local name = path:match("([^\\/]+)$") or path
+					local ok, bytes = pcall(readfile, path)
+					if ok and type(bytes) == "string" then
+						pcall(writefile, CONFIG_DIR .. sub .. "/" .. name, bytes)
+					end
+				end
+			end
+		end
+	end)
+end
+migrateLegacyFolder()
 
 local function encodeCfgValue(v)
 	if type(v) == "boolean" then return tostring(v) end
@@ -511,10 +538,6 @@ end
 if CFG.AuraType == "Спираль" or CFG.AuraType == "Энергия" then
 	CFG.AuraType = "Flame Aura"
 end
-if CFG.WingType == "Свет" then
-	CFG.WingType = "Ангел"
-end
-
 -- Точка наведения и радиус захвата больше не настраиваются:
 -- аим всегда берёт ближайшего врага и ведёт в голову.
 CFG.AimPart = nil
@@ -575,7 +598,7 @@ clickSound.Volume = 0.28
 clickSound.PlaybackSpeed = 2.6
 
 -- Пресеты звука меню: id, базовая скорость, громкость по умолчанию.
-OPUS.clickPresets = {
+ClearSight.clickPresets = {
 	["Мяу"] = {id = "rbxassetid://5104257032", speed = 2.6, vol = 28},
 	["Клик"] = {id = "rbxassetid://6895079853", speed = 1, vol = 50},
 	["Щелчок"] = {id = "rbxassetid://12222216", speed = 1, vol = 50},
@@ -586,22 +609,22 @@ OPUS.clickPresets = {
 
 -- Применить пресет и громкость из конфига к звуку клика.
 local function applyMenuSound()
-	local p = OPUS.clickPresets[CFG.MenuSoundPreset] or OPUS.clickPresets["Мяу"]
+	local p = ClearSight.clickPresets[CFG.MenuSoundPreset] or ClearSight.clickPresets["Мяу"]
 	local id = p.id
 	if p.custom then
-		id = OPUS.resolveAsset(CFG.MenuSoundCustom) or id
+		id = ClearSight.resolveAsset(CFG.MenuSoundCustom) or id
 	end
 	if id then clickSound.SoundId = id end
 	clickSound.Volume = math.clamp((tonumber(CFG.MenuSoundVol) or p.vol) / 100, 0, 1)
 	clickSound.PlaybackSpeed = p.speed or 1
-	OPUS.clickBaseSpeed = p.speed or 1
+	ClearSight.clickBaseSpeed = p.speed or 1
 end
-OPUS.applyMenuSound = applyMenuSound
+ClearSight.applyMenuSound = applyMenuSound
 applyMenuSound()
 
 local function playSound(on)
 	if CFG.MenuSounds == false then return end
-	local base = OPUS.clickBaseSpeed or 1
+	local base = ClearSight.clickBaseSpeed or 1
 	clickSound.PlaybackSpeed = on and base or base * 0.88
 	clickSound:Play()
 end
@@ -611,6 +634,45 @@ end
 local musicSound = SoundService:FindFirstChild("ClearSightMusic") or Instance.new("Sound", SoundService)
 musicSound.Name = "ClearSightMusic"
 musicSound.Looped = true
+
+-- Новогодняя песня меню: звучит только при открытом меню и не мешает основному плееру.
+local menuBgm = SoundService:FindFirstChild("ClearSightMenuBgm") or Instance.new("Sound", SoundService)
+menuBgm.Name = "ClearSightMenuBgm"
+menuBgm.Looped = true
+menuBgm.Volume = 0
+ClearSight.menuBgm = menuBgm
+ClearSight.menuBgmRaw = nil
+ClearSight.menuBgmWanted = false
+ClearSight.menuBgmBlocked = false
+
+-- Плавное появление/затухание меню-трека. ClearSight.menuOpen ставит toggleMenu.
+ClearSight.applyMenuBgm = function(force)
+	local snd = ClearSight.menuBgm
+	if not snd or not snd.Parent then return end
+	local raw = tostring(CFG.MenuMusicId or "")
+	if force or ClearSight.menuBgmRaw ~= raw then
+		ClearSight.menuBgmRaw = raw
+		snd.SoundId = ClearSight.resolveAsset(raw) or ""
+	end
+	if snd.SoundId == "" then
+		snd:Stop()
+		return
+	end
+	local blocked = CFG.Music == true and musicSound.IsPlaying
+	ClearSight.menuBgmBlocked = blocked
+	local want = CFG.MenuMusic ~= false and ClearSight.menuOpen == true and not blocked
+	ClearSight.menuBgmWanted = want
+	local target = want and math.clamp((tonumber(CFG.MenuMusicVol) or 22) / 100, 0, 1) or 0
+	if want and not snd.IsPlaying then snd:Play() end
+	if ClearSight.menuBgmTween then
+		pcall(function() ClearSight.menuBgmTween:Cancel() end)
+		ClearSight.menuBgmTween = nil
+	end
+	ClearSight.menuBgmTween = TweenService:Create(snd,
+		TweenInfo.new(want and 0.8 or 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Volume = target })
+	ClearSight.menuBgmTween:Play()
+end
 
 local function musicTracks()
 	local list = {}
@@ -625,28 +687,30 @@ local function musicTitle()
 	local list = musicTracks()
 	local n = #list
 	if n == 0 then return "" end
-	local raw = list[((OPUS.musicIdx or 1) - 1) % n + 1]
+	local raw = list[((ClearSight.musicIdx or 1) - 1) % n + 1]
 	raw = raw:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
 	return raw:match("([^/\\]+)$") or raw
 end
 
 local function applyMusic()
 	musicSound.Volume = math.clamp((tonumber(CFG.MusicVol) or 30) / 100, 0, 1)
-	if OPUS.musicPlayer then OPUS.musicPlayer.Visible = CFG.Music == true end
+	if ClearSight.musicPlayer then ClearSight.musicPlayer.Visible = CFG.Music == true end
 	local list = musicTracks()
 	local n = #list
 	if not CFG.Music or n == 0 then
 		musicSound:Stop()
+		if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
 		return
 	end
-	OPUS.musicIdx = ((OPUS.musicIdx or 1) - 1) % n + 1
-	local raw = list[OPUS.musicIdx]
-	if OPUS.musicRaw ~= raw then
-		musicSound.SoundId = OPUS.resolveAsset(raw) or ""
-		OPUS.musicRaw = raw
+	ClearSight.musicIdx = ((ClearSight.musicIdx or 1) - 1) % n + 1
+	local raw = list[ClearSight.musicIdx]
+	if ClearSight.musicRaw ~= raw then
+		musicSound.SoundId = ClearSight.resolveAsset(raw) or ""
+		ClearSight.musicRaw = raw
 	end
-	if OPUS.musicPaused then
+	if ClearSight.musicPaused then
 		musicSound:Pause()
+		if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
 		return
 	end
 	if musicSound.SoundId ~= "" then
@@ -654,19 +718,20 @@ local function applyMusic()
 	else
 		musicSound:Stop()
 	end
+	if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
 end
 
 local function musicSkip(step)
 	local n = #musicTracks()
 	if n == 0 then return end
-	OPUS.musicIdx = (((OPUS.musicIdx or 1) - 1 + step) % n) + 1
-	OPUS.musicRaw = nil
+	ClearSight.musicIdx = (((ClearSight.musicIdx or 1) - 1 + step) % n) + 1
+	ClearSight.musicRaw = nil
 	applyMusic()
 end
 
-OPUS.applyMusic = applyMusic
-OPUS.musicSkip = musicSkip
-OPUS.musicTitle = musicTitle
+ClearSight.applyMusic = applyMusic
+ClearSight.musicSkip = musicSkip
+ClearSight.musicTitle = musicTitle
 applyMusic()
 
 -- ==========================================
@@ -752,7 +817,7 @@ local function stroke(parent, color, trans, thick)
 end
 
 -- ==========================================
--- 1. МЕНЮ OPUS CLIENT [RightShift / Insert / M]
+-- 1. МЕНЮ ClearSight CLIENT [RightShift / Insert / M]
 -- ==========================================
 
 -- Общая таблица хэндлов интерфейса: держит регистры главного чанка ниже лимита Roblox (200)
@@ -1070,6 +1135,22 @@ UI.userNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 UI.userNameLbl.Text = player.Name
 
 local menuOpen = true
+ClearSight.menuOpen = true
+-- Песня меню: стартовое состояние и сторож после затухания/основного плеера.
+if ClearSight.applyMenuBgm then task.defer(function() ClearSight.applyMenuBgm() end) end
+ClearSight.tick(function(dt)
+	ClearSight.menuBgmAcc = (ClearSight.menuBgmAcc or 0) + dt
+	if ClearSight.menuBgmAcc < 0.5 then return end
+	ClearSight.menuBgmAcc = 0
+	local snd = ClearSight.menuBgm
+	if not snd then return end
+	local blocked = CFG.Music == true and musicSound.IsPlaying
+	if ClearSight.menuBgmBlocked ~= blocked then
+		if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
+	elseif not ClearSight.menuBgmWanted and snd.Volume <= 0.001 and snd.IsPlaying then
+		snd:Pause()
+	end
+end)
 -- Флаги в UI, чтобы не держать регистры главного чанка (лимит 200).
 UI.hoveringCloseBtn = false
 -- Tween блюра анимации запуска: закрыли меню во время анимации — отменяем,
@@ -1367,6 +1448,8 @@ end
 
 local function toggleMenu()
 	menuOpen = not menuOpen
+	ClearSight.menuOpen = menuOpen
+	if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
 	if UI.launchBlurTween then
 		pcall(function() UI.launchBlurTween:Cancel() end)
 		UI.launchBlurTween = nil
@@ -1568,7 +1651,7 @@ UI.footerLbl.Font = Enum.Font.Gotham
 UI.footerLbl.TextSize = 10
 UI.footerLbl.TextXAlignment = Enum.TextXAlignment.Left
 themeText(UI.footerLbl, "sub")
-UI.footerLbl.Text = "build 3.4   ·   config: OpusClient"
+UI.footerLbl.Text = "build 3.4   ·   config: ClearSight"
 
 UI.contentArea = Instance.new("Frame", UI.window)
 UI.contentArea.Position = UDim2.fromOffset(232, 74)
@@ -2149,7 +2232,7 @@ local function addCard(tabObj, titleText, descText, key, onChange)
 	star.Text = "☆"
 	star.ZIndex = 3
 	local function refreshStar()
-		if OPUS.fav and key and OPUS.fav.has(key) then
+		if ClearSight.fav and key and ClearSight.fav.has(key) then
 			star.Text = "★"
 			themeText(star, "accent")
 		else
@@ -2158,10 +2241,10 @@ local function addCard(tabObj, titleText, descText, key, onChange)
 		end
 	end
 	star.MouseButton1Click:Connect(function()
-		if OPUS.fav and key then OPUS.fav.toggle(key) end
+		if ClearSight.fav and key then ClearSight.fav.toggle(key) end
 	end)
 	star.MouseEnter:Connect(function()
-		if not (OPUS.fav and key and OPUS.fav.has(key)) then themeText(star, "text") end
+		if not (ClearSight.fav and key and ClearSight.fav.has(key)) then themeText(star, "text") end
 	end)
 	star.MouseLeave:Connect(refreshStar)
 	refreshStar()
@@ -3022,16 +3105,67 @@ local function rebuildCharacterVisuals()
 	charExtras = Instance.new("Folder", char)
 	charExtras.Name = "CharVisualExtras"
 
+	-- Нимб: тонкое белое кольцо из сегментов + внешний цветной виток и PointLight.
 	if CFG.Headgear and CFG.HeadType == "Нимб" then
-		local halo = Instance.new("Part", charExtras)
-		halo.Name = "HeadColorPart"
-		halo.Shape = Enum.PartType.Cylinder
-		halo.Size = Vector3.new(0.1, 2.2, 2.2)
-		halo.Material = Enum.Material.Neon
-		halo.CanCollide, halo.Massless = false, true
-		local w = Instance.new("Weld", halo)
-		w.Part0, w.Part1 = head, halo
-		w.C0 = CFrame.new(0, 1.45, 0) * CFrame.Angles(0, 0, math.rad(90))
+		local scale = math.clamp((CFG.VfxScale or 100) / 100, 0.5, 2)
+		local core = Instance.new("Part", charExtras)
+		core.Name = "NimbusCore"
+		core.Size = Vector3.new(0.2, 0.2, 0.2)
+		core.Transparency = 1
+		core.CanCollide, core.Massless, core.CanQuery = false, true, false
+		local cw = Instance.new("Weld", core)
+		cw.Part0, cw.Part1 = head, core
+		cw.C0 = CFrame.new(0, 1.5, 0) * CFrame.Angles(math.rad(13), 0, 0)
+
+		local light = Instance.new("PointLight", core)
+		light.Name = "NimbusLight"
+		light.Brightness = 1.4
+		light.Range = 9 * scale
+		light.Color = Color3.fromRGB(214, 236, 255)
+		light.Shadows = false
+
+		for i = 1, 20 do
+			local seg = Instance.new("Part", core)
+			seg.Name = "NimbusRing"
+			seg.Size = Vector3.new(0.075, 0.075, 0.33 * scale)
+			seg.Material = Enum.Material.Neon
+			seg.Color = Color3.fromRGB(245, 252, 255)
+			seg.Transparency = 0
+			seg.CanCollide, seg.Massless, seg.CanQuery = false, true, false
+			seg.CastShadow = false
+			local sw = Instance.new("Weld", seg)
+			sw.Part0, sw.Part1 = core, seg
+			local ang = (i - 1) / 20 * math.pi * 2
+			local r = 1.02 * scale
+			sw.C0 = CFrame.new(math.cos(ang) * r, 0, math.sin(ang) * r)
+				* CFrame.Angles(0, -ang, 0)
+		end
+
+		local glow = Instance.new("Part", charExtras)
+		glow.Name = "NimbusGlow"
+		glow.Size = Vector3.new(0.2, 0.2, 0.2)
+		glow.Transparency = 1
+		glow.CanCollide, glow.Massless, glow.CanQuery = false, true, false
+		local gw = Instance.new("Weld", glow)
+		gw.Part0, gw.Part1 = head, glow
+		gw.C0 = CFrame.new(0, 1.55, 0) * CFrame.Angles(math.rad(19), 0, math.rad(2))
+
+		for i = 1, 18 do
+			local seg = Instance.new("Part", glow)
+			seg.Name = "NimbusGlowSeg"
+			seg.Size = Vector3.new(0.16, 0.06, 0.42 * scale)
+			seg.Material = Enum.Material.Neon
+			seg.Color = Color3.fromRGB(214, 236, 255)
+			seg.Transparency = 0.62
+			seg.CanCollide, seg.Massless, seg.CanQuery = false, true, false
+			seg.CastShadow = false
+			local sw = Instance.new("Weld", seg)
+			sw.Part0, sw.Part1 = glow, seg
+			local ang = (i - 1) / 18 * math.pi * 2
+			local r = 1.16 * scale
+			sw.C0 = CFrame.new(math.cos(ang) * r, math.sin(ang * 2) * 0.035, math.sin(ang) * r)
+				* CFrame.Angles(0, -ang, math.rad(math.sin(ang * 3) * 7))
+		end
 	end
 
 	if CFG.Headgear and CFG.HeadType == "Шляпа" then
@@ -3157,7 +3291,7 @@ do
 		if CFG.HornsHat then CFG.Headgear, CFG.HeadType, migrated = true, "Рога", true end
 
 		if CFG.DarkWings then CFG.Wings, CFG.WingType, migrated = true, "Тьма", true end
-		if CFG.LightWings then CFG.Wings, CFG.WingType, migrated = true, "Ангел", true end
+		if CFG.LightWings then CFG.Wings, CFG.WingType, migrated = true, "Свет", true end
 		if CFG.DemonWings then CFG.Wings, CFG.WingType, migrated = true, "Демон", true end
 
 		if CFG.SmileyPet then CFG.Pets, CFG.PetType, migrated = true, "Смайлик", true end
@@ -3216,30 +3350,30 @@ local function ClearSightTabsCardsBuild()
 
 	-- «Избранное»: копии карточек, отмеченных звёздочкой ★ на самой карточке.
 	createTab("Избранное", "★")
-	OPUS.favTab = tabs["Избранное"]
-	OPUS.favTab.btn.LayoutOrder = -1
-	OPUS.favTab.hint = Instance.new("TextLabel", OPUS.favTab.page)
-	OPUS.favTab.hint.LayoutOrder = 0
-	OPUS.favTab.hint.BackgroundTransparency = 1
-	OPUS.favTab.hint.Font = Enum.Font.Gotham
-	OPUS.favTab.hint.TextSize = 12
-	OPUS.favTab.hint.TextWrapped = true
-	OPUS.favTab.hint.TextXAlignment = Enum.TextXAlignment.Left
-	themeText(OPUS.favTab.hint, "sub")
-	OPUS.favTab.hint.Text = "Пока пусто: нажмите ★ на карточке, чтобы собрать здесь свои главные модули."
+	ClearSight.favTab = tabs["Избранное"]
+	ClearSight.favTab.btn.LayoutOrder = -1
+	ClearSight.favTab.hint = Instance.new("TextLabel", ClearSight.favTab.page)
+	ClearSight.favTab.hint.LayoutOrder = 0
+	ClearSight.favTab.hint.BackgroundTransparency = 1
+	ClearSight.favTab.hint.Font = Enum.Font.Gotham
+	ClearSight.favTab.hint.TextSize = 12
+	ClearSight.favTab.hint.TextWrapped = true
+	ClearSight.favTab.hint.TextXAlignment = Enum.TextXAlignment.Left
+	themeText(ClearSight.favTab.hint, "sub")
+	ClearSight.favTab.hint.Text = "Пока пусто: нажмите ★ на карточке, чтобы собрать здесь свои главные модули."
 
-	OPUS.fav = {list = {}}
-	function OPUS.fav.parse()
-		table.clear(OPUS.fav.list)
+	ClearSight.fav = {list = {}}
+	function ClearSight.fav.parse()
+		table.clear(ClearSight.fav.list)
 		for k in tostring(CFG.Favs or ""):gmatch("[^,]+") do
-			OPUS.fav.list[k] = true
+			ClearSight.fav.list[k] = true
 		end
 	end
-	OPUS.fav.parse()
-	function OPUS.fav.has(key)
-		return key ~= nil and OPUS.fav.list[key] == true
+	ClearSight.fav.parse()
+	function ClearSight.fav.has(key)
+		return key ~= nil and ClearSight.fav.list[key] == true
 	end
-	function OPUS.fav.rebuild()
+	function ClearSight.fav.rebuild()
 		-- Старые копии убираем из страницы и из поиска.
 		local keep = {}
 		for _, e in ipairs(UI.cardIndex) do
@@ -3252,42 +3386,42 @@ local function ClearSightTabsCardsBuild()
 		table.clear(UI.cardIndex)
 		for _, e in ipairs(keep) do UI.cardIndex[#UI.cardIndex + 1] = e end
 
-		OPUS.fav.parse()
+		ClearSight.fav.parse()
 		-- Сначала собираем список, потом добавляем: addCard дописывает UI.cardIndex.
 		local toCopy = {}
 		for _, e in ipairs(UI.cardIndex) do
 			-- Только настоящие карточки addCard: ручные записи (слоты конфигов) не дублируем.
-			if e.key and OPUS.fav.list[e.key] and _G.ClearSightCardToggles and _G.ClearSightCardToggles[e.key] then
+			if e.key and ClearSight.fav.list[e.key] and _G.ClearSightCardToggles and _G.ClearSightCardToggles[e.key] then
 				toCopy[#toCopy + 1] = e
 			end
 		end
 		for _, e in ipairs(toCopy) do
 			local builder = _G.ClearSightCardBuilders and _G.ClearSightCardBuilders[e.key]
 			if builder then
-				builder(OPUS.favTab, e.title, e.desc, e.key)
+				builder(ClearSight.favTab, e.title, e.desc, e.key)
 			else
-				addCard(OPUS.favTab, e.title, e.desc, e.key, _G.ClearSightCardChange and _G.ClearSightCardChange[e.key])
+				addCard(ClearSight.favTab, e.title, e.desc, e.key, _G.ClearSightCardChange and _G.ClearSightCardChange[e.key])
 			end
 			local ce = UI.cardIndex[#UI.cardIndex]
 			if ce then ce.favCopy = true end
 		end
 		local count = #toCopy
-		if OPUS.favTab.hint then OPUS.favTab.hint.Visible = (count == 0) end
+		if ClearSight.favTab.hint then ClearSight.favTab.hint.Visible = (count == 0) end
 	end
-	function OPUS.fav.toggle(key)
+	function ClearSight.fav.toggle(key)
 		if not key then return end
-		OPUS.fav.parse()
-		if OPUS.fav.list[key] then
-			OPUS.fav.list[key] = nil
+		ClearSight.fav.parse()
+		if ClearSight.fav.list[key] then
+			ClearSight.fav.list[key] = nil
 		else
-			OPUS.fav.list[key] = true
+			ClearSight.fav.list[key] = true
 		end
 		local keys = {}
-		for k in pairs(OPUS.fav.list) do keys[#keys + 1] = k end
+		for k in pairs(ClearSight.fav.list) do keys[#keys + 1] = k end
 		table.sort(keys)
 		CFG.Favs = table.concat(keys, ",")
 		saveConfig()
-		OPUS.fav.rebuild()
+		ClearSight.fav.rebuild()
 	end
 
 	addCard(tabWorld, "Cyber Grid", "Неоновая голографическая сетка на постройках вокруг.", "CyberGridWorld", function(on) if not on then clearCyberGrid() else refreshCyberGrid() end end)
@@ -3307,7 +3441,7 @@ local function ClearSightTabsCardsBuild()
 			end)
 		end
 	end)
-	OPUS.tick(function()
+	ClearSight.tick(function()
 		if not CFG.ThirdPerson then return end
 		pcall(function()
 			if player.CameraMode ~= Enum.CameraMode.Classic then
@@ -3322,7 +3456,7 @@ local function ClearSightTabsCardsBuild()
 
 	addCard(tabChar, "Rainbow RGB", "Плавное радужное переливание абсолютно всех эффектов.", "RainbowMode")
 	addCard(tabChar, "Self Chams", "Прозрачный силуэт персонажа с яркой неоновой обводкой.", "SelfChams", rebuildCharacterVisuals)
-	addCard(tabChar, "Крылья и плащ", "Ангел, объёмные крылья тьмы, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
+	addCard(tabChar, "Крылья и плащ", "Ангел, крылья тьмы, сияющие крылья света, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
@@ -3457,10 +3591,30 @@ local function ClearSightPreviewBuild()
 		table.clear(pSealOuter); table.clear(pSealInner)
 
 		pHalo = Instance.new("Part", fxFolder)
-		pHalo.Shape = Enum.PartType.Cylinder
-		pHalo.Size = Vector3.new(0.1, 2.2, 2.2)
+		pHalo.Size = Vector3.new(0.2, 0.2, 0.2)
+		pHalo.Transparency = 1
+		pHalo.CanCollide, pHalo.CanQuery = false, false
 		pHalo.Material = Enum.Material.Neon
 		pHalo.Anchored = true
+		local nimbusFolder = Instance.new("Folder", fxFolder)
+		nimbusFolder.Name = "PreviewNimbus"
+		UI.prevNimbus = nimbusFolder
+		for i = 1, 16 do
+			local seg = Instance.new("Part", nimbusFolder)
+			seg.Size = Vector3.new(0.075, 0.075, 0.33)
+			seg.Material = Enum.Material.Neon
+			seg.Anchored = true
+			seg.CanCollide, seg.CanQuery = false, false
+			seg.Name = "NimbusCore"
+		end
+		for i = 1, 12 do
+			local seg = Instance.new("Part", nimbusFolder)
+			seg.Size = Vector3.new(0.16, 0.06, 0.42)
+			seg.Material = Enum.Material.Neon
+			seg.Anchored = true
+			seg.CanCollide, seg.CanQuery = false, false
+			seg.Name = "NimbusGlow"
+		end
 
 		for i = 1, 6 do
 			local disk = Instance.new("Part", fxFolder)
@@ -3473,12 +3627,18 @@ local function ClearSightPreviewBuild()
 		end
 
 		for _, side in ipairs({-1, 1}) do
-			for i = 1, 6 do
+			for i = 1, 9 do
+				local len = 3.5 - i * 0.22
 				local feather = Instance.new("Part", fxFolder)
-				feather.Size = Vector3.new(0.08, 0.32, 2.5 - i * 0.28)
+				feather.Size = Vector3.new(0.13, 0.3, len)
 				feather.Material = Enum.Material.Neon
 				feather.Anchored = true
 				table.insert(pWings, {part = feather, side = side, idx = i})
+				local glow = Instance.new("Part", fxFolder)
+				glow.Size = Vector3.new(0.28, 0.26, len * 1.04)
+				glow.Material = Enum.Material.Neon
+				glow.Anchored = true
+				table.insert(pWings, {part = glow, side = side, idx = i, glow = true})
 			end
 		end
 
@@ -4054,8 +4214,8 @@ local visActive = {
 -- connections/threads — массивы с числовыми индексами: мёртвые записи не
 -- убирает GC. Периодический свип вычищает отключённые соединения и
 -- завершённые корутины (RenderStepped на каждый прыжок, подписки на мобов).
--- Счётчик — поле OPUS, чтобы не добавлять регистр главному чанку.
-OPUS.connSweep = 0
+-- Счётчик — поле ClearSight, чтобы не добавлять регистр главному чанку.
+ClearSight.connSweep = 0
 
 bind(RunService.RenderStepped, function(dt)
 	if not isAlive then return end
@@ -4069,18 +4229,18 @@ bind(RunService.RenderStepped, function(dt)
 
 	-- Единый диспетчер: все части обновляются из одного рендер-цикла.
 	-- Снимок длины: тикер, зарегистрированный во время обхода, стартует со следующего кадра.
-	local tickCount = #OPUS.tickers
+	local tickCount = #ClearSight.tickers
 	for i = 1, tickCount do
-		local entry = OPUS.tickers[i]
+		local entry = ClearSight.tickers[i]
 		if entry and not entry.off then
 			local ok, err = pcall(entry.fn, dt)
 			if not ok then warn("[ClearSight] ticker error: " .. tostring(err)) end
 		end
 	end
 
-	OPUS.connSweep += dt
-	if OPUS.connSweep >= 5 then
-		OPUS.connSweep = 0
+	ClearSight.connSweep += dt
+	if ClearSight.connSweep >= 5 then
+		ClearSight.connSweep = 0
 		for i = #connections, 1, -1 do
 			local c = connections[i]
 			if c == nil or c.Connected == false then table.remove(connections, i) end
@@ -4435,6 +4595,37 @@ bind(RunService.RenderStepped, function(dt)
 			local flap = math.sin(now * 3.5 + w.idx * 0.3) * math.rad(16)
 			w.weld.C0 = w.base * CFrame.Angles(0, w.side * flap, 0)
 		end
+
+		-- Нимб: два витка вращаются в разные стороны, ореол дышит цветом.
+		local nCore = charExtras and charExtras:FindFirstChild("NimbusCore")
+		local nGlow = charExtras and charExtras:FindFirstChild("NimbusGlow")
+		if nCore and nGlow then
+			local hSpeed = math.clamp((CFG.HaloSpeed or 100) / 100, 0.2, 3)
+			local hBase = math.clamp(CFG.HaloHeight or 1.6, 0.6, 3.4)
+				+ math.sin(now * 1.8) * 0.05
+			local cw = nCore:FindFirstChildOfClass("Weld")
+			local gw = nGlow:FindFirstChildOfClass("Weld")
+			if cw then
+				cw.C0 = CFrame.new(0, hBase, 0)
+					* CFrame.Angles(math.rad(13), now * 1.6 * hSpeed, 0)
+			end
+			if gw then
+				gw.C0 = CFrame.new(0, hBase + 0.05, 0)
+					* CFrame.Angles(math.rad(19), -now * 1.1 * hSpeed, math.rad(2))
+			end
+			local glowCol = getVisualColor(0, "HeadgearColor")
+			if not CFG.RainbowMode and (CFG.HeadgearColor == nil or CFG.HeadgearColor == "") then
+				glowCol = Color3.fromRGB(214, 236, 255)
+			end
+			local light = nCore:FindFirstChild("NimbusLight")
+			if light then light.Color = glowCol end
+			for i, seg in ipairs(nGlow:GetChildren()) do
+				if seg:IsA("BasePart") then
+					seg.Color = glowCol
+					seg.Transparency = 0.58 + math.sin(now * 2.2 + i * 0.4) * 0.06
+				end
+			end
+		end
 	end
 
 	if CFG.Pets and CFG.PetType == "Смайлик" and hrp then
@@ -4587,9 +4778,35 @@ bind(RunService.RenderStepped, function(dt)
 				end
 
 				if pHalo then
-					pHalo.CFrame = cHead.CFrame * CFrame.new(0, 1.45, 0) * CFrame.Angles(0, 0, math.rad(90))
-					pHalo.Color = getVisualColor(0, "HeadgearColor")
-					pHalo.Transparency = (CFG.Headgear and CFG.HeadType == "Нимб") and 0 or 1
+					local haloCF = cHead.CFrame * CFrame.new(0, CFG.HaloHeight or 1.6, 0)
+						* CFrame.Angles(math.rad(13), now * 1.2, 0)
+					pHalo.CFrame = haloCF
+					pHalo.Transparency = 1
+					local nimbus = UI.prevNimbus
+					local nimbusOn = CFG.Headgear and CFG.HeadType == "Нимб"
+					if nimbus then
+						local coreIdx, glowIdx = 0, 0
+						for _, seg in ipairs(nimbus:GetChildren()) do
+							if seg:IsA("BasePart") then
+								if seg.Name == "NimbusCore" then
+									coreIdx += 1
+									local ang = (coreIdx - 1) / 16 * math.pi * 2
+									seg.CFrame = haloCF * CFrame.new(math.cos(ang) * 1.02, 0, math.sin(ang) * 1.02)
+										* CFrame.Angles(0, -ang, 0)
+									seg.Color = Color3.fromRGB(245, 252, 255)
+									seg.Transparency = nimbusOn and 0 or 1
+								else
+									glowIdx += 1
+									local ang = (glowIdx - 1) / 12 * math.pi * 2
+									seg.CFrame = haloCF * CFrame.new(math.cos(ang) * 1.18, math.sin(ang * 2) * 0.04, math.sin(ang) * 1.18)
+										* CFrame.Angles(0, -ang, math.rad(math.sin(ang * 3) * 7))
+									seg.Color = (not CFG.RainbowMode and (CFG.HeadgearColor == nil or CFG.HeadgearColor == ""))
+										and Color3.fromRGB(214, 236, 255) or getVisualColor(0, "HeadgearColor")
+									seg.Transparency = nimbusOn and (0.58 + math.sin(now * 2.2 + glowIdx * 0.4) * 0.06) or 1
+								end
+							end
+						end
+					end
 				end
 
 				for i, disk in ipairs(pHatDisks) do
@@ -4598,12 +4815,40 @@ bind(RunService.RenderStepped, function(dt)
 					disk.Transparency = (CFG.Headgear and CFG.HeadType == "Шляпа") and 0.3 or 1
 				end
 
+				local angelWings = CFG.Wings and CFG.WingType == "Ангел"
+				local lightWings = CFG.Wings and CFG.WingType == "Свет"
 				for _, w in ipairs(pWings) do
-					local flap = math.sin(now * 3.5 + w.idx * 0.3) * math.rad(16)
-					w.part.CFrame = cTorso.CFrame * CFrame.new(w.side * (0.35 + w.idx * 0.32), 0.7 - w.idx * 0.2, 0.6)
-						* CFrame.Angles(0, w.side * (math.rad(65) + flap), w.side * math.rad(18 - w.idx * 7))
-					w.part.Color = getVisualColor(0, "WingsColor")
-					w.part.Transparency = (CFG.Wings and CFG.WingType == "Ангел") and 0.15 or 1
+					local visible = lightWings or (angelWings and w.idx <= 6 and not w.glow)
+					if visible then
+						local flap = math.sin(now * 3.5 + w.idx * 0.3) * math.rad(16)
+						local cf
+						if lightWings then
+							local tt = w.idx / 9
+							local len = 3.5 - w.idx * 0.22
+							cf = CFrame.new(w.side * (0.42 + w.idx * 0.27),
+								1.05 + math.sin(tt * 2.2) * 0.55 - w.idx * 0.035, 0.62)
+								* CFrame.Angles(0, w.side * math.rad(66), w.side * math.rad(34 - w.idx * 8))
+							if w.glow then
+								w.part.Size = Vector3.new(0.28, 0.26, len * 1.04)
+								cf = cf * CFrame.new(0, -0.14, 0.1)
+								w.part.Color = getVisualColor(0, "WingsColor")
+								w.part.Transparency = 0.82
+							else
+								w.part.Size = Vector3.new(0.13, 0.3, len)
+								w.part.Color = Color3.fromRGB(245, 252, 255)
+								w.part.Transparency = 0.02
+							end
+						else
+							w.part.Size = Vector3.new(0.08, 0.32, 2.5 - w.idx * 0.28)
+							cf = CFrame.new(w.side * (0.35 + w.idx * 0.32), 0.7 - w.idx * 0.2, 0.6)
+								* CFrame.Angles(0, w.side * math.rad(65), w.side * math.rad(18 - w.idx * 7))
+							w.part.Color = getVisualColor(0, "WingsColor")
+							w.part.Transparency = 0.15
+						end
+						w.part.CFrame = cTorso.CFrame * cf * CFrame.Angles(0, w.side * flap, 0)
+					else
+						w.part.Transparency = 1
+					end
 				end
 
 				for i, orb in ipairs(pOrbs) do
@@ -4643,11 +4888,12 @@ bind(RunService.RenderStepped, function(dt)
 					pPetWingR.Transparency = (CFG.Pets and CFG.PetType == "Смайлик") and 0.1 or 1
 				end
 
+				local activeList = {"SelfChams", "Wings", "Headgear", "Pets", "Aura", "MagicCircle", "Trail", "BottomCircle"}
 				local activeCount = 0
-				for _, k in ipairs({"SelfChams", "Wings", "Headgear", "Pets", "Aura", "MagicCircle"}) do
+				for _, k in ipairs(activeList) do
 					if CFG[k] then activeCount += 1 end
 				end
-				UI.prevStatus.Text = string.format("Активно на скине: %d / 6", activeCount)
+				UI.prevStatus.Text = string.format("Активно на скине: %d / %d", activeCount, #activeList)
 				UI.prevStatus.TextColor3 = col
 			end
 		end
@@ -4835,7 +5081,7 @@ local function ClearSightPart1Build()
 
 	local arrayRows = {}
 	local arrayTimer = 0
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive or not arrayHolder.Visible then return end
 		arrayTimer += dt
 		if arrayTimer < 0.15 then return end
@@ -4844,7 +5090,7 @@ local function ClearSightPart1Build()
 		local col = getVisualColor()
 		local active = {}
 		for k, v in pairs(CFG) do
-			if v == true and not OPUS.serviceKeys[k] then
+			if v == true and not ClearSight.serviceKeys[k] then
 				local w = TextService:GetTextSize(k, 11, Enum.Font.GothamMedium, Vector2.new(300, 20)).X + 14
 				table.insert(active, {name = k, width = w})
 			end
@@ -4900,7 +5146,7 @@ local function ClearSightPart1Build()
 	pngArt.Size = UDim2.fromOffset(CFG.ArtSize or 145, CFG.ArtSize or 145)
 	pngArt.BackgroundTransparency = 1
 	pngArt.ScaleType = Enum.ScaleType.Fit
-	pngArt.Image = OPUS.resolveAsset(CFG.PngArtId) or "rbxassetid://6882765159"
+	pngArt.Image = ClearSight.resolveAsset(CFG.PngArtId) or "rbxassetid://6882765159"
 	pngArt.Visible = CFG.PngArt
 	UI.makeHudDraggable(pngArt, "ArtX", "ArtY")
 
@@ -4909,7 +5155,7 @@ local function ClearSightPart1Build()
 	end)
 
 	_G.ClearSightSetPngArtId = function(raw, noAutoEnable)
-		local asset = OPUS.resolveAsset(raw)
+		local asset = ClearSight.resolveAsset(raw)
 		if not asset then
 			showToast("Картинка: файл не читается", false)
 			return
@@ -4931,13 +5177,13 @@ local function ClearSightPart1Build()
 	-- ImageRectSize/Offset принимают Vector2 в пикселях, не UDim2.
 	local artFrameIdx, artFrameT = 0, 0
 	local artGifRaw, artGifFrames, artGifIdx, artGifT = nil, {}, 0, 0
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		local gifRaw = tostring(CFG.ArtGifFrames or "")
 		if gifRaw ~= artGifRaw then
 			artGifRaw = gifRaw
 			table.clear(artGifFrames)
 			for part in string.gmatch(gifRaw, "[^,|]+") do
-				local asset = OPUS.resolveAsset(part)
+				local asset = ClearSight.resolveAsset(part)
 				if asset then table.insert(artGifFrames, asset) end
 			end
 		end
@@ -5000,7 +5246,7 @@ local function ClearSightPart1Build()
 	songTextStroke.Color = Color3.fromRGB(0, 0, 0)
 
 	local lyricRaw, lyricLines = nil, {}
-	OPUS.tick(function()
+	ClearSight.tick(function()
 		local raw = tostring(CFG.MusicLyricsText or "")
 		if raw ~= lyricRaw then
 			lyricRaw = raw
@@ -5011,7 +5257,7 @@ local function ClearSightPart1Build()
 			end
 		end
 		local active = CFG.Music and CFG.MusicLyrics and #lyricLines > 0
-			and musicSound.IsPlaying and not OPUS.musicPaused
+			and musicSound.IsPlaying and not ClearSight.musicPaused
 		if not active then
 			songText.Visible = false
 			return
@@ -5038,7 +5284,7 @@ local function ClearSightPart1Build()
 	stroke(mp, THEME.stroke, 0.4, 1)
 	mp.Visible = CFG.Music == true
 	UI.makeHudDraggable(mp, "MusicX", "MusicY")
-	OPUS.musicPlayer = mp
+	ClearSight.musicPlayer = mp
 
 	local cover = Instance.new("TextLabel", mp)
 	cover.Position = UDim2.fromOffset(8, 8)
@@ -5094,26 +5340,26 @@ local function ClearSightPart1Build()
 		return b
 	end
 
-	mpBtn("«", -64, function() OPUS.musicSkip(-1) end)
+	mpBtn("«", -64, function() ClearSight.musicSkip(-1) end)
 	local playBtn
-	playBtn = mpBtn(OPUS.musicPaused and "▶" or "II", -36, function()
-		OPUS.musicPaused = not OPUS.musicPaused
-		playBtn.Text = OPUS.musicPaused and "▶" or "II"
-		OPUS.applyMusic()
+	playBtn = mpBtn(ClearSight.musicPaused and "▶" or "II", -36, function()
+		ClearSight.musicPaused = not ClearSight.musicPaused
+		playBtn.Text = ClearSight.musicPaused and "▶" or "II"
+		ClearSight.applyMusic()
 	end)
-	mpBtn("»", -8, function() OPUS.musicSkip(1) end)
+	mpBtn("»", -8, function() ClearSight.musicSkip(1) end)
 
 	-- Кружок крутится только пока трек играет; время — 4 раза в секунду.
 	local mpT = 0
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not mp.Visible then return end
-		if not OPUS.musicPaused and musicSound.IsPlaying then
+		if not ClearSight.musicPaused and musicSound.IsPlaying then
 			cover.Rotation = (cover.Rotation + dt * 45) % 360
 		end
 		mpT += dt
 		if mpT >= 0.25 then
 			mpT = 0
-			titleLbl.Text = OPUS.musicTitle()
+			titleLbl.Text = ClearSight.musicTitle()
 			local pos = musicSound.TimePosition or 0
 			local len = musicSound.TimeLength or 0
 			timeLbl.Text = string.format("%d:%02d / %d:%02d",
@@ -5841,6 +6087,58 @@ local function ClearSightPart2Build()
 			end
 		end
 
+		-- Б) Крылья Света: белое неоновое ядро из изогнутых перьев и цветной ореол.
+		if CFG.Wings and CFG.WingType == "Свет" then
+			local coreCol = Color3.fromRGB(245, 252, 255)
+			local scale = math.clamp((CFG.VfxScale or 100) / 100, 0.5, 2)
+			for _, side in ipairs({-1, 1}) do
+				local node = makePart(p2CharFolder, Vector3.new(0.5, 0.5, 0.5), Enum.Material.Neon, coreCol, 0.05, Enum.PartType.Ball)
+				weldTo(torso, node, CFrame.new(side * 0.55, 0.95, 0.5))
+				local seed = makePart(p2CharFolder, Vector3.new(0.34, 0.34, 0.34), Enum.Material.Neon, wingCol, 0.25, Enum.PartType.Ball)
+				seed.Name = "WingColored"
+				weldTo(node, seed, CFrame.new(0, 0.06, 0.08))
+
+				local light = Instance.new("PointLight", node)
+				light.Name = "WingLight"
+				light.Brightness = 1.2
+				light.Range = 7 * scale
+				light.Color = wingCol
+				light.Shadows = false
+
+				for i = 1, 9 do
+					local t = i / 9
+					local len = (3.5 - i * 0.22) * scale
+					local baseC0 = CFrame.new(
+						side * (0.42 + i * 0.27),
+						1.05 + math.sin(t * 2.2) * 0.55 - i * 0.035,
+						0.62
+					) * CFrame.Angles(0, side * math.rad(66), side * math.rad(34 - i * 8))
+
+					-- Полупрозрачная оболочка позади пера.
+					local glow = makePart(p2CharFolder, Vector3.new(0.28, 0.26, len * 1.04), Enum.Material.Neon, wingCol, 0.82)
+					glow.Name = "WingColored"
+					weldTo(torso, glow, baseC0 * CFrame.new(0, -0.14, 0.1))
+
+					local feather = makePart(p2CharFolder, Vector3.new(0.13, 0.3, len), Enum.Material.Neon, coreCol, 0.02)
+					local w = weldTo(torso, feather, baseC0)
+					table.insert(p2WingMotors, {weld = w, base = baseC0, side = side, idx = i})
+
+					if i >= 7 then
+						local dust = Instance.new("ParticleEmitter", feather)
+						dust.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+						dust.Rate = 8
+						dust.Lifetime = NumberRange.new(0.7, 1.4)
+						dust.Speed = NumberRange.new(0.3, 1.1)
+						dust.SpreadAngle = Vector2.new(40, 40)
+						dust.LightEmission = 1
+						dust.Size = NumberSequence.new(0.3)
+						dust.Transparency = NumberSequence.new(0.15, 1)
+						dust.Color = ColorSequence.new(coreCol, wingCol)
+					end
+				end
+			end
+		end
+
 		-- В) Крылья Демона (Перепончатые с костями)
 		if CFG.Wings and CFG.WingType == "Демон" then
 			for _, side in ipairs({-1, 1}) do
@@ -6092,7 +6390,7 @@ local function ClearSightPart2Build()
 	-- Крутится: непрерывное вращение персонажа вокруг вертикальной оси.
 	CFG.SpinChar = CFG.SpinChar or false
 	addCard(tabChar, "Крутилка", "Персонаж непрерывно вращается вокруг оси и может смотреть вверх/вниз — наклон задаётся в настройках (···). Камера остаётся свободной.", "SpinChar", function() end)
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		-- Во время удара битой вращение и AutoRotate не трогаем: физику держит LogBat.
@@ -6126,7 +6424,7 @@ local function ClearSightPart2Build()
 	local verityPos = Vector3.zero
 	local verityWasVisible = false
 
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
 		local wingCol = getVisualColor(0, "WingsColor")
@@ -6337,6 +6635,14 @@ local function ClearSightPart3Build()
 	end
 	local bottomDisk = newFxPart(Vector3.new(0.04, 6.2, 6.2), Enum.PartType.Cylinder)
 	local bottomPos = Vector3.zero
+	local bottomLight = Instance.new("PointLight", bottomDisk)
+	bottomLight.Name = "BottomLight"
+	bottomLight.Brightness = 0
+	bottomLight.Range = 9
+	bottomLight.Shadows = false
+	local bottomRay = RaycastParams.new()
+	bottomRay.FilterType = Enum.RaycastFilterType.Exclude
+	bottomRay.FilterDescendantsInstances = {player.Character, vFolder}
 
 	-- «Снежинка» под ногами: 6 лучей, 12 ответвлений и центральный шестигранник.
 	local snowRays, snowBranches = {}, {}
@@ -6348,6 +6654,13 @@ local function ClearSightPart3Build()
 	end
 	local snowCore = newFxPart(Vector3.new(0.05, 1.2, 1.2), Enum.PartType.Cylinder)
 	local snowPos = Vector3.zero
+
+	-- Last Stand: два пульсирующих кольца, расходящихся от торса.
+	local LAST_PULSE_COUNT = 12
+	local lastPulse = {}
+	for i = 1, LAST_PULSE_COUNT * 2 do
+		lastPulse[i] = newFxPart(Vector3.new(0.16, 0.05, 0.8))
+	end
 
 	-- 4. FLAME EMITTERS, TRAIL «ДЫМ» И «ПОТОК» (Линии от рук и ног)
 	local charFxObjects = {}
@@ -6406,6 +6719,109 @@ local function ClearSightPart3Build()
 			sparks.Transparency = NumberSequence.new(0.1, 1)
 			sparks.Color = ColorSequence.new(auraCol, getVisualColor(0.4, "AuraColor"))
 			table.insert(charFxObjects, sparks)
+		end
+
+		-- Saiyan: восходящие потоки энергии и электрические разряды.
+		if CFG.Aura and CFG.AuraType == "Saiyan" then
+			local speedMul = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local scaleMul = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
+			for _, part in ipairs(char:GetChildren()) do
+				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+					local stream = Instance.new("ParticleEmitter", part)
+					stream.Name = "ClearSightAuraStream"
+					stream.Texture = "rbxasset://textures/particles/fire_main.dds"
+					stream.Rate = 16 * speedMul
+					stream.Lifetime = NumberRange.new(0.45, 0.85)
+					stream.Speed = NumberRange.new(3.5 * speedMul, 6.5 * speedMul)
+					stream.Acceleration = Vector3.new(0, 14, 0)
+					stream.SpreadAngle = Vector2.new(10, 10)
+					stream.LightEmission = 1
+					stream.Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0.22 * scaleMul),
+						NumberSequenceKeypoint.new(0.4, 0.85 * scaleMul),
+						NumberSequenceKeypoint.new(1, 0),
+					})
+					stream.Transparency = NumberSequence.new(0.15, 1)
+					stream.Color = ColorSequence.new(auraCol, getVisualColor(0.3, "AuraColor"))
+					table.insert(charFxObjects, stream)
+				end
+			end
+			local sparks = Instance.new("ParticleEmitter", hrp)
+			sparks.Name = "ClearSightAuraSparks"
+			sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			sparks.Rate = 26 * speedMul
+			sparks.Lifetime = NumberRange.new(0.12, 0.3)
+			sparks.Speed = NumberRange.new(4 * speedMul, 9 * speedMul)
+			sparks.SpreadAngle = Vector2.new(85, 85)
+			sparks.LightEmission = 1
+			sparks.Size = NumberSequence.new(0.32 * scaleMul)
+			sparks.Transparency = NumberSequence.new(0.05, 1)
+			sparks.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), auraCol)
+			table.insert(charFxObjects, sparks)
+		end
+
+		-- Last Stand: поднимающиеся угли вокруг корпуса.
+		if CFG.Aura and CFG.AuraType == "Last Stand" then
+			local speedMul = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local scaleMul = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
+			local ember = Instance.new("ParticleEmitter", hrp)
+			ember.Name = "ClearSightAuraEmber"
+			ember.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			ember.Rate = 20 * speedMul
+			ember.Lifetime = NumberRange.new(1.2, 2.2)
+			ember.Speed = NumberRange.new(1.2 * speedMul, 2.8 * speedMul)
+			ember.Acceleration = Vector3.new(0, 5, 0)
+			ember.SpreadAngle = Vector2.new(70, 70)
+			ember.LightEmission = 1
+			ember.Size = NumberSequence.new(0.34 * scaleMul)
+			ember.Transparency = NumberSequence.new(0.1, 1)
+			ember.Color = ColorSequence.new(auraCol, getVisualColor(0.35, "AuraColor"))
+			table.insert(charFxObjects, ember)
+		end
+
+		-- Cold Era: морозный туман у ног, ледяные кристаллы и редкий иней.
+		if CFG.Aura and CFG.AuraType == "Cold Era" then
+			local speedMul = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local scaleMul = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
+			local mistPart = Instance.new("Part", char)
+			mistPart.Name = "ClearSightAuraMistAnchor"
+			mistPart.Size = Vector3.new(0.1, 0.1, 0.1)
+			mistPart.Transparency = 1
+			mistPart.CanCollide, mistPart.CanQuery, mistPart.CanTouch = false, false, false
+			mistPart.Massless = true
+			mistPart.Anchored = false
+			local mw = Instance.new("Weld", mistPart)
+			mw.Part0, mw.Part1 = hrp, mistPart
+			mw.C0 = CFrame.new(0, -2.55, 0)
+			local mist = Instance.new("ParticleEmitter", mistPart)
+			mist.Name = "ClearSightAuraMist"
+			mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			mist.Rate = 12 * speedMul
+			mist.Lifetime = NumberRange.new(1.4, 2.4)
+			mist.Speed = NumberRange.new(0.2, 0.7)
+			mist.SpreadAngle = Vector2.new(180, 180)
+			mist.LightEmission = 0.25
+			mist.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1.2 * scaleMul),
+				NumberSequenceKeypoint.new(1, 4.2 * scaleMul),
+			})
+			mist.Transparency = NumberSequence.new(0.55, 1)
+			mist.Color = ColorSequence.new(getVisualColor(0, "AuraColor"), getVisualColor(0.4, "AuraColor"))
+			table.insert(charFxObjects, mistPart)
+			table.insert(charFxObjects, mist)
+
+			local snow = Instance.new("ParticleEmitter", hrp)
+			snow.Name = "ClearSightAuraSnow"
+			snow.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			snow.Rate = 10 * speedMul
+			snow.Lifetime = NumberRange.new(1.4, 2.6)
+			snow.Speed = NumberRange.new(0.2, 1.0)
+			snow.SpreadAngle = Vector2.new(70, 70)
+			snow.LightEmission = 1
+			snow.Size = NumberSequence.new(0.22 * scaleMul)
+			snow.Transparency = NumberSequence.new(0.15, 1)
+			snow.Color = ColorSequence.new(Color3.fromRGB(226, 244, 255), getVisualColor(0, "AuraColor"))
+			table.insert(charFxObjects, snow)
 		end
 
 		-- Trail «Дым»
@@ -6623,14 +7039,14 @@ local function ClearSightPart3Build()
 	end)
 
 	-- Добавление карточек в меню
-	addCard(tabChar, "Аура", "Flame Aura, Ореон, кристаллы, энергосфера или орбы — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
+	addCard(tabChar, "Аура", "Flame Aura, Ореон, кристаллы, энергосфера, орбы, Saiyan, Last Stand или Cold Era — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
 	addCard(tabChar, "Поток", "Энергетические линии, идущие от рук и ног.", "LimbFlow", rebuildCharP3FX)
-	addCard(tabChar, "Эффекты под ногами", "Кольцо, пульс земли или снежинка — тип выбирается в настройках.", "BottomCircle")
+	addCard(tabChar, "Эффекты под ногами", "Кольцо, пульс земли, снежинка или Ambient-вихрь — тип выбирается в настройках.", "BottomCircle")
 
 	-- Цикл рендера Части 3 (с защитой от лишних записей при выключенных модулях)
-	local p3Active = {flame = false, oreon = false, bottom = false, snow = false}
+	local p3Active = {flame = false, oreon = false, bottom = false, snow = false, last = false}
 
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
 		local auraCol = getVisualColor(0, "AuraColor")
@@ -6648,7 +7064,8 @@ local function ClearSightPart3Build()
 			for _, obj in ipairs(charFxObjects) do
 				if obj and obj.Parent and (obj:IsA("ParticleEmitter") or obj:IsA("Trail")) then
 					-- Пламя Flame Aura — свой цвет ауры, остальное — шлейфы/поток.
-					if obj.Name == "ClearSightFlameEmitter" or obj.Name == "ClearSightFlameSparks" then
+					if obj.Name == "ClearSightFlameEmitter" or obj.Name == "ClearSightFlameSparks"
+						or obj.Name:sub(1, 14) == "ClearSightAura" then
 						obj.Color = ColorSequence.new(auraCol)
 					else
 						obj.Color = ColorSequence.new(trailCol, trailCol2)
@@ -6657,56 +7074,72 @@ local function ClearSightPart3Build()
 			end
 		end
 
-		-- 1. Flame Aura: вращающееся огненное кольцо у ног.
-		if CFG.Aura and CFG.AuraType == "Flame Aura" and hrp then
+		-- 1. Flame Aura / Saiyan: вращающееся кольцо энергии у ног.
+		if CFG.Aura and (CFG.AuraType == "Flame Aura" or CFG.AuraType == "Saiyan") and hrp then
 			p3Active.flame = true
+			local saiyan = CFG.AuraType == "Saiyan"
 			local center = hrp.Position
 			local scale = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
 			local speed = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
-			local radius = 2.0 * scale
+			local colA = saiyan and (CFG.AuraColor == "" and not CFG.RainbowMode
+				and Color3.fromRGB(255, 196, 64) or auraCol) or auraCol
+			local colB = saiyan and (CFG.AuraColor == "" and not CFG.RainbowMode
+				and Color3.fromRGB(255, 236, 150) or auraCol2) or auraCol2
+			local radius = (saiyan and 1.7 or 2.0) * scale
 			for i, tongue in ipairs(flameRing) do
-				local ang = (i - 1) / #flameRing * math.pi * 2 + now * 1.9 * speed
-				local h = 0.7 + math.sin(now * 4.4 + i * 0.9) * 0.35
-				tongue.Size = Vector3.new(0.34 * scale, h * scale, 0.34 * scale)
+				local ang = (i - 1) / #flameRing * math.pi * 2 + now * (saiyan and 2.6 or 1.9) * speed
+				local h = saiyan
+					and (1.0 + math.sin(now * 6 + i * 1.1) * 0.28)
+					or (0.7 + math.sin(now * 4.4 + i * 0.9) * 0.35)
+				tongue.Size = Vector3.new((saiyan and 0.24 or 0.34) * scale, h * scale, (saiyan and 0.24 or 0.34) * scale)
 				tongue.CFrame = CFrame.new(center + Vector3.new(math.cos(ang) * radius, -2.55 + h * 0.5, math.sin(ang) * radius))
-					* CFrame.Angles(math.rad(-16), -ang, math.rad(10))
-				tongue.Color = (i % 2 == 0) and auraCol or auraCol2
-				tongue.Transparency = 0.12
+					* CFrame.Angles(math.rad(saiyan and -6 or -16), -ang, math.rad(saiyan and 4 or 10))
+				tongue.Color = (i % 2 == 0) and colA or colB
+				tongue.Transparency = saiyan and 0.28 or 0.12
 			end
-			local coreD = 0.9 * scale
+			local coreD = (saiyan and 1.4 or 0.9) * scale
 			flameCore.Size = Vector3.new(coreD, coreD * 0.6, coreD)
 			flameCore.CFrame = CFrame.new(center + Vector3.new(0, -2.62, 0))
-			flameCore.Color = auraCol2
-			flameCore.Transparency = 0.72
+			flameCore.Color = colB
+			flameCore.Transparency = saiyan and 0.4 or 0.72
 		elseif p3Active.flame then
 			p3Active.flame = false
 			for _, tongue in ipairs(flameRing) do tongue.Transparency = 1 end
 			flameCore.Transparency = 1
 		end
 
-		-- 2. Аура «Ореон»
-		if CFG.Aura and CFG.AuraType == "Ореон" and hrp then
+		-- 2. Аура «Ореон» / Last Stand: звёзды и угли вокруг торса.
+		if CFG.Aura and (CFG.AuraType == "Ореон" or CFG.AuraType == "Last Stand") and hrp then
 			p3Active.oreon = true
+			local last = CFG.AuraType == "Last Stand"
 			local center = hrp.Position
 			local pts = {}
 			local aScale = (CFG.AuraScale or 100) / 100
 			local aSpeed = (CFG.AuraSpeed or 100) / 100
 			for i = 1, OREON_COUNT do
-				local ang = (i - 1) / OREON_COUNT * math.pi * 2 + now * 1.1 * aSpeed
-				local r = (3.4 + math.sin(now * 2.5 + i * 1.7) * 0.55) * aScale
-				local y = math.cos(now * 2.0 + i * 1.3) * 1.6 * aScale
+				local ang = (i - 1) / OREON_COUNT * math.pi * 2 + now * (last and 1.6 or 1.1) * aSpeed
+				local r = last
+					and (2.1 + math.sin(now * 2.2 + i) * 0.35) * aScale
+					or (3.4 + math.sin(now * 2.5 + i * 1.7) * 0.55) * aScale
+				local y = last
+					and (0.2 + math.sin(now * 3.1 + i * 1.4) * 1.3) * aScale
+					or math.cos(now * 2.0 + i * 1.3) * 1.6 * aScale
 				pts[i] = center + Vector3.new(math.cos(ang) * r, y, math.sin(ang) * r)
 				oreonStars[i].CFrame = CFrame.new(pts[i])
-				oreonStars[i].Color = auraCol
-				oreonStars[i].Transparency = 0.05
+				oreonStars[i].Color = last and auraCol2 or auraCol
+				oreonStars[i].Transparency = last and 0.15 or 0.05
 			end
-			for i = 1, OREON_COUNT do
-				local nxt = pts[(i % OREON_COUNT) + 1]
-				local cur = pts[i]
-				oreonLinks[i].Size = Vector3.new(0.05, 0.05, (nxt - cur).Magnitude)
-				oreonLinks[i].CFrame = CFrame.lookAt((cur + nxt) / 2, nxt)
-				oreonLinks[i].Color = auraCol2
-				oreonLinks[i].Transparency = 0.35
+			if last then
+				for i = 1, OREON_COUNT do oreonLinks[i].Transparency = 1 end
+			else
+				for i = 1, OREON_COUNT do
+					local nxt = pts[(i % OREON_COUNT) + 1]
+					local cur = pts[i]
+					oreonLinks[i].Size = Vector3.new(0.05, 0.05, (nxt - cur).Magnitude)
+					oreonLinks[i].CFrame = CFrame.lookAt((cur + nxt) / 2, nxt)
+					oreonLinks[i].Color = auraCol2
+					oreonLinks[i].Transparency = 0.35
+				end
 			end
 		elseif p3Active.oreon then
 			p3Active.oreon = false
@@ -6716,33 +7149,94 @@ local function ClearSightPart3Build()
 			end
 		end
 
-		-- 3. Bottom (Круг под ногами) — только тип «Кольцо», «Пульс земли» рисуется отдельно.
-		if CFG.BottomCircle and CFG.BottomType == "Кольцо" and hrp then
+		-- 2.1 Last Stand: пульс, расходящийся от торса.
+		if CFG.Aura and CFG.AuraType == "Last Stand" and hrp then
+			p3Active.last = true
+			local lScale = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
+			local lSpeed = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local center = hrp.Position + Vector3.new(0, 0.2 * lScale, 0)
+			for ring = 1, 2 do
+				local phase = (now * 0.75 * lSpeed + (ring - 1) * 0.5) % 1
+				local rad = (0.7 + phase * 4.2) * lScale
+				local edge = 2 * math.pi * rad / LAST_PULSE_COUNT * 1.12
+				for i = 1, LAST_PULSE_COUNT do
+					local p = lastPulse[(ring - 1) * LAST_PULSE_COUNT + i]
+					local ang = (i - 1) / LAST_PULSE_COUNT * math.pi * 2 + now * 0.5 * lSpeed
+					p.Size = Vector3.new(0.16 * lScale, 0.05, edge)
+					p.CFrame = CFrame.new(center + Vector3.new(math.cos(ang) * rad, 0, math.sin(ang) * rad))
+						* CFrame.Angles(0, -ang, 0)
+					p.Color = (ring == 1) and auraCol or auraCol2
+					p.Transparency = 0.1 + phase * 0.8
+				end
+			end
+		elseif p3Active.last then
+			p3Active.last = false
+			for _, p in ipairs(lastPulse) do p.Transparency = 1 end
+		end
+
+		-- 3. Bottom: «Кольцо» или Ambient-вихрь. Пульс земли рисуется отдельно.
+		if CFG.BottomCircle and (CFG.BottomType == "Кольцо" or CFG.BottomType == "Ambient") and hrp then
 			p3Active.bottom = true
-			local targetGround = Vector3.new(hrp.Position.X, hrp.Position.Y - 2.92, hrp.Position.Z)
+			local ambient = CFG.BottomType == "Ambient"
+			local scale = math.clamp((CFG.VfxScale or 100) / 100, 0.5, 2)
+			local targetGround
+			if ambient then
+				bottomRay.FilterDescendantsInstances = {char, vFolder}
+				local hit = workspace:Raycast(hrp.Position, Vector3.new(0, -16, 0), bottomRay)
+				targetGround = (hit and hit.Position or (hrp.Position - Vector3.new(0, 2.92, 0))) + Vector3.new(0, 0.06, 0)
+			else
+				targetGround = Vector3.new(hrp.Position.X, hrp.Position.Y - 2.92, hrp.Position.Z)
+			end
 			if (targetGround - bottomPos).Magnitude > 40 then
 				bottomPos = targetGround
 			else
 				bottomPos = bottomPos:Lerp(targetGround, math.clamp(dt * 14, 0, 1))
 			end
 
-			local rad = 3.1 + math.sin(now * 3) * 0.15
-			local segLen = 2 * math.pi * rad / BOTTOM_SEGS * 1.08
-			for i, seg in ipairs(bottomRing) do
-				local ang = (i - 1) / BOTTOM_SEGS * math.pi * 2 + now * 0.8
-				seg.Size = Vector3.new(0.16, 0.05, segLen)
-				seg.CFrame = CFrame.new(bottomPos) * CFrame.Angles(0, ang, 0) * CFrame.new(rad, 0, 0)
-				seg.Color = bottomCol
-				seg.Transparency = 0.1
+			if ambient then
+				local rot = now * 0.65
+				for arm = 0, 2 do
+					for i = 1, 8 do
+						local seg = bottomRing[arm * 8 + i]
+						local tt = i / 8
+						local ang = arm * (math.pi * 2 / 3) + tt * 2.1 + rot
+						local r = (0.7 + tt * 2.8) * scale
+						seg.Size = Vector3.new(0.22 * scale, 0.05, 0.9 * scale)
+						seg.CFrame = CFrame.new(bottomPos + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r))
+							* CFrame.Angles(0, -ang + math.pi / 2, 0)
+						seg.Color = (i % 2 == 0) and bottomCol or bottomCol2
+						seg.Transparency = 0.08 + tt * 0.42
+					end
+				end
+				local coreD = 2.1 * scale
+				bottomDisk.Size = Vector3.new(0.03, coreD, coreD)
+				bottomDisk.CFrame = CFrame.new(bottomPos - Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
+				bottomDisk.Color = bottomCol2
+				bottomDisk.Transparency = 0.55
+				bottomLight.Brightness = 1.3 + math.sin(now * 2.4) * 0.25
+				bottomLight.Color = bottomCol
+				bottomLight.Range = 9 * scale
+			else
+				local rad = 3.1 + math.sin(now * 3) * 0.15
+				local segLen = 2 * math.pi * rad / BOTTOM_SEGS * 1.08
+				for i, seg in ipairs(bottomRing) do
+					local ang = (i - 1) / BOTTOM_SEGS * math.pi * 2 + now * 0.8
+					seg.Size = Vector3.new(0.16, 0.05, segLen)
+					seg.CFrame = CFrame.new(bottomPos) * CFrame.Angles(0, ang, 0) * CFrame.new(rad, 0, 0)
+					seg.Color = bottomCol
+					seg.Transparency = 0.1
+				end
+				bottomDisk.Size = Vector3.new(0.03, rad * 1.95, rad * 1.95)
+				bottomDisk.CFrame = CFrame.new(bottomPos - Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
+				bottomDisk.Color = bottomCol2
+				bottomDisk.Transparency = 0.78
+				bottomLight.Brightness = 0
 			end
-			bottomDisk.Size = Vector3.new(0.03, rad * 1.95, rad * 1.95)
-			bottomDisk.CFrame = CFrame.new(bottomPos - Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
-			bottomDisk.Color = bottomCol2
-			bottomDisk.Transparency = 0.78
 		elseif p3Active.bottom then
 			p3Active.bottom = false
 			for _, seg in ipairs(bottomRing) do seg.Transparency = 1 end
 			bottomDisk.Transparency = 1
+			bottomLight.Brightness = 0
 		end
 
 		-- 3.1 Bottom «Снежинка»: вращающаяся плоская снежинка под ногами.
@@ -6873,7 +7367,7 @@ local function ClearSightPart4Build()
 	local DEFAULT_BRIGHTNESS = Lighting.Brightness
 
 	local function resolveSkyAsset(raw)
-		return OPUS.resolveAsset(raw) or "rbxassetid://159454299"
+		return ClearSight.resolveAsset(raw) or "rbxassetid://159454299"
 	end
 
 	local function updateSkyboxAndLighting()
@@ -7090,7 +7584,7 @@ local function ClearSightPart4Build()
 	-- ==========================================
 	local p4State = {constellations = false, particles = false, targetShards = false}
 
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
 		local col = getVisualColor()
@@ -7338,9 +7832,9 @@ local function ClearSightPart5Build()
 	-- Anti-AFK: VirtualUser отвечает на Player.Idled, пока карточка включена.
 	local function setAfk(on)
 		if on then
-			if OPUS.afkConn then return end
+			if ClearSight.afkConn then return end
 			local vu = game:GetService("VirtualUser")
-			OPUS.afkConn = player.Idled:Connect(function()
+			ClearSight.afkConn = player.Idled:Connect(function()
 				pcall(function()
 					local cf = workspace.CurrentCamera and workspace.CurrentCamera.CFrame or CFrame.new()
 					vu:Button2Down(Vector2.new(0, 0), cf)
@@ -7348,9 +7842,9 @@ local function ClearSightPart5Build()
 					vu:Button2Up(Vector2.new(0, 0), cf)
 				end)
 			end)
-		elseif OPUS.afkConn then
-			pcall(function() OPUS.afkConn:Disconnect() end)
-			OPUS.afkConn = nil
+		elseif ClearSight.afkConn then
+			pcall(function() ClearSight.afkConn:Disconnect() end)
+			ClearSight.afkConn = nil
 		end
 	end
 
@@ -7638,7 +8132,7 @@ local function ClearSightPart5Build()
 		img.Size = UDim2.fromScale(1, 1)
 		img.BackgroundTransparency = 1
 		img.ScaleType = Enum.ScaleType.Fit
-		local cleanId = OPUS.resolveAsset(GRAFFITI_ID)
+		local cleanId = ClearSight.resolveAsset(GRAFFITI_ID)
 		if not cleanId then
 			showToast("Стикер: файл не читается", false)
 			cleanId = GRAFFITI_ID
@@ -7657,7 +8151,7 @@ local function ClearSightPart5Build()
 		caption.Font = Enum.Font.GothamBold
 		caption.TextSize = 16
 		caption.TextColor3 = Color3.new(1, 1, 1)
-		caption.Text = "OPUS  •  " .. player.DisplayName
+		caption.Text = "ClearSight  •  " .. player.DisplayName
 		corner(caption, 6)
 
 		table.insert(_G.ClearSightPlacedGraffiti, {cframe = sticker.CFrame, id = cleanId, owner = player.DisplayName})
@@ -7971,7 +8465,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		star.Text = "☆"
 		star.ZIndex = 3
 		local function refreshStar()
-			if OPUS.fav and OPUS.fav.has(key) then
+			if ClearSight.fav and ClearSight.fav.has(key) then
 				star.Text = "★"
 				themeText(star, "accent")
 			else
@@ -7980,7 +8474,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 			end
 		end
 		star.MouseButton1Click:Connect(function()
-			if OPUS.fav and key then OPUS.fav.toggle(key) end
+			if ClearSight.fav and key then ClearSight.fav.toggle(key) end
 		end)
 		refreshStar()
 
@@ -8008,8 +8502,12 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 
 	addCard(tabMisc, "Звуки меню", "Щелчки при нажатиях карточек. Пресет, громкость и свой звук — в настройках (···).", "MenuSounds", function() end)
 
+	addCard(tabMisc, "Песня меню", "Новогодняя мелодия при открытом меню. Трек, громкость и выключение — в настройках (···).", "MenuMusic", function()
+		if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm(true) end
+	end)
+
 	addCard(tabMisc, "Музыка", "Фоновый трек или плейлист (через запятую). Плеер на экране перетаскивается, текст песни выводится снизу — строки, интервал и включение в настройках (···).", "Music", function()
-		if OPUS.applyMusic then OPUS.applyMusic() end
+		if ClearSight.applyMusic then ClearSight.applyMusic() end
 	end)
 
 	addCard(tabMisc, "Ватермарка", "Настраивает ватермарку: аватарка, название, пинг, здоровье и высота. Всё — в гире карточки (···).", "UiVisuals", function()
@@ -8078,7 +8576,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	-- ГЛАВНЫЙ ЦИКЛ ЧАСТИ 5
 	-- ==========================================
 
-	OPUS.tick(function()
+	ClearSight.tick(function()
 		if not isAlive then return end
 		local col = getVisualColor()
 		local char = player.Character
@@ -8197,28 +8695,35 @@ local function ClearSightPart6Build()
 		local b = Instance.new("TextButton", chatTopBar)
 		b.Position = pos
 		b.Size = size
-		b.BackgroundColor3 = initVal and THEME.accent or THEME.bgBottom
 		b.Font = Enum.Font.GothamMedium
 		b.TextSize = 10
-		themeText(b, "text")
 		b.Text = text
 		corner(b, 3)
 		stroke(b, THEME.stroke, 0.3, 1)
-		local state = initVal
+		local state = initVal == true
+		local function syncBtn()
+			b.BackgroundColor3 = state and THEME.accent or THEME.bgBottom
+			-- На светлых темах белый текст на акценте не читается: контраст считаем.
+			b.TextColor3 = state and contrastText(THEME.accent) or THEME.text
+		end
+		syncBtn()
 		b.MouseButton1Click:Connect(function()
 			state = not state
-			b.BackgroundColor3 = state and THEME.accent or THEME.bgBottom
+			syncBtn()
 			playSound(state)
 			callback(state)
 			saveConfig()
 		end)
-		return b
+		return b, function(v)
+			state = v == true
+			syncBtn()
+		end
 	end
 
 	makeChatToggleBtn("★ Звёзды", UDim2.new(1, -245, 0, 5), UDim2.fromOffset(58, 20), CFG.ChatStarNick, function(v)
 		CFG.ChatStarNick = v
 	end)
-	makeChatToggleBtn("RGB Ник", UDim2.new(1, -182, 0, 5), UDim2.fromOffset(58, 20), CFG.ChatRainbowNick, function(v)
+	local _, rgbBtnSet = makeChatToggleBtn("RGB Ник", UDim2.new(1, -182, 0, 5), UDim2.fromOffset(58, 20), CFG.ChatRainbowNick, function(v)
 		CFG.ChatRainbowNick = v
 	end)
 	makeChatToggleBtn("Уведомл.", UDim2.new(1, -119, 0, 5), UDim2.fromOffset(58, 20), CFG.ChatNotifications, function(v)
@@ -8271,6 +8776,7 @@ local function ClearSightPart6Build()
 			CFG.ChatNickR = math.floor(c.R * 255)
 			CFG.ChatNickG = math.floor(c.G * 255)
 			CFG.ChatNickB = math.floor(c.B * 255)
+			if rgbBtnSet then rgbBtnSet(false) end
 			saveConfig()
 			playSound(true)
 			showToast("Цвет ника выбран", true)
@@ -8357,16 +8863,30 @@ local function ClearSightPart6Build()
 		nickLbl.TextColor3 = nickCol or THEME.accent
 
 		local safeText = text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
-		nickLbl.Text = string.format('<font color="#7D808A">[%s]</font> %s: <font color="#E6E8EE">%s</font>', timeStr, displayNick, safeText)
+		local safeNick = displayNick:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+		nickLbl.Text = string.format('<font color="#7D808A">[%s]</font> %s: <font color="#E6E8EE">%s</font>', timeStr, safeNick, safeText)
 
 		if isRainbow then
 			table.insert(rainbowNickLabels, nickLbl)
 		end
 
 		table.insert(chatMessages, row)
+
+		-- Буфер: последние 100 сообщений, старые удаляем вместе с ссылкой на радугу.
+		while #chatMessages > 100 do
+			local oldest = table.remove(chatMessages, 1)
+			if oldest and oldest.Parent then oldest:Destroy() end
+		end
+		for i = #rainbowNickLabels, 1, -1 do
+			local lbl = rainbowNickLabels[i]
+			if not lbl or not lbl.Parent then table.remove(rainbowNickLabels, i) end
+		end
+
 		task.defer(function()
 			if chatLog and chatLog.Parent then
-				chatLog.CanvasPosition = Vector2.new(0, 99999)
+				-- Реальная высота контента, а не магическое 99999.
+				chatLog.CanvasPosition = Vector2.new(0, math.max(0,
+					chatLogLayout.AbsoluteContentSize.Y - chatLog.AbsoluteWindowSize.Y))
 			end
 		end)
 
@@ -8454,7 +8974,7 @@ local function ClearSightPart6Build()
 	-- 3. СИНХРОНИЗАЦИЯ КЛИЕНТОВ
 	-- Состояние визуалов уходит JSON-пакетом на SyncUrl: HTTP PUT/GET/DELETE
 	-- по схеме .../rooms/<roomId>/<userId>.json. Без релея работает файловый
-	-- фолбэк OpusClient/sync_<roomId>_<userId>.json на общем диске.
+	-- фолбэк ClearSight/sync_<roomId>_<userId>.json на общем диске.
 	-- ==========================================
 	local HttpService = game:GetService("HttpService")
 	local httpReq = request or http_request
@@ -8477,10 +8997,10 @@ local function ClearSightPart6Build()
 	local roomId = string.format("%d_%s", game.PlaceId, jobKey16)
 
 	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}
-	local WING_LIST = {"Ангел", "Тьма", "Демон", "Плащ света"}
+	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}
 	local TRAIL_LIST = {"Неон", "Силуэт", "Дым", "Кристаллы"}
 	local PET_LIST = {"Смайлик", "Заяц", "Верити"}
-	local AURA_LIST = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}
+	local AURA_LIST = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era"}
 
 	local function listIndex(list, value)
 		for i = 1, #list do
@@ -8603,7 +9123,24 @@ local function ClearSightPart6Build()
 		if not st.head then return end
 		local t = st.headType
 		if t == 1 then
-			syncPart(holder, head, Vector3.new(0.1, 2.2, 2.2), col, CFrame.new(0, 1.45, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			-- Нимб: тонкое белое кольцо из сегментов и мягкий цветной ореол.
+			local core = syncPart(holder, head, Vector3.new(0.2, 0.2, 0.2), col, CFrame.new(0, 1.5, 0) * CFrame.Angles(math.rad(13), 0, 0), nil, 1)
+			for i = 1, 16 do
+				local ang = (i - 1) / 16 * math.pi * 2
+				syncPart(holder, core, Vector3.new(0.07, 0.07, 0.34), Color3.fromRGB(245, 252, 255),
+					CFrame.new(math.cos(ang) * 1.02, 0, math.sin(ang) * 1.02) * CFrame.Angles(0, -ang, 0))
+			end
+			for i = 1, 12 do
+				local ang = (i - 1) / 12 * math.pi * 2
+				syncPart(holder, core, Vector3.new(0.14, 0.06, 0.42), col,
+					CFrame.new(math.cos(ang) * 1.18, math.sin(ang * 2) * 0.04, math.sin(ang) * 1.18)
+					* CFrame.Angles(0, -ang, math.rad(math.sin(ang * 3) * 7)), nil, 0.62)
+			end
+			local light = Instance.new("PointLight", core)
+			light.Brightness = 1.2
+			light.Range = 8
+			light.Color = col
+			light.Shadows = false
 		elseif t == 2 then
 			for i = 1, 6 do
 				local r = 3.0 - i * 0.42
@@ -8668,7 +9205,28 @@ local function ClearSightPart6Build()
 						* CFrame.Angles(0, side * math.rad(68), side * math.rad(22 - i * 8)))
 				end
 			end
-		elseif t == 4 then
+		elseif t == 3 then
+			-- Крылья Света: белое неоновое ядро и мягкий цветной ореол.
+			local coreCol = Color3.fromRGB(245, 252, 255)
+			for _, side in ipairs({-1, 1}) do
+				local node = syncPart(holder, torso, Vector3.new(0.4, 0.4, 0.4), coreCol,
+					CFrame.new(side * 0.55, 0.95, 0.5), Enum.PartType.Ball)
+				local light = Instance.new("PointLight", node)
+				light.Brightness = 1.1
+				light.Range = 7
+				light.Color = col
+				light.Shadows = false
+				for i = 1, 9 do
+					local tt = i / 9
+					local len = 3.5 - i * 0.22
+					local cf = CFrame.new(side * (0.42 + i * 0.27), 1.05 + math.sin(tt * 2.2) * 0.55 - i * 0.035, 0.62)
+						* CFrame.Angles(0, side * math.rad(66), side * math.rad(34 - i * 8))
+					syncPart(holder, torso, Vector3.new(0.28, 0.26, len * 1.04), col,
+						cf * CFrame.new(0, -0.14, 0.1), nil, 0.82)
+					syncPart(holder, torso, Vector3.new(0.13, 0.3, len), coreCol, cf, nil, 0.02)
+				end
+			end
+		elseif t == 5 then
 			-- Плащ света: вертикальные полосы за спиной.
 			for i = 1, 6 do
 				local wave = math.sin(i * 0.8) * 0.12
@@ -8797,13 +9355,53 @@ local function ClearSightPart6Build()
 				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.78)
 			syncPart(holder, torso, Vector3.new(1.4, 1.4, 1.4), Color3.new(1, 1, 1),
 				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.25)
-		else
+		elseif t == 5 then
 			-- Орбы: классическое кольцо из сфер.
 			for i = 1, 8 do
 				local ang = (i - 1) / 8 * math.pi * 2
 				syncPart(holder, torso, Vector3.new(0.28, 0.28, 0.28), col,
 					CFrame.new(math.cos(ang) * 2.6, math.sin(i * 1.3) * 1.2, math.sin(ang) * 2.6),
 					Enum.PartType.Ball)
+			end
+		elseif t == 6 then
+			-- Saiyan: плотный столб энергии и силовое кольцо у земли.
+			for i = 1, 16 do
+				local ang = (i - 1) / 16 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.3, 1.1, 0.3), (i % 2 == 0) and col or SECOND_COLOR,
+					CFrame.new(math.cos(ang) * 1.6, -2.1, math.sin(ang) * 1.6)
+					* CFrame.Angles(math.rad(-8), -ang, math.rad(10)), nil, 0.15)
+			end
+			syncPart(holder, torso, Vector3.new(1.1, 0.5, 1.1), SECOND_COLOR,
+				CFrame.new(0, -2.55, 0), Enum.PartType.Ball, 0.55)
+		elseif t == 7 then
+			-- Last Stand: два наклонных кольца и пульс от торса.
+			for ring = 1, 2 do
+				for i = 1, 12 do
+					local ang = (i - 1) / 12 * math.pi * 2
+					syncPart(holder, torso, Vector3.new(0.18, 0.18, 0.18), col,
+						CFrame.new(math.cos(ang) * 2.4, ring == 1 and 0.9 or -0.3, math.sin(ang) * 2.4)
+						* CFrame.Angles(ring == 1 and math.rad(60) or math.rad(-60), ang, 0))
+				end
+			end
+			for i = 1, 10 do
+				local ang = (i - 1) / 10 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.12, 0.06, 0.55), SECOND_COLOR,
+					CFrame.new(math.cos(ang) * 3.2, 0.2, math.sin(ang) * 3.2)
+					* CFrame.Angles(0, -ang, 0), nil, 0.25)
+			end
+		else
+			-- Cold Era: морозные кристаллы и ледяное кольцо.
+			for i = 1, 8 do
+				local ang = (i - 1) / 8 * math.pi * 2
+				local y = 0.4 + math.sin(i * 1.3) * 1.1
+				syncPart(holder, torso, Vector3.new(0.32, 1.0, 0.32), (i % 2 == 0) and SECOND_COLOR or col,
+					CFrame.new(math.cos(ang) * 2.7, y, math.sin(ang) * 2.7)
+					* CFrame.Angles(math.rad(20), ang, math.rad(25)), nil, 0.15)
+			end
+			for i = 1, 10 do
+				local ang = (i - 1) / 10 * math.pi * 2
+				syncPart(holder, torso, Vector3.new(0.4, 0.06, 0.4), col,
+					CFrame.new(math.cos(ang) * 2.3, -2.7, math.sin(ang) * 2.3), nil, 0.2)
 			end
 		end
 	end
@@ -8874,6 +9472,27 @@ local function ClearSightPart6Build()
 
 	local function syncBuildBottom(holder, hrp, st, col)
 		if not st.bottom then return end
+		if st.bottomType == "Ambient" then
+			-- Ambient: мягкое ядро и три закрученные ленты-вихря под ногами.
+			local core = syncPart(holder, hrp, Vector3.new(0.05, 1.7, 1.7), SECOND_COLOR,
+				CFrame.new(0, -3.02, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.55)
+			local light = Instance.new("PointLight", core)
+			light.Brightness = 1.3
+			light.Range = 9
+			light.Color = col
+			light.Shadows = false
+			for arm = 0, 2 do
+				for i = 1, 7 do
+					local tt = i / 7
+					local ang = arm * (math.pi * 2 / 3) + tt * 1.8
+					local r = 0.7 + tt * 2.8
+					syncPart(holder, hrp, Vector3.new(0.18, 0.05, 0.7), (i % 2 == 0) and SECOND_COLOR or col,
+						CFrame.new(math.cos(ang) * r, -2.98, math.sin(ang) * r)
+						* CFrame.Angles(0, -ang + math.pi / 2, 0), nil, 0.1 + tt * 0.35)
+				end
+			end
+			return
+		end
 		if st.bottomType == "Снежинка" then
 			for i = 1, 6 do
 				local ang = (i - 1) / 6 * math.pi * 2
@@ -9027,13 +9646,13 @@ local function ClearSightPart6Build()
 	end
 
 	local syncFileEnabled = type(isfile) == "function" and type(readfile) == "function" and type(writefile) == "function"
-	local syncMyFile = string.format("OpusClient/sync_%s_%d.json", roomId, player.UserId)
+	local syncMyFile = string.format("ClearSight/sync_%s_%d.json", roomId, player.UserId)
 
 	local function syncWriteFile(body)
 		if not syncFileEnabled or type(body) ~= "string" then return end
 		pcall(function()
-			if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("OpusClient") then
-				makefolder("OpusClient")
+			if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder("ClearSight") then
+				makefolder("ClearSight")
 			end
 			writefile(syncMyFile, body)
 		end)
@@ -9057,12 +9676,12 @@ local function ClearSightPart6Build()
 		-- Основной путь: имя файла известно заранее, listfiles не нужен.
 		for _, p in ipairs(Players:GetPlayers()) do
 			if p ~= player then
-				local path = string.format("OpusClient/sync_%s_%d.json", roomId, p.UserId)
+				local path = string.format("ClearSight/sync_%s_%d.json", roomId, p.UserId)
 				if isfile(path) then syncReadOneFile(path, p.UserId) end
 			end
 		end
 		if type(listfiles) ~= "function" then return end
-		local ok, files = pcall(listfiles, "OpusClient")
+		local ok, files = pcall(listfiles, "ClearSight")
 		if not ok or type(files) ~= "table" then return end
 		for _, path in ipairs(files) do
 			local name = path:match("([^\\/]+)$") or path
@@ -9283,7 +9902,7 @@ local function ClearSightPart6Build()
 	-- ГЛАВНЫЙ ЦИКЛ ЧАСТИ 6
 	-- ==========================================
 	local syncTimer, syncRainbowAcc = 0, 0
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive then return end
 		local now = os.clock()
 		local col = getVisualColor()
@@ -9358,11 +9977,11 @@ local function ClearSightPart6Build()
 					syncDropChar(char)
 				end
 			end
-			local opusUsers = 1
+			local clearSightUsers = 1
 			for uid in pairs(syncState) do
-				if uid ~= player.UserId then opusUsers += 1 end
+				if uid ~= player.UserId then clearSightUsers += 1 end
 			end
-			onlineLbl.Text = string.format("В сети: %d игр.  ·  ClearSight: %d", #allPlrs, math.min(opusUsers, #allPlrs))
+			onlineLbl.Text = string.format("В сети: %d игр.  ·  ClearSight: %d", #allPlrs, math.min(clearSightUsers, #allPlrs))
 		end
 	end)
 
@@ -9634,7 +10253,7 @@ local function ClearSightPart7ESP()
 		e.glow.FillColor = col
 	end
 
-	OPUS.tick(function()
+	ClearSight.tick(function()
 		if not isAlive then return end
 		if not CFG.ESP or not CFG.BeautyESP then
 			for model in pairs(cache) do destroyEntry(model) end
@@ -10045,7 +10664,7 @@ local function ClearSightPart9Particles()
 		}
 	end
 
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive then return end
 		local clock = os.clock()
 		local rainbow = CFG.RainbowMode
@@ -10280,7 +10899,7 @@ local function ClearSightPart10Visuals()
 		Debris:AddItem(ring, 1.25)
 	end
 
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not isAlive then return end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -10310,19 +10929,27 @@ local function ClearSightPart10Visuals()
 			haloLow.Transparency = 1
 		end
 
-		-- 2. Кристаллы: орбита с вращением вокруг своей оси.
-		local count = math.clamp(math.floor(CFG.CrystalCount or 6), 3, 8)
-		if hrp and CFG.Aura and CFG.AuraType == "Кристаллы" then
-			local radius = (CFG.CrystalRadius or 2.6) * scale
+		-- 2. Кристаллы / Cold Era: орбита с вращением вокруг своей оси.
+		local cold = CFG.Aura and CFG.AuraType == "Cold Era"
+		local count = cold and 8 or math.clamp(math.floor(CFG.CrystalCount or 6), 3, 8)
+		if hrp and CFG.Aura and (CFG.AuraType == "Кристаллы" or CFG.AuraType == "Cold Era") then
+			local radius = (cold and 2.7 or (CFG.CrystalRadius or 2.6)) * scale
+			local coldCol = (CFG.AuraColor == "" and not CFG.RainbowMode)
+				and Color3.fromRGB(176, 228, 255) or auraCol
 			for i, p in ipairs(crystals) do
 				if i <= count then
-					local ang = clock * 1.3 * spd + i * (math.pi * 2 / count)
-					local y = 0.4 + math.sin(clock * 2 + i * 1.1) * 1.1
-					p.Size = Vector3.new(0.42, 0.42, 0.42) * scale
-					p.Color = (i % 2 == 0) and SECOND_COLOR or auraCol
-					p.Transparency = 0.05
+					local ang = clock * (cold and 0.75 or 1.3) * spd + i * (math.pi * 2 / count)
+					local y = cold
+						and (0.3 + math.sin(clock * 1.6 + i * 1.1) * 1.2)
+						or (0.4 + math.sin(clock * 2 + i * 1.1) * 1.1)
+					p.Size = cold
+						and Vector3.new(0.3, 1.05, 0.3) * scale
+						or Vector3.new(0.42, 0.42, 0.42) * scale
+					p.Color = cold and coldCol or ((i % 2 == 0) and SECOND_COLOR or auraCol)
+					p.Transparency = cold and 0.18 or 0.05
 					p.CFrame = CFrame.new(hrp.Position + Vector3.new(math.cos(ang) * radius, y, math.sin(ang) * radius))
-						* CFrame.Angles(clock * 2 * spd + i, clock * 1.7 * spd, math.rad(45))
+						* CFrame.Angles(math.rad(cold and 24 or 45), clock * (cold and 0.6 or 1.7) * spd + i,
+							math.rad(cold and 14 or 45))
 				else
 					p.Transparency = 1
 				end
@@ -10331,15 +10958,18 @@ local function ClearSightPart10Visuals()
 			for _, p in ipairs(crystals) do p.Transparency = 1 end
 		end
 
-		-- 3. Энергосфера: три кольца в разных плоскостях.
-		if hrp and CFG.Aura and CFG.AuraType == "Энергосфера" then
-			local pulse = 4.4 * scale + math.sin(clock * 2.4) * 0.35 * scale
+		-- 3. Энергосфера / Last Stand: три кольца в разных плоскостях.
+		if hrp and CFG.Aura and (CFG.AuraType == "Энергосфера" or CFG.AuraType == "Last Stand") then
+			local last = CFG.AuraType == "Last Stand"
+			local pulse = (last and 2.6 or 4.4) * scale + math.sin(clock * 2.4) * (last and 0.18 or 0.35) * scale
 			local center = hrp.Position + Vector3.new(0, 0.6 * scale, 0)
 			for i, p in ipairs(sphere) do
 				p.Size = Vector3.new(0.07, pulse, pulse)
 				p.Color = (i == 2) and SECOND_COLOR or auraCol
-				p.Transparency = 0.2 + i * 0.08
-				p.CFrame = CFrame.new(center) * CFrame.Angles(clock * (0.8 + i * 0.25), clock * 0.6, 0) * sphereAxis[i]
+				p.Transparency = last and 0.28 or (0.2 + i * 0.08)
+				p.CFrame = CFrame.new(center)
+					* CFrame.Angles(clock * ((last and (i == 1 and 1.4 or -1.4) or (0.8 + i * 0.25))), clock * 0.6, 0)
+					* sphereAxis[i]
 			end
 		else
 			for _, p in ipairs(sphere) do p.Transparency = 1 end
@@ -10977,7 +11607,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет визора", f = "VisorColor"},
 		},
 		Aura = {
-			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы"}, cb = function() callCard("Aura", CFG.Aura) end},
+			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era"}, cb = function() callCard("Aura", CFG.Aura) end},
 			{t = "slider", n = "Скорость", f = "AuraSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер", f = "AuraScale", min = 50, max = 200, step = 5},
 			{t = "slider", n = "Кристаллов", f = "CrystalCount", min = 3, max = 8, step = 1},
@@ -10990,7 +11620,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет лент", f = "RibbonColor"},
 		},
 		Wings = {
-			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
+			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
 			{t = "slider", n = "Скорость волны", f = "HaloSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет крыльев", f = "WingsColor"},
@@ -11003,7 +11633,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет головного", f = "HeadgearColor"},
 		},
 		BottomCircle = {
-			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли", "Снежинка"}},
+			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли", "Снежинка", "Ambient"}},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет под ногами", f = "BottomColor"},
 			{t = "color", n = "Цвет волны приземления", f = "LandingWaveColor"},
@@ -11130,24 +11760,35 @@ local function ClearSightSettingsBuild()
 		},
 		MenuSounds = {
 			{t = "choice", n = "Пресет клика", f = "MenuSoundPreset", opts = {"Мяу", "Клик", "Щелчок", "Пузырёк", "Мягкий", "Свой звук"}, cb = function()
-				if OPUS.applyMenuSound then OPUS.applyMenuSound() end
+				if ClearSight.applyMenuSound then ClearSight.applyMenuSound() end
 			end},
 			{t = "slider", n = "Громкость (%)", f = "MenuSoundVol", min = 0, max = 100, step = 1, cb = function()
-				if OPUS.applyMenuSound then OPUS.applyMenuSound() end
+				if ClearSight.applyMenuSound then ClearSight.applyMenuSound() end
 			end},
 			{t = "text", n = "Свой звук (ID / путь)", f = "MenuSoundCustom", max = 400, cb = function(v)
-				if OPUS.applyMenuSound then OPUS.applyMenuSound() end
+				if ClearSight.applyMenuSound then ClearSight.applyMenuSound() end
 				if v and v ~= "" then playSound(true) end
+			end},
+		},
+		MenuMusic = {
+			{t = "toggle", n = "Песня меню", f = "MenuMusic", cb = function()
+				if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
+			end},
+			{t = "slider", n = "Громкость (%)", f = "MenuMusicVol", min = 0, max = 100, step = 1, cb = function()
+				if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm() end
+			end},
+			{t = "text", n = "Трек (ID / путь)", f = "MenuMusicId", max = 400, cb = function()
+				if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm(true) end
 			end},
 		},
 		Music = {
 			{t = "text", n = "Треки (ID/путь, через запятую)", f = "MusicId", max = 900, cb = function()
-				OPUS.musicIdx = 1
-				OPUS.musicRaw = nil
-				if OPUS.applyMusic then OPUS.applyMusic() end
+				ClearSight.musicIdx = 1
+				ClearSight.musicRaw = nil
+				if ClearSight.applyMusic then ClearSight.applyMusic() end
 			end},
 			{t = "slider", n = "Громкость (%)", f = "MusicVol", min = 0, max = 100, step = 1, cb = function()
-				if OPUS.applyMusic then OPUS.applyMusic() end
+				if ClearSight.applyMusic then ClearSight.applyMusic() end
 			end},
 			{t = "toggle", n = "Текст на экране", f = "MusicLyrics"},
 			{t = "text", n = "Строки текста (через |)", f = "MusicLyricsText", max = 1200},
@@ -11385,7 +12026,7 @@ ClearSightSettingsBuild()
 
 -- ==========================================
 -- 12.1 ВКЛАДКА «КОНФИГИ»: СОХРАНЕНИЕ В ФАЙЛ
--- Слоты лежат в OpusClient/configs/<имя>.json
+-- Слоты лежат в ClearSight/configs/<имя>.json
 -- ==========================================
 local function ClearSightConfigsBuild()
 	local SLOT_DIR = CONFIG_DIR .. "/configs"
@@ -11460,7 +12101,7 @@ local function ClearSightConfigsBuild()
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "Dash",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
-			"ScreenStretch", "MenuSounds", "Music",
+			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
@@ -11475,8 +12116,8 @@ local function ClearSightConfigsBuild()
 		if _G.ClearSightSetSkyboxId and CFG.SkyboxId then pcall(_G.ClearSightSetSkyboxId, CFG.SkyboxId) end
 		-- Слоты без собственных карточек: размер картинки, спрайт-лист, звук меню.
 		if _G.ClearSightSetArtSize then pcall(_G.ClearSightSetArtSize, CFG.ArtSize or 145) end
-		if OPUS.applyMenuSound then pcall(OPUS.applyMenuSound) end
-		if OPUS.applyMusic then pcall(OPUS.applyMusic) end
+		if ClearSight.applyMenuSound then pcall(ClearSight.applyMenuSound) end
+		if ClearSight.applyMusic then pcall(ClearSight.applyMusic) end
 		-- Под-галочки оптимизации: мастер мог уже быть включён.
 		if CFG.Optimize and type(_G.ClearSightOptReapply) == "function" then
 			pcall(_G.ClearSightOptReapply)
@@ -11773,7 +12414,7 @@ local function ClearSightConfigsBuild()
 	UI.cardIndex[#UI.cardIndex + 1] = {
 		card = searchAnchor, tab = tabCfg,
 		title = "Загрузить конфиг из файла",
-		desc = "Список слотов в OpusClient/configs, загрузка и удаление.",
+		desc = "Список слотов в ClearSight/configs, загрузка и удаление.",
 		key = "ConfigsLoad",
 	}
 
@@ -12079,7 +12720,7 @@ local function ClearSightAntiCheat()
 
 	-- ---------- Тихий мувмент ----------
 	local moveTimer = 0
-	OPUS.tick(function(dt)
+	ClearSight.tick(function(dt)
 		if not CFG.ACBypass or not CFG.ACSafeMove then return end
 		-- Спорткар живёт на своей скорости: резать её каждые 0.2 с —
 		-- бесконечный конфликт, машина то едет, то дёргается.
@@ -12129,11 +12770,11 @@ pcall(UI.shatterPlay, true)
 _G.ClearSightClientUnload = function()
 	isAlive = false
 	-- Единый реестр выгрузчиков частей: новые части просто добавляют имя в список.
-	for _, name in ipairs(OPUS.unloadNames) do
+	for _, name in ipairs(ClearSight.unloadNames) do
 		local fn = _G[name]
 		if type(fn) == "function" then pcall(fn) end
 	end
-	table.clear(OPUS.tickers)
+	table.clear(ClearSight.tickers)
 	for _, conn in pairs(connections) do
 		pcall(function() conn:Disconnect() end)
 	end
@@ -12172,9 +12813,9 @@ _G.ClearSightClientUnload = function()
 		local myHum = char and char:FindFirstChildOfClass("Humanoid")
 		if camera and myHum then camera.CameraSubject = myHum end
 	end
-	if OPUS.afkConn then
-		pcall(function() OPUS.afkConn:Disconnect() end)
-		OPUS.afkConn = nil
+	if ClearSight.afkConn then
+		pcall(function() ClearSight.afkConn:Disconnect() end)
+		ClearSight.afkConn = nil
 	end
 	if cursorHidByScript then UIS.MouseIconEnabled = true end
 	if camera then camera.FieldOfView = DEFAULT_FOV end
@@ -12189,6 +12830,15 @@ _G.ClearSightClientUnload = function()
 	end
 	if menuBlur and menuBlur.Parent then menuBlur.Size = 0 end
 	musicSound:Stop()
+	if ClearSight.menuBgmTween then
+		pcall(function() ClearSight.menuBgmTween:Cancel() end)
+		ClearSight.menuBgmTween = nil
+	end
+	if ClearSight.menuBgm then
+		pcall(function() ClearSight.menuBgm:Stop() end)
+		if ClearSight.menuBgm.Parent then ClearSight.menuBgm:Destroy() end
+		ClearSight.menuBgm = nil
+	end
 	if customSky and customSky.Parent then customSky:Destroy() end
 
 	if type(_G.ClearSightOptimizeRestore) == "function" then pcall(_G.ClearSightOptimizeRestore) end
@@ -12200,5 +12850,5 @@ _G.ClearSightClientUnload = function()
 end
 
 -- Первый сбор вкладки «Избранное»: копии карточек со звёздочками.
-if OPUS.fav then OPUS.fav.rebuild() end
+if ClearSight.fav then ClearSight.fav.rebuild() end
 
