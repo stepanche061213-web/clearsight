@@ -539,6 +539,8 @@ loadConfig()
 
 -- Адрес релея теперь живёт только в коде и не пишется в открытый config.json.
 CFG.SyncUrl = nil
+-- Старый config.json мог хранить адрес: перезапись убирает ключ с диска.
+saveConfig()
 
 -- Старые значения ModelType из прошлых версий конфига.
 if CFG.ModelType == "Картошка" then
