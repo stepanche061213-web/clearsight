@@ -69,6 +69,7 @@ local ClearSight = {
 		ClientSync = true, ChatNotifications = true, ChatRainbowNick = true, ChatStarNick = true,
 		StealSkinBtn = true,
 		EspNames = true,
+		TargetMarker = true, SpoofDetect = true,
 		SkyboxId = true, CarSpeed = true, StretchRatio = true, GraffitiId = true,
 		PngArtId = true, ArtSprite = true,
 		ArtSize = true, ArtCols = true, ArtRows = true, ArtFps = true,
@@ -147,6 +148,16 @@ function ClearSight.resolveAsset(raw)
 		return nil
 	end
 	return s
+end
+
+-- Безопасный разбор клавиши из конфига: опечатка не роняет InputBegan.
+local function resolveKeyCode(raw, fallback)
+	local name = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if name ~= "" then
+		local ok, code = pcall(function() return Enum.KeyCode:FromName(name) end)
+		if ok and typeof(code) == "EnumItem" then return code end
+	end
+	return fallback
 end
 
 -- Регистрация тикера возвращает функцию отписки: каждый тикер можно выключить отдельно.
@@ -357,7 +368,7 @@ local DEFAULT_CFG = {
 	-- Вебхук-отчёт в Discord, фильтр кика, детект спуфа скорости
 	WhOn = false,
 	WhEvery = 10,
-	WhUrl = "https://discord.com/api/webhooks/1578066161306706081/AWOatFQQHCyTXPVZrVOa554gkrtvhUOhO34La0SmQ_R8OwFdiG_WYizhFG1gJOqfdB5b",
+	WhUrl = "",
 	KickFilter = false,
 	SpoofDetect = false,
 }
@@ -2980,7 +2991,7 @@ bind(UIS.InputBegan, function(input, gpe)
 	end
 
 	-- G включает и выключает аим
-	if not gpe and input.KeyCode == Enum.KeyCode[tostring(CFG.AimKey or "G")] then
+	if not gpe and input.KeyCode == resolveKeyCode(CFG.AimKey, Enum.KeyCode.G) then
 		CFG.Aim = not CFG.Aim
 		if CFG.Aim then
 			refreshTrackedModels()
@@ -2995,7 +3006,7 @@ bind(UIS.InputBegan, function(input, gpe)
 	end
 
 	if not gpe and CFG.Dash and not dashBusy
-		and input.KeyCode == Enum.KeyCode[tostring(CFG.DashKey or "LeftControl")] then
+		and input.KeyCode == resolveKeyCode(CFG.DashKey, Enum.KeyCode.LeftControl) then
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if not hrp then return end
@@ -3433,12 +3444,28 @@ local function ClearSightTabsCardsBuild()
 	addCard(tabWorld, "Neon Rain", "Яркий неоновый ливень вокруг камеры.", "NeonRain")
 	addCard(tabWorld, "Space & Bloom", "Космическое небо, огромная луна и глубокое свечение.", "SpaceNight", updateSpaceWorld)
 	addCard(tabWorld, "Hyper FOV", "Широкий киберспортивный обзор с ускорением.", "HyperFOV", function(on) if not on and camera then camera.FieldOfView = DEFAULT_FOV end end)
+	-- Третье лицо: исходные настройки камеры возвращаем при выключении и выгрузке.
+	function ClearSight.restoreThirdPerson()
+		if not ClearSight.tpSaved then return end
+		ClearSight.tpSaved = false
+		pcall(function()
+			player.CameraMode = ClearSight.tpMode
+			player.CameraMaxZoomDistance = ClearSight.tpZoom
+		end)
+	end
 	addCard(tabWorld, "Третье лицо", "Снимает запертый на первом лице камер-режим: классическая камера и отдаление колесом. Дистанция — в шестерёнке.", "ThirdPerson", function(on)
 		if on then
 			pcall(function()
+				if not ClearSight.tpSaved then
+					ClearSight.tpSaved = true
+					ClearSight.tpMode = player.CameraMode
+					ClearSight.tpZoom = player.CameraMaxZoomDistance
+				end
 				player.CameraMode = Enum.CameraMode.Classic
 				player.CameraMaxZoomDistance = math.clamp(tonumber(CFG.TpZoom) or 60, 10, 200)
 			end)
+		else
+			ClearSight.restoreThirdPerson()
 		end
 	end)
 	ClearSight.tick(function()
@@ -3448,7 +3475,7 @@ local function ClearSightTabsCardsBuild()
 				player.CameraMode = Enum.CameraMode.Classic
 			end
 			local zoom = math.clamp(tonumber(CFG.TpZoom) or 60, 10, 200)
-			if player.CameraMaxZoomDistance < zoom then
+			if player.CameraMaxZoomDistance ~= zoom then
 				player.CameraMaxZoomDistance = zoom
 			end
 		end)
@@ -3895,6 +3922,10 @@ local function applyColorTheme(preset, silent)
 	end
 
 	if UI.chatSendBtn then UI.chatSendBtn.TextColor3 = contrastText(THEME.accent) end
+	-- Кнопки чата держат своё состояние: после темы пересчитываем фон и контраст.
+	if UI.chatBtnSyncs then
+		for _, fn in ipairs(UI.chatBtnSyncs) do pcall(fn) end
+	end
 
 	refreshAllCards()
 	rebuildCharacterVisuals()
@@ -4088,7 +4119,9 @@ local function markerStep(dt)
 	local box = MARKER.last
 	if box and box.Parent and ease > 0.01 then
 		local anchor = markerAnchor()
-		anchor.Position = box:GetBoundingBox().Position
+		-- Позиция цели без тяжёлого bounding box: корень, затем голова.
+		local root = box:FindFirstChild("HumanoidRootPart") or box:FindFirstChild("Head")
+		anchor.Position = root and root.Position or box:GetBoundingBox().Position
 
 		-- Вращение с разгоном и обратным ходом, как в оригинале.
 		local k = dt * 60
@@ -5186,6 +5219,11 @@ local function ClearSightPart1Build()
 				local asset = ClearSight.resolveAsset(part)
 				if asset then table.insert(artGifFrames, asset) end
 			end
+			if #artGifFrames == 0 then
+				-- GIF очищен: возвращаем статичную картинку, иначе залипает кадр.
+				pngArt.Image = ClearSight.resolveAsset(CFG.PngArtId) or "rbxassetid://6882765159"
+				artGifIdx, artGifT = 0, 0
+			end
 		end
 		if not CFG.PngArt then
 			pngArt.ImageRectOffset = Vector2.zero
@@ -5387,6 +5425,8 @@ local function ClearSightPart2Build()
 
 	local p2CharFolder = nil
 	local p2WingMotors = {}
+	local p2WingLights = {}
+	local p2WingEmitters = {}
 	local savedLimbState = {}
 
 	local function makePart(parent, size, mat, col, trans, shape)
@@ -6012,6 +6052,8 @@ local function ClearSightPart2Build()
 
 		if p2CharFolder and p2CharFolder.Parent then p2CharFolder:Destroy() end
 		table.clear(p2WingMotors)
+		table.clear(p2WingLights)
+		table.clear(p2WingEmitters)
 
 		-- Восстанавливаем конечности после Headless/Korblox/кастомной модели
 		for obj, st in pairs(savedLimbState) do
@@ -6061,6 +6103,7 @@ local function ClearSightPart2Build()
 						smoke.Color = ColorSequence.new(obsidian, Color3.fromRGB(48, 34, 66))
 
 						local embers = Instance.new("ParticleEmitter", blade)
+						embers.Name = "WingEmbers"
 						embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 						embers.Rate = 14
 						embers.Lifetime = NumberRange.new(0.5, 1)
@@ -6070,6 +6113,7 @@ local function ClearSightPart2Build()
 						embers.Size = NumberSequence.new(0.28)
 						embers.Transparency = NumberSequence.new(0.1, 1)
 						embers.Color = ColorSequence.new(wingCol)
+						table.insert(p2WingEmitters, {e = embers})
 					end
 				end
 
@@ -6104,6 +6148,7 @@ local function ClearSightPart2Build()
 				light.Range = 7 * scale
 				light.Color = wingCol
 				light.Shadows = false
+				table.insert(p2WingLights, light)
 
 				for i = 1, 9 do
 					local t = i / 9
@@ -6114,17 +6159,18 @@ local function ClearSightPart2Build()
 						0.62
 					) * CFrame.Angles(0, side * math.rad(66), side * math.rad(34 - i * 8))
 
-					-- Полупрозрачная оболочка позади пера.
-					local glow = makePart(p2CharFolder, Vector3.new(0.28, 0.26, len * 1.04), Enum.Material.Neon, wingCol, 0.82)
-					glow.Name = "WingColored"
-					weldTo(torso, glow, baseC0 * CFrame.new(0, -0.14, 0.1))
-
 					local feather = makePart(p2CharFolder, Vector3.new(0.13, 0.3, len), Enum.Material.Neon, coreCol, 0.02)
 					local w = weldTo(torso, feather, baseC0)
 					table.insert(p2WingMotors, {weld = w, base = baseC0, side = side, idx = i})
 
+					-- Полупрозрачная оболочка приваривается к перу: взмах общий.
+					local glow = makePart(p2CharFolder, Vector3.new(0.28, 0.26, len * 1.04), Enum.Material.Neon, wingCol, 0.82)
+					glow.Name = "WingColored"
+					weldTo(feather, glow, CFrame.new(0, -0.14, 0.1))
+
 					if i >= 7 then
 						local dust = Instance.new("ParticleEmitter", feather)
+						dust.Name = "WingDust"
 						dust.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 						dust.Rate = 8
 						dust.Lifetime = NumberRange.new(0.7, 1.4)
@@ -6134,6 +6180,7 @@ local function ClearSightPart2Build()
 						dust.Size = NumberSequence.new(0.3)
 						dust.Transparency = NumberSequence.new(0.15, 1)
 						dust.Color = ColorSequence.new(coreCol, wingCol)
+						table.insert(p2WingEmitters, {e = dust, core = true})
 					end
 				end
 			end
@@ -6444,6 +6491,16 @@ local function ClearSightPart2Build()
 					elseif obj.Name == "PetColored" then
 						obj.Color = petCol
 					end
+				end
+			end
+			for _, light in ipairs(p2WingLights) do
+				if light.Parent then light.Color = wingCol end
+			end
+			for _, entry in ipairs(p2WingEmitters) do
+				if entry.e.Parent then
+					entry.e.Color = entry.core
+						and ColorSequence.new(Color3.fromRGB(245, 252, 255), wingCol)
+						or ColorSequence.new(wingCol)
 				end
 			end
 			for _, m in ipairs(p2WingMotors) do
@@ -7064,8 +7121,19 @@ local function ClearSightPart3Build()
 			for _, obj in ipairs(charFxObjects) do
 				if obj and obj.Parent and (obj:IsA("ParticleEmitter") or obj:IsA("Trail")) then
 					-- Пламя Flame Aura — свой цвет ауры, остальное — шлейфы/поток.
-					if obj.Name == "ClearSightFlameEmitter" or obj.Name == "ClearSightFlameSparks"
-						or obj.Name:sub(1, 14) == "ClearSightAura" then
+					local n = obj.Name
+					if n == "ClearSightAuraSnow" then
+						-- Cold Era: бело-ледяной градиент сохраняется.
+						obj.Color = ColorSequence.new(Color3.fromRGB(226, 244, 255), auraCol)
+					elseif n == "ClearSightAuraStream" or n == "ClearSightAuraSparks" then
+						-- Saiyan без своего цвета — золотой градиент, как у кольца.
+						if (CFG.AuraColor == nil or CFG.AuraColor == "") and not CFG.RainbowMode then
+							obj.Color = ColorSequence.new(Color3.fromRGB(255, 196, 64), Color3.fromRGB(255, 236, 150))
+						else
+							obj.Color = ColorSequence.new(auraCol)
+						end
+					elseif n == "ClearSightFlameEmitter" or n == "ClearSightFlameSparks"
+						or n:sub(1, 14) == "ClearSightAura" then
 						obj.Color = ColorSequence.new(auraCol)
 					else
 						obj.Color = ColorSequence.new(trailCol, trailCol2)
@@ -8562,7 +8630,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	-- Обработка клавиш Q (дальний рывок), B (Граффити) и Space (Wall Hop в цикле ниже)
 	bind(UIS.InputBegan, function(inp, gpe)
 		if gpe or UIS:GetFocusedTextBox() then return end
-		if inp.KeyCode == Enum.KeyCode[tostring(CFG.FarDashKey or "Q")] then
+		if inp.KeyCode == resolveKeyCode(CFG.FarDashKey, Enum.KeyCode.Q) then
 			triggerSuperDash()
 		elseif inp.KeyCode == Enum.KeyCode.B then
 			-- G занят Aim (секция 4) и пользовательскими биндами, поэтому граффити на B.
@@ -8707,6 +8775,8 @@ local function ClearSightPart6Build()
 			b.TextColor3 = state and contrastText(THEME.accent) or THEME.text
 		end
 		syncBtn()
+		UI.chatBtnSyncs = UI.chatBtnSyncs or {}
+		table.insert(UI.chatBtnSyncs, syncBtn)
 		b.MouseButton1Click:Connect(function()
 			state = not state
 			syncBtn()
@@ -9434,23 +9504,36 @@ local function ClearSightPart6Build()
 	end
 
 	-- Headless + Korblox: прячем голову и правую ногу, чужие прозрачности сохраняем.
+	-- model: кастомная модель прячет все части и декали, чтобы скин не торчал.
 	local function syncHideChar(char, st)
-		if not st.headless then return end
+		if not st.headless and not st.model then return end
 		local saved = syncSavedTrans[char]
 		if not saved then
 			saved = {}
 			syncSavedTrans[char] = saved
 		end
-		for _, name in ipairs({ "Head", "RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg" }) do
-			local part = char:FindFirstChild(name)
-			if part and part:IsA("BasePart") then
-				if saved[part] == nil then saved[part] = part.Transparency end
-				part.Transparency = 1
+		local function hide(inst)
+			if not inst then return end
+			if saved[inst] == nil then saved[inst] = inst.Transparency end
+			inst.Transparency = 1
+		end
+		if st.model then
+			for _, desc in ipairs(char:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					if desc.Name ~= "HumanoidRootPart" then hide(desc) end
+				elseif desc:IsA("Decal") then
+					hide(desc)
+				end
 			end
-			local face = part and part:FindFirstChildOfClass("Decal")
-			if face and saved[face] == nil then
-				saved[face] = face.Transparency
-				face.Transparency = 1
+		end
+		if st.headless then
+			for _, name in ipairs({ "Head", "RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg" }) do
+				local part = char:FindFirstChild(name)
+				if part and part:IsA("BasePart") then
+					hide(part)
+				end
+				local face = part and part:FindFirstChildOfClass("Decal")
+				if face then hide(face) end
 			end
 		end
 	end
@@ -9740,6 +9823,8 @@ local function ClearSightPart6Build()
 		if not st or type(st.uid) ~= "number" then return false end
 		-- expectedUid == nil: uid берётся из пакета.
 		if expectedUid ~= nil and st.uid ~= expectedUid then return false end
+		-- Пакет старше 25 с: игрок закрыл игру — синхронизированные визуалы удаляем.
+		if os.time() - (tonumber(st.ts) or 0) > 25 then return false end
 		local plr = Players:GetPlayerByUserId(st.uid)
 		if plr and plr ~= player then syncApply(plr, st) end
 		return true
@@ -9767,6 +9852,15 @@ local function ClearSightPart6Build()
 			task.wait(2.5)
 			if not syncAlive then return end
 			if CFG.ClientSync and #Players:GetPlayers() > 1 then syncPullAll() end
+		end
+	end)
+
+	-- Отправка в фоне: запись JSON на диск не даёт микро-фризов главному потоку.
+	task.spawn(function()
+		while syncAlive do
+			task.wait(1.0)
+			if not syncAlive then return end
+			if CFG.ClientSync then syncPut(false) end
 		end
 	end)
 
@@ -9960,7 +10054,6 @@ local function ClearSightPart6Build()
 			syncTimer = 0
 			local allPlrs = Players:GetPlayers()
 			if CFG.ClientSync then
-				syncPut(false)
 				for uid, st in pairs(syncState) do
 					local plr = Players:GetPlayerByUserId(uid)
 					if not plr or now - (st.rxAt or 0) > 25 then
@@ -12797,7 +12890,10 @@ _G.ClearSightClientUnload = function()
 		local ex = char:FindFirstChild("CharVisualExtras")
 		if ex then ex:Destroy() end
 		local hum = char:FindFirstChildOfClass("Humanoid")
-		if hum then hum.WalkSpeed = BASE_SPEED end
+		if hum then
+			hum.WalkSpeed = BASE_SPEED
+			hum.AutoRotate = true
+		end
 	end
 	for p, t in pairs(savedTrans) do
 		if p and p.Parent then p.Transparency = t end
@@ -12813,6 +12909,8 @@ _G.ClearSightClientUnload = function()
 		local myHum = char and char:FindFirstChildOfClass("Humanoid")
 		if camera and myHum then camera.CameraSubject = myHum end
 	end
+	-- Третье лицо: CameraMode и зум возвращаем к значениям до включения.
+	if type(ClearSight.restoreThirdPerson) == "function" then pcall(ClearSight.restoreThirdPerson) end
 	if ClearSight.afkConn then
 		pcall(function() ClearSight.afkConn:Disconnect() end)
 		ClearSight.afkConn = nil
