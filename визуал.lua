@@ -67,7 +67,6 @@ local ClearSight = {
 		Theme = true, PngArt = true,
 		ArrayList = true,
 		ClientSync = true, ChatNotifications = true, ChatRainbowNick = true, ChatStarNick = true,
-		SyncUrl = true,
 		StealSkinBtn = true,
 		EspNames = true,
 		TargetMarker = true, SpoofDetect = true,
@@ -292,7 +291,6 @@ local DEFAULT_CFG = {
 	DischargeColor = "",
 	DamageTextColor = "",
 	LandingWaveColor = "",
-	SyncUrl = "https://clears-46656-default-rtdb.europe-west1.firebasedatabase.app",
 	Aura = false,
 	AuraType = "Flame Aura",
 	AuraSpeed = 100,
@@ -539,10 +537,8 @@ end
 
 loadConfig()
 
--- Пустой адрес из старого config.json не должен затирать Firebase по умолчанию.
-if type(CFG.SyncUrl) ~= "string" or CFG.SyncUrl:gsub("%s+", "") == "" then
-	CFG.SyncUrl = DEFAULT_CFG.SyncUrl
-end
+-- Адрес релея теперь живёт только в коде и не пишется в открытый config.json.
+CFG.SyncUrl = nil
 
 -- Старые значения ModelType из прошлых версий конфига.
 if CFG.ModelType == "Картошка" then
@@ -1724,7 +1720,7 @@ local function ClearSightSearchBuild()
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
 	PngArt = "png art image gif картинка на экране изображение picture photo анимация кадры",
-	ClientSync = "sync synchronization url relay json",
+	ClientSync = "sync synchronization синхронизация",
 	BeautyESP = "esp beauty beautiful box skeleton health",
 	WorldColor = "world color fog clouds atmosphere sky weather",
 	Particles = "particles sparks fire smoke dust snow stars emitter снежинки снег",
@@ -1792,6 +1788,9 @@ local SEARCH_LAT = {
 	["ш"] = "sh", ["щ"] = "sch", ["ъ"] = "", ["ы"] = "y", ["ь"] = "",
 	["э"] = "e", ["ю"] = "yu", ["я"] = "ya",
 }
+
+-- Карточки без панели настроек: «···» не нужна.
+local NO_SETTINGS = { ClientSync = true }
 
 local function searchNorm(s)
 	return (s:lower():gsub("ё", "е"):gsub("Ё", "е"))
@@ -1950,7 +1949,7 @@ local function searchRun(raw)
 			end
 
 			-- «···»: открыть настройки найденной функции (у action их нет).
-			if not isAction then
+			if not isAction and not NO_SETTINGS[entry.key] then
 			local dots = Instance.new("TextButton", row)
 			dots.AnchorPoint = Vector2.new(1, 0)
 			dots.Position = UDim2.new(1, -12, 0, 17)
@@ -2219,6 +2218,7 @@ local function addCard(tabObj, titleText, descText, key, onChange)
 	UI.cardIndex[#UI.cardIndex + 1] = {card = card, tab = tabObj, title = titleText, desc = descText, key = key}
 
 	local gear = Instance.new("TextButton", card)
+	gear.Visible = not NO_SETTINGS[key]
 	gear.AnchorPoint = Vector2.new(1, 1)
 	gear.Position = UDim2.new(1, -16, 1, -14)
 	gear.Size = UDim2.fromOffset(30, 20)
@@ -9048,8 +9048,8 @@ local function ClearSightPart6Build()
 
 	-- ==========================================
 	-- 3. СИНХРОНИЗАЦИЯ КЛИЕНТОВ
-	-- Состояние визуалов уходит JSON-пакетом на SyncUrl: HTTP PUT/GET/DELETE
-	-- по схеме .../rooms/<roomId>/<userId>.json. Без релея работает файловый
+	-- Состояние визуалов уходит JSON-пакетом на релей: HTTP PUT/GET/DELETE
+	-- по схеме .../rooms/<roomId>/<userId>.json. Без связи с релеем работает файловый
 	-- фолбэк ClearSight/sync_<roomId>_<userId>.json на общем диске.
 	-- ==========================================
 	local HttpService = game:GetService("HttpService")
@@ -9057,7 +9057,8 @@ local function ClearSightPart6Build()
 		or (syn and syn.request) or (http and http.request)
 	local syncJson = type(HttpService.JSONEncode) == "function"
 		and type(HttpService.JSONDecode) == "function"
-	CFG.SyncUrl = type(CFG.SyncUrl) == "string" and CFG.SyncUrl or ""
+	-- Адрес релея зашит в код: в интерфейсе и конфиге его больше нет.
+	local SYNC_URL = "https://clears-46656-default-rtdb.europe-west1.firebasedatabase.app"
 
 	local syncedVisualsFolder = Instance.new("Folder", vFolder)
 	syncedVisualsFolder.Name = "SyncedPlayersFX"
@@ -9085,14 +9086,8 @@ local function ClearSightPart6Build()
 		return 1
 	end
 
-	local function syncNormUrl()
-		return (tostring(CFG.SyncUrl or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("/+$", ""))
-	end
-
 	local function syncRoomBase()
-		local base = syncNormUrl()
-		if base == "" then return nil end
-		return base .. "/rooms/" .. roomId
+		return SYNC_URL .. "/rooms/" .. roomId
 	end
 
 	local function syncHttp(method, path, body)
@@ -9808,7 +9803,6 @@ local function ClearSightPart6Build()
 			elseif not syncPutWarned then
 				syncPutWarned = true
 				print("[ClearSight] sync: PUT не прошёл — " .. tostring(err))
-				showToast("Sync: релей не отвечает, работает файл", false)
 			end
 		end)
 		return true
@@ -9889,7 +9883,7 @@ local function ClearSightPart6Build()
 		local lastRx = syncLastRxAt > 0 and string.format("%.0f с назад", os.clock() - syncLastRxAt) or "нет"
 		local line = string.format(
 			"транспорт %s | комната %s | клиентов %d | отправлено %d | принято %d (последнее %s)",
-			syncRoomBase() and "HTTP" or "файл",
+			httpReq and "HTTP" or "файл",
 			roomId,
 			clients,
 			syncTx,
@@ -9897,28 +9891,23 @@ local function ClearSightPart6Build()
 			lastRx
 		)
 		print("[ClearSight] sync status: " .. line)
-		showToast("Sync: " .. line, syncRx > 0)
 		return line
 	end
 
-	local tabMisc = tabs["Разное"] or tabCombat
-	addCard(tabMisc, "Синхронизация", "Обмен визуалами между клиентами ClearSight: JSON-пакет на SyncUrl, файловый фолбэк на общем диске.", "ClientSync", function(on)
-		if on then
-			local before = syncRx
+	-- Автозапуск: синхронизация работает сразу после старта, без ручного тумблера.
+	if CFG.ClientSync == true then
+		task.defer(function()
+			if not CFG.ClientSync then return end
 			syncPut(true)
-			syncPullAll()
-			print(string.format("[ClearSight] sync: транспорт %s, комната %s, игроков %d",
-				syncRoomBase() and "HTTP" or "файл",
-				roomId,
-				#Players:GetPlayers()))
-			showToast(string.format("Sync: %s · комната %s",
-				syncRoomBase() and "HTTP-релей" or "файл", roomId), true)
-			task.delay(7, function()
-				if not CFG.ClientSync then return end
-				if syncRx == before and #Players:GetPlayers() > 1 then
-					showToast("Sync: пакеты не пришли. У второго клиента включите синхронизацию, тот же SyncUrl и общую папку.", false)
-				end
-			end)
+			task.spawn(syncPullAll)
+		end)
+	end
+
+	local tabMisc = tabs["Разное"] or tabCombat
+	addCard(tabMisc, "Синхронизация", "Автоматически показывает ваши визуалы другим игрокам с ClearSight на этом сервере.", "ClientSync", function(on)
+		if on then
+			syncPut(true)
+			task.spawn(syncPullAll)
 		else
 			syncDelete()
 			for char in pairs(syncHolders) do syncDropChar(char) end
@@ -9968,7 +9957,7 @@ local function ClearSightPart6Build()
 				{name = "Пинг", value = whPing() .. " мс", inline = true},
 				{name = "Сессия", value = sessText, inline = true},
 				{name = "Опций включено", value = tostring(whOptionsOn()), inline = true},
-				{name = "Синхронизация", value = CFG.ClientSync and (syncRoomBase() and "HTTP" or "файл") or "выкл", inline = true},
+				{name = "Синхронизация", value = CFG.ClientSync and (httpReq and "HTTP" or "файл") or "выкл", inline = true},
 			},
 			footer = {text = "ClearSight"},
 			timestamp = DateTime.now():ToIsoDate(),
@@ -11577,20 +11566,6 @@ local function ClearSightSettingsBuild()
 					refreshTrackedModels()
 					lockedModel = findTarget()
 				end
-			end},
-		},
-		ClientSync = {
-			{t = "text", n = "URL релея", f = "SyncUrl", max = 200, cb = function()
-				-- Смена базы на ходу: отправка сразу тянет и комнату (send делает put + pull).
-				if CFG.ClientSync == true and _G.ClearSightSyncSend then
-					_G.ClearSightSyncSend()
-				end
-			end},
-			{t = "action", n = "Отправить пакет сейчас", b = "Синхронизировать сейчас", run = function()
-				if _G.ClearSightSyncSend then _G.ClearSightSyncSend() end
-			end},
-			{t = "action", n = "Транспорт, комната и счётчики", b = "Статус", run = function()
-				if _G.ClearSightSyncStatus then _G.ClearSightSyncStatus() end
 			end},
 		},
 		WhOn = {
