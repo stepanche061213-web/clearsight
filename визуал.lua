@@ -104,6 +104,7 @@ local ClearSight = {
 	BladeFanCount = true, BladeFanColor = true,
 	GlowEyesColor = true, FaceMaskType = true, FaceMaskColor = true,
 	BraceletsColor = true,
+	StepPrintType = true, StepPrintColor = true, LandImpactColor = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
@@ -225,6 +226,11 @@ local DEFAULT_CFG = {
 	FaceMaskColor = "",
 	RuneBracelets = false,
 	BraceletsColor = "",
+	StepPrints = false,
+	StepPrintType = "Трещины",
+	StepPrintColor = "",
+	LandImpact = false,
+	LandImpactColor = "",
 
 	-- Вкладка: Бой и Движение
 	Aim = false,
@@ -1731,16 +1737,18 @@ local function ClearSightSearchBuild()
 	Antifling = "fling antifling",
 	Headgear = "hat halo crown horns headgear oreol ореол santa новогодняя шапка новый год",
 	Wings = "wings angel demon cloak плащ крылья спин тьма darkness",
-	Trail = "trail trace crystals искры кристаллы",
+	Trail = "trail trace crystals искры кристаллы глитч glitch",
 	Pets = "pet companion верити verity дрон drone",
+	StepPrints = "steps prints traces cracks ice следы трещины лёд лед отпечатки",
+	LandImpact = "landing impact wave приземление волна удар падение",
 	BackWeapon = "back weapon sword katana blade клинок катана меч за спиной оружие",
 	BladeFan = "blade fan swords клинки веер лезвия",
 	GlowEyes = "eyes glow glowing глаза свечение светящиеся",
 	FaceMask = "mask face они oni кибер cyber маска лицо",
 	RuneBracelets = "bracelets rune браслеты руны запястья щиколотки",
-	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы flame пламя огонь",
+	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы flame пламя огонь щит shield",
 	JumpCircle = "jump circle ring снежинка snowflake",
-	BottomCircle = "circle ring bottom pulse ground снежинка snowflake",
+	BottomCircle = "circle ring bottom pulse ground снежинка snowflake воронка пустоты void",
 	MagicCircle = "magic circle",
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
@@ -3525,7 +3533,7 @@ local function ClearSightTabsCardsBuild()
 	addCard(tabChar, "Питомец", "Смайлик, заяц, Верити или дрон-разведчик — тип выбирается в настройках.", "Pets", function(on)
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 	end)
-	addCard(tabChar, "Шлейф", "Неон, силуэт, дым или кристаллы — тип выбирается в настройках.", "Trail", function(on)
+	addCard(tabChar, "Шлейф", "Неон, силуэт, дым, кристаллы или глитч — тип выбирается в настройках.", "Trail", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP3FX then _G.ClearSightRebuildP3FX() end
 	end)
@@ -6818,6 +6826,33 @@ local function ClearSightPart3Build()
 		lastPulse[i] = newFxPart(Vector3.new(0.16, 0.05, 0.8))
 	end
 
+	-- Аура «Щит»: сфера ForceField и вращающиеся шестигранные рёбра-кольца.
+	local shieldSphere = newFxPart(Vector3.new(5.6, 5.6, 5.6), Enum.PartType.Ball)
+	shieldSphere.Material = Enum.Material.ForceField
+	local SHIELD_RIBS = 18
+	local shieldRibs = {}
+	for i = 1, SHIELD_RIBS do
+		shieldRibs[i] = newFxPart(Vector3.new(0.07, 0.07, 1))
+	end
+	local shieldActive = false
+
+	-- «Воронка пустоты»: тёмный диск-ядро, светящаяся кромка и спиральные осколки.
+	local VOID_SHARDS = 14
+	local voidDisk = newFxPart(Vector3.new(0.04, 4.9, 4.9), Enum.PartType.Cylinder)
+	voidDisk.Material = Enum.Material.SmoothPlastic
+	local voidRim = {}
+	for i = 1, 20 do
+		voidRim[i] = newFxPart(Vector3.new(0.2, 0.05, 0.8))
+	end
+	local voidShards = {}
+	for i = 1, VOID_SHARDS do
+		voidShards[i] = newFxPart(Vector3.new(0.22, 0.22, 0.22), Enum.PartType.Ball)
+	end
+	local voidPos = Vector3.zero
+	local voidRay = RaycastParams.new()
+	voidRay.FilterType = Enum.RaycastFilterType.Exclude
+	voidRay.FilterDescendantsInstances = {player.Character, vFolder}
+
 	-- 4. FLAME EMITTERS, TRAIL «ДЫМ» И «ПОТОК» (Линии от рук и ног)
 	local charFxObjects = {}
 	local function clearCharP3FX()
@@ -7041,6 +7076,43 @@ local function ClearSightPart3Build()
 	-- 5. TRAIL «СИЛУЭТ» (Фантомные копии позади) И «КРИСТАЛЛЫ»
 	local lastSilhouetteTime = 0
 	local lastCrystalTime = 0
+	local lastGlitchTime = 0
+
+	local function spawnGlitch(char, col)
+		local folder = Instance.new("Folder", p3Folder)
+		local side = (math.random() < 0.5) and -1 or 1
+		local shift = side * (0.18 + math.random() * 0.34)
+		local flick = 0.35 + math.random() * 0.15
+		local pink = Color3.fromRGB(255, 46, 99)
+		local cyan = Color3.fromRGB(8, 247, 254)
+		local names = {
+			"Head", "UpperTorso", "Torso", "LeftUpperArm", "RightUpperArm",
+			"LeftUpperLeg", "RightUpperLeg", "Left Arm", "Right Arm", "Left Leg", "Right Leg",
+		}
+		for _, name in ipairs(names) do
+			local part = char:FindFirstChild(name)
+			if part and part:IsA("BasePart") and part.Transparency < 1 then
+				for layer = 1, 2 do
+					local ghost = Instance.new("Part", folder)
+					ghost.Size = part.Size
+					local off = (layer == 1 and shift or -shift)
+					ghost.CFrame = part.CFrame * CFrame.new(off, (math.random() - 0.5) * 0.08, (math.random() - 0.5) * 0.12)
+					ghost.Anchored = true
+					ghost.CanCollide, ghost.CanQuery, ghost.CanTouch = false, false, false
+					ghost.CastShadow = false
+					ghost.Material = Enum.Material.Neon
+					if layer == 1 then
+						ghost.Color = (math.random() < 0.5) and pink or col
+					else
+						ghost.Color = cyan
+					end
+					ghost.Transparency = 0.2 + math.random() * 0.35
+					TweenService:Create(ghost, TweenInfo.new(flick, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+				end
+			end
+		end
+		Debris:AddItem(folder, 0.55)
+	end
 
 	local function spawnSilhouette(char, col)
 		local folder = Instance.new("Folder", p3Folder)
@@ -7195,12 +7267,12 @@ local function ClearSightPart3Build()
 	end)
 
 	-- Добавление карточек в меню
-	addCard(tabChar, "Аура", "Flame Aura, Ореон, кристаллы, энергосфера, орбы, Saiyan, Last Stand или Cold Era — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
+	addCard(tabChar, "Аура", "Flame Aura, Ореон, кристаллы, энергосфера, орбы, Saiyan, Last Stand, Cold Era или Щит — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
 	addCard(tabChar, "Поток", "Энергетические линии, идущие от рук и ног.", "LimbFlow", rebuildCharP3FX)
-	addCard(tabChar, "Эффекты под ногами", "Кольцо, пульс земли, снежинка или Ambient-вихрь — тип выбирается в настройках.", "BottomCircle")
+	addCard(tabChar, "Эффекты под ногами", "Кольцо, пульс земли, снежинка, Ambient-вихрь или Воронка пустоты — тип выбирается в настройках.", "BottomCircle")
 
 	-- Цикл рендера Части 3 (с защитой от лишних записей при выключенных модулях)
-	local p3Active = {flame = false, oreon = false, bottom = false, snow = false, last = false}
+	local p3Active = {flame = false, oreon = false, bottom = false, snow = false, last = false, void = false}
 
 	ClearSight.tick(function(dt)
 		if not isAlive then return end
@@ -7341,6 +7413,46 @@ local function ClearSightPart3Build()
 			for _, p in ipairs(lastPulse) do p.Transparency = 1 end
 		end
 
+		-- 2.2 Аура «Щит»: сфера ForceField и вращающийся шестигранный каркас.
+		if CFG.Aura and CFG.AuraType == "Щит" and hrp then
+			shieldActive = true
+			local sScale = math.clamp((CFG.AuraScale or 100) / 100, 0.5, 2)
+			local sSpeed = math.clamp((CFG.AuraSpeed or 100) / 100, 0.2, 3)
+			local active = 0
+			if hum then
+				if hum.MoveDirection.Magnitude > 0.1 then active = active + 0.6 end
+				if hum:GetState() == Enum.HumanoidStateType.Jumping
+					or hum:GetState() == Enum.HumanoidStateType.Freefall then
+					active = active + 0.4
+				end
+			end
+			active = math.clamp(active, 0, 1)
+			local center = hrp.Position + Vector3.new(0, 0.35 * sScale, 0)
+			local radius = 3.0 * sScale
+			local pulse = 0.5 + math.sin(now * 3.2 * sSpeed) * 0.5
+			shieldSphere.Size = Vector3.new(radius * 2, radius * 2, radius * 2)
+			shieldSphere.CFrame = CFrame.new(center)
+			shieldSphere.Color = auraCol
+			shieldSphere.Transparency = 0.88 - active * 0.16 - pulse * 0.03
+			for i, rib in ipairs(shieldRibs) do
+				local ring = (i - 1) % 3
+				local ang = math.floor((i - 1) / 3) / 6 * math.pi * 2 + now * (0.55 + ring * 0.12) * sSpeed
+				local tilt = CFrame.Angles(
+					ring == 0 and 0 or (ring == 1 and math.rad(62) or math.rad(-62)), 0, 0)
+				local edgeLen = radius * 1.02
+				local apothem = radius * 0.866
+				rib.Size = Vector3.new(0.07 * sScale, 0.07 * sScale, edgeLen)
+				rib.CFrame = CFrame.new(center) * tilt * CFrame.Angles(0, ang, 0)
+					* CFrame.new(0, 0, apothem) * CFrame.Angles(0, math.rad(90), 0)
+				rib.Color = (ring == 1) and auraCol2 or auraCol
+				rib.Transparency = 0.2 - active * 0.1
+			end
+		elseif shieldActive then
+			shieldActive = false
+			shieldSphere.Transparency = 1
+			for _, rib in ipairs(shieldRibs) do rib.Transparency = 1 end
+		end
+
 		-- 3. Bottom: «Кольцо» или Ambient-вихрь. Пульс земли рисуется отдельно.
 		if CFG.BottomCircle and (CFG.BottomType == "Кольцо" or CFG.BottomType == "Ambient") and hrp then
 			p3Active.bottom = true
@@ -7450,6 +7562,50 @@ local function ClearSightPart3Build()
 			snowCore.Transparency = 1
 		end
 
+		-- 3.2 Bottom «Воронка пустоты»: тёмный диск, кромка и спиральные осколки.
+		if CFG.BottomCircle and CFG.BottomType == "Воронка пустоты" and hrp then
+			p3Active.void = true
+			local scale = math.clamp((CFG.VfxScale or 100) / 100, 0.5, 2)
+			voidRay.FilterDescendantsInstances = {char, vFolder}
+			local hit = workspace:Raycast(hrp.Position, Vector3.new(0, -16, 0), voidRay)
+			local targetGround = (hit and hit.Position or (hrp.Position - Vector3.new(0, 2.92, 0))) + Vector3.new(0, 0.05, 0)
+			if (targetGround - voidPos).Magnitude > 40 then
+				voidPos = targetGround
+			else
+				voidPos = voidPos:Lerp(targetGround, math.clamp(dt * 14, 0, 1))
+			end
+			local rimR = 2.7 * scale
+			local rimLen = 2 * math.pi * rimR / #voidRim * 1.06
+			for i, seg in ipairs(voidRim) do
+				local ang = (i - 1) / #voidRim * math.pi * 2 + now * 0.8
+				seg.Size = Vector3.new(0.2 * scale, 0.05, rimLen)
+				seg.CFrame = CFrame.new(voidPos) * CFrame.Angles(0, ang, 0) * CFrame.new(rimR, 0, 0)
+				seg.Color = (i % 2 == 0) and bottomCol or bottomCol2
+				seg.Transparency = 0.08 + math.sin(now * 3 + i * 0.7) * 0.05
+			end
+			voidDisk.Size = Vector3.new(0.04, 4.9 * scale, 4.9 * scale)
+			voidDisk.CFrame = CFrame.new(voidPos - Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			voidDisk.Color = Color3.fromRGB(8, 8, 14)
+			voidDisk.Transparency = 0.25
+			for i, shard in ipairs(voidShards) do
+				local phase = (now * 0.55 + (i - 1) / #voidShards) % 1
+				local r = (2.5 - phase * 2.15) * scale
+				local ang = i * (math.pi * 2 / #voidShards) + phase * math.pi * 6 + now * 0.4
+				local y = 0.25 + math.sin(phase * math.pi) * 0.7 * scale
+				local sz = (0.22 * scale) * (1 - phase * 0.85)
+				shard.Size = Vector3.new(sz, sz, sz)
+				shard.CFrame = CFrame.new(voidPos + Vector3.new(math.cos(ang) * r, y, math.sin(ang) * r))
+					* CFrame.Angles(now * 2 + i, now * 1.3 + i, 0)
+				shard.Color = bottomCol
+				shard.Transparency = 0.1 + phase * 0.75
+			end
+		elseif p3Active.void then
+			p3Active.void = false
+			voidDisk.Transparency = 1
+			for _, seg in ipairs(voidRim) do seg.Transparency = 1 end
+			for _, shard in ipairs(voidShards) do shard.Transparency = 1 end
+		end
+
 		-- 4. Спавн Trail «Силуэт» и «Кристаллы» при движении
 		local isMoving = hum and hum.MoveDirection.Magnitude > 0.1
 		if isMoving and hrp and char then
@@ -7460,6 +7616,10 @@ local function ClearSightPart3Build()
 			if CFG.Trail and CFG.TrailType == "Кристаллы" and (now - lastCrystalTime >= 0.1) then
 				lastCrystalTime = now
 				spawnCrystalShard(hrp, trailCol)
+			end
+			if CFG.Trail and CFG.TrailType == "Глитч" and (now - lastGlitchTime >= 0.09) then
+				lastGlitchTime = now
+				spawnGlitch(char, trailCol)
 			end
 		end
 	end)
@@ -9168,9 +9328,9 @@ local function ClearSightPart6Build()
 
 	local HEAD_LIST = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}
 	local WING_LIST = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}
-	local TRAIL_LIST = {"Неон", "Силуэт", "Дым", "Кристаллы"}
+	local TRAIL_LIST = {"Неон", "Силуэт", "Дым", "Кристаллы", "Глитч"}
 	local PET_LIST = {"Смайлик", "Заяц", "Верити", "Дрон"}
-	local AURA_LIST = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era"}
+	local AURA_LIST = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era", "Щит"}
 
 	local function listIndex(list, value)
 		for i = 1, #list do
@@ -9425,6 +9585,29 @@ local function ClearSightPart6Build()
 			tr.FaceCamera = true
 			tr.Transparency = NumberSequence.new(0.2, 1)
 			tr.Color = ColorSequence.new(col, SECOND_COLOR)
+		elseif st.trailType == 5 then
+			local a0 = Instance.new("Attachment", base)
+			a0.Position = Vector3.new(0, 1.4, 0)
+			local a1 = Instance.new("Attachment", base)
+			a1.Position = Vector3.new(0, -1.4, 0)
+			local tr = Instance.new("Trail", holder)
+			tr.Attachment0, tr.Attachment1 = a0, a1
+			tr.Lifetime = 0.35
+			tr.LightEmission = 1
+			tr.FaceCamera = true
+			tr.Transparency = NumberSequence.new(0.15, 1)
+			tr.Color = ColorSequence.new(Color3.fromRGB(255, 46, 99), Color3.fromRGB(8, 247, 254))
+			local a2 = Instance.new("Attachment", base)
+			a2.Position = Vector3.new(0.3, 1.2, 0)
+			local a3 = Instance.new("Attachment", base)
+			a3.Position = Vector3.new(0.3, -1.2, 0)
+			local tr2 = Instance.new("Trail", holder)
+			tr2.Attachment0, tr2.Attachment1 = a2, a3
+			tr2.Lifetime = 0.35
+			tr2.LightEmission = 1
+			tr2.FaceCamera = true
+			tr2.Transparency = NumberSequence.new(0.25, 1)
+			tr2.Color = ColorSequence.new(Color3.fromRGB(8, 247, 254), col)
 		else
 			local smoke = Instance.new("ParticleEmitter", base)
 			smoke.Rate = 28
@@ -9560,7 +9743,7 @@ local function ClearSightPart6Build()
 					CFrame.new(math.cos(ang) * 3.2, 0.2, math.sin(ang) * 3.2)
 					* CFrame.Angles(0, -ang, 0), nil, 0.25)
 			end
-		else
+		elseif t == 8 then
 			-- Cold Era: морозные кристаллы и ледяное кольцо.
 			for i = 1, 8 do
 				local ang = (i - 1) / 8 * math.pi * 2
@@ -9573,6 +9756,19 @@ local function ClearSightPart6Build()
 				local ang = (i - 1) / 10 * math.pi * 2
 				syncPart(holder, torso, Vector3.new(0.4, 0.06, 0.4), col,
 					CFrame.new(math.cos(ang) * 2.3, -2.7, math.sin(ang) * 2.3), nil, 0.2)
+			end
+		else
+			-- Щит: полупрозрачная сфера и шестигранный каркас из колец.
+			syncPart(holder, torso, Vector3.new(0.08, 5.6, 5.6), col,
+				CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.86)
+			for ring = 0, 2 do
+				for i = 1, 6 do
+					local ang = (i - 1) / 6 * math.pi * 2
+					local tilt = CFrame.Angles(ring == 0 and 0 or (ring == 1 and math.rad(62) or math.rad(-62)), 0, 0)
+					syncPart(holder, torso, Vector3.new(0.08, 0.08, 2.8), (i % 2 == 0) and SECOND_COLOR or col,
+						CFrame.new(0, 0.3, 0) * tilt * CFrame.Angles(0, ang, 0)
+						* CFrame.new(0, 0, 2.45) * CFrame.Angles(0, math.rad(90), 0), nil, 0.2)
+				end
 			end
 		end
 	end
@@ -9692,6 +9888,24 @@ local function ClearSightPart6Build()
 			end
 			syncPart(holder, hrp, Vector3.new(0.05, 1.0, 1.0), col,
 				CFrame.new(0, -3.04, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.08)
+			return
+		end
+		if st.bottomType == "Воронка пустоты" then
+			-- Воронка: тёмный диск, светящаяся кромка и осколки у центра.
+			syncPart(holder, hrp, Vector3.new(0.04, 4.8, 4.8), Color3.fromRGB(8, 8, 14),
+				CFrame.new(0, -3.0, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.25)
+			for i = 1, 18 do
+				local ang = (i - 1) / 18 * math.pi * 2
+				syncPart(holder, hrp, Vector3.new(0.18, 0.05, 0.75), (i % 2 == 0) and col or SECOND_COLOR,
+					CFrame.new(math.cos(ang) * 2.6, -2.97, math.sin(ang) * 2.6)
+					* CFrame.Angles(0, -ang, 0), nil, 0.12)
+			end
+			for i = 1, 10 do
+				local ang = i * math.pi * 2 / 10
+				local r = 0.5 + (i % 3) * 0.6
+				syncPart(holder, hrp, Vector3.new(0.18, 0.18, 0.18), col,
+					CFrame.new(math.cos(ang) * r, -2.85, math.sin(ang) * r), Enum.PartType.Ball, 0.1)
+			end
 			return
 		end
 		local pulse = st.bottomType ~= "Кольцо"
@@ -11238,6 +11452,14 @@ local function ClearSightPart12CharExtras()
 	local maskNeon = {}
 	local maskHead = nil
 	local braceletParts = {}
+	local moveFolder = Instance.new("Folder", fx)
+	moveFolder.Name = "MoveFX"
+	local stepRay = RaycastParams.new()
+	stepRay.FilterType = Enum.RaycastFilterType.Exclude
+	local landRay = RaycastParams.new()
+	landRay.FilterType = Enum.RaycastFilterType.Exclude
+	local stepAccum, stepLastPos, stepSide = 0, nil, 1
+	local wasGrounded, peakY = true, 0
 
 	local function makeFxPart(folder, size, color, trans, mat, shape)
 		local p = Instance.new("Part", folder)
@@ -11426,6 +11648,119 @@ local function ClearSightPart12CharExtras()
 		braceletParts[limbIdx] = group
 	end
 
+	-- 6. Следы-трещины / ледяные следы: временные детали в moveFolder.
+	local function spawnStepPrint(origin, phase)
+		local hit = workspace:Raycast(origin + Vector3.new(0, 3, 0), Vector3.new(0, -12, 0), stepRay)
+		if not hit then return end
+		local pos = hit.Position + Vector3.new(0, 0.06, 0)
+		local col = getVisualColor(phase, "StepPrintColor")
+		local holder = Instance.new("Folder", moveFolder)
+		if CFG.StepPrintType == "Лёд" then
+			local disk = Instance.new("Part", holder)
+			disk.Anchored = true
+			disk.CanCollide, disk.CanQuery, disk.CanTouch = false, false, false
+			disk.CastShadow = false
+			disk.Material = Enum.Material.Glass
+			disk.Size = Vector3.new(0.95, 0.04, 1.35)
+			disk.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(math.random(0, 359)), 0)
+			disk.Color = col:Lerp(Color3.fromRGB(220, 245, 255), 0.45)
+			disk.Transparency = 0.25
+			TweenService:Create(disk, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Transparency = 1,
+			}):Play()
+			for _ = 1, math.random(2, 3) do
+				local cry = Instance.new("WedgePart", holder)
+				cry.Anchored = true
+				cry.CanCollide, cry.CanQuery, cry.CanTouch = false, false, false
+				cry.CastShadow = false
+				cry.Material = Enum.Material.Neon
+				cry.Size = Vector3.new(0.14, 0.34, 0.14)
+				local off = Vector3.new((math.random() - 0.5) * 0.6, 0.16, (math.random() - 0.5) * 0.8)
+				cry.CFrame = CFrame.new(pos + off)
+					* CFrame.Angles(math.rad(math.random(-25, 25)), math.rad(math.random(0, 359)), math.rad(math.random(-25, 25)))
+				cry.Color = col
+				cry.Transparency = 0.15
+				TweenService:Create(cry, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					CFrame = cry.CFrame * CFrame.new(0, 0.85, 0),
+					Size = Vector3.new(0.03, 0.05, 0.03),
+					Transparency = 1,
+				}):Play()
+			end
+		else
+			local col2 = getVisualColor(phase + 0.3, "StepPrintColor")
+			for i = 1, math.random(3, 4) do
+				local ray = Instance.new("Part", holder)
+				ray.Anchored = true
+				ray.CanCollide, ray.CanQuery, ray.CanTouch = false, false, false
+				ray.CastShadow = false
+				ray.Material = Enum.Material.Neon
+				local ang = (i - 1) / 4 * math.pi * 2 + math.rad(math.random(-28, 28))
+				local len = 0.55 + math.random() * 0.7
+				ray.Size = Vector3.new(0.07, 0.03, len)
+				ray.CFrame = CFrame.new(pos) * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0, len * 0.5 + 0.12)
+				ray.Color = (i % 2 == 0) and col2 or col
+				ray.Transparency = 0.15
+				TweenService:Create(ray, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Transparency = 1,
+				}):Play()
+			end
+		end
+		Debris:AddItem(holder, 1.45)
+	end
+
+	-- 7. Ударная волна приземления: двойное кольцо и дуга осколков.
+	local function spawnLandImpact(pos, fall)
+		landRay.FilterDescendantsInstances = {player.Character, vFolder}
+		local hit = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -9, 0), landRay)
+		local center = (hit and hit.Position or (pos - Vector3.new(0, 3, 0))) + Vector3.new(0, 0.08, 0)
+		local radius = math.clamp(7 + (fall - 2.5) * 0.6, 7, 26)
+		local col = getVisualColor(0, "LandImpactColor")
+		local col2 = getVisualColor(0.35, "LandImpactColor")
+		local holder = Instance.new("Folder", moveFolder)
+		for ring = 1, 2 do
+			local targetR = (ring == 1) and radius or radius * 0.72
+			local n = 22
+			local edge = 2 * targetR * math.sin(math.pi / n) * 1.15
+			for i = 1, n do
+				local seg = Instance.new("Part", holder)
+				seg.Anchored = true
+				seg.CanCollide, seg.CanQuery, seg.CanTouch = false, false, false
+				seg.CastShadow = false
+				seg.Material = Enum.Material.Neon
+				seg.Size = Vector3.new(0.16, 0.05, edge)
+				seg.Color = (ring == 1) and col or col2
+				seg.Transparency = 0.05
+				local ang = (i - 1) / n * math.pi * 2
+				seg.CFrame = CFrame.new(center) * CFrame.Angles(0, ang, 0) * CFrame.new(targetR * 0.2, 0, 0)
+				TweenService:Create(seg, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					CFrame = CFrame.new(center) * CFrame.Angles(0, ang, 0) * CFrame.new(targetR, 0, 0),
+					Transparency = 1,
+				}):Play()
+			end
+		end
+		for i = 1, 8 do
+			local shard = Instance.new("WedgePart", holder)
+			shard.Anchored = true
+			shard.CanCollide, shard.CanQuery, shard.CanTouch = false, false, false
+			shard.CastShadow = false
+			shard.Material = Enum.Material.Neon
+			local size = 0.22 + math.random() * 0.14
+			shard.Size = Vector3.new(size, size * 1.6, size)
+			local ang = (i - 1) / 8 * math.pi * 2 + math.rad(math.random(-12, 12))
+			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			shard.CFrame = CFrame.new(center + dir * 0.6)
+				* CFrame.Angles(math.rad(math.random(-40, 40)), ang, math.rad(math.random(-40, 40)))
+			shard.Color = (i % 2 == 0) and col2 or col
+			shard.Transparency = 0.08
+			local target = center + dir * (radius * 0.55) + Vector3.new(0, 0.8 + math.random() * 1.2, 0)
+			TweenService:Create(shard, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(target) * CFrame.Angles(ang, ang * 2, ang),
+				Transparency = 1,
+			}):Play()
+		end
+		Debris:AddItem(holder, 0.7)
+	end
+
 	ClearSight.tick(function(dt)
 		local now = os.clock()
 		local char = player.Character
@@ -11536,6 +11871,54 @@ local function ClearSightPart12CharExtras()
 				for _, p in ipairs(group) do p.Transparency = 1 end
 			end
 		end
+
+		-- Следы: каждые ~2.4 студа по земле, чередуя ноги.
+		if CFG.StepPrints and isAlive and hum and hrp then
+			if hum.FloorMaterial ~= Enum.Material.Air then
+				local pos = hrp.Position
+				if stepLastPos then
+					local dx, dz = pos.X - stepLastPos.X, pos.Z - stepLastPos.Z
+					local d = math.sqrt(dx * dx + dz * dz)
+					if d < 12 then stepAccum = stepAccum + d end
+				end
+				stepLastPos = pos
+				if stepAccum >= 2.4 then
+					stepAccum = 0
+					stepSide = -stepSide
+					stepRay.FilterDescendantsInstances = {char, vFolder}
+					local footPos = (hrp.CFrame * CFrame.new(stepSide * 0.32, -1.4, 0.05)).Position
+					spawnStepPrint(footPos, stepSide * 0.07)
+				end
+			else
+				stepLastPos = nil
+			end
+		else
+			stepLastPos = nil
+			stepAccum = 0
+		end
+
+		-- Ударная волна: переход из воздуха на землю после падения > 2.5.
+		if CFG.LandImpact and isAlive and hum and hrp then
+			local grounded = hum.FloorMaterial ~= Enum.Material.Air
+			local y = hrp.Position.Y
+			if not grounded then
+				if not wasGrounded then
+					peakY = math.max(peakY, y)
+				else
+					peakY = y
+				end
+			else
+				local fall = peakY - y
+				if not wasGrounded and fall > 2.5 then
+					spawnLandImpact(hrp.Position, fall)
+				end
+				peakY = y
+			end
+			wasGrounded = grounded
+		else
+			wasGrounded = true
+			if hrp then peakY = hrp.Position.Y end
+		end
 	end)
 
 	bind(player.CharacterAdded, function()
@@ -11552,6 +11935,8 @@ local function ClearSightPart12CharExtras()
 		addCard(tabChar, "Светящиеся глаза", "Неоновые глаза со шлейфом при резких поворотах.", "GlowEyes", rebuildEyes)
 		addCard(tabChar, "Маска", "Кибер-щиток или маска Они — тип и цвет в настройках.", "FaceMask", rebuildMask)
 		addCard(tabChar, "Рунические браслеты", "Вращающиеся неоновые кольца на запястьях и щиколотках.", "RuneBracelets")
+		addCard(tabChar, "Следы", "Трещины или ледяные отпечатки каждые 2.4 студа движения — тип и цвет в настройках.", "StepPrints")
+		addCard(tabChar, "Ударная волна приземления", "Двойное неоновое кольцо и осколки при падении с высоты.", "LandImpact")
 	end
 
 	_G.ClearSightPart12Unload = function()
@@ -11562,6 +11947,8 @@ local function ClearSightPart12CharExtras()
 		table.clear(maskNeon)
 		table.clear(braceletParts)
 		weaponTorso, eyeHead, maskHead, fanCF = nil, nil, nil, nil
+		stepLastPos, stepAccum, stepSide = nil, 0, 1
+		wasGrounded, peakY = true, 0
 	end
 end
 ClearSightPart12CharExtras()
@@ -12159,7 +12546,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет визора", f = "VisorColor"},
 		},
 		Aura = {
-			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era"}, cb = function() callCard("Aura", CFG.Aura) end},
+			{t = "choice", n = "Тип ауры", f = "AuraType", opts = {"Flame Aura", "Ореон", "Кристаллы", "Энергосфера", "Орбы", "Saiyan", "Last Stand", "Cold Era", "Щит"}, cb = function() callCard("Aura", CFG.Aura) end},
 			{t = "slider", n = "Скорость", f = "AuraSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер", f = "AuraScale", min = 50, max = 200, step = 5},
 			{t = "slider", n = "Кристаллов", f = "CrystalCount", min = 3, max = 8, step = 1},
@@ -12185,7 +12572,7 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет головного", f = "HeadgearColor"},
 		},
 		BottomCircle = {
-			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли", "Снежинка", "Ambient"}},
+			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли", "Снежинка", "Ambient", "Воронка пустоты"}},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет под ногами", f = "BottomColor"},
 			{t = "color", n = "Цвет волны приземления", f = "LandingWaveColor"},
@@ -12212,8 +12599,15 @@ local function ClearSightSettingsBuild()
 		RuneBracelets = {
 			{t = "color", n = "Цвет браслетов", f = "BraceletsColor"},
 		},
+		StepPrints = {
+			{t = "choice", n = "Тип следов", f = "StepPrintType", opts = {"Трещины", "Лёд"}, cb = function() callCard("StepPrints", CFG.StepPrints) end},
+			{t = "color", n = "Цвет следов", f = "StepPrintColor"},
+		},
+		LandImpact = {
+			{t = "color", n = "Цвет волны", f = "LandImpactColor"},
+		},
 		Trail = {
-			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы"}, cb = function() callCard("Trail", CFG.Trail) end},
+			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы", "Глитч"}, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "slider", n = "Длина шлейфа", f = "TrailLife", min = 0.1, max = 3, step = 0.05, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "color", n = "Цвет шлейфа", f = "TrailColor"},
 			{t = "color", n = "Цвет следов", f = "TraceColor"},
@@ -12671,6 +13065,7 @@ local function ClearSightConfigsBuild()
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "Dash",
 			"BackWeapon", "BladeFan", "GlowEyes", "FaceMask", "RuneBracelets",
+			"StepPrints", "LandImpact",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
 			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
