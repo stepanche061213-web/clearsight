@@ -61,7 +61,7 @@ local ClearSight = {
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
 		"ClearSightPart5Unload", "ClearSightPart6Unload",
-		"ClearSightPart12Unload", "ClearSightPart13Unload", "ClearSightPart14Unload",
+		"ClearSightPart12Unload", "ClearSightPart13Unload",
 		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
@@ -98,20 +98,29 @@ local ClearSight = {
 		UiVisuals = true, BeautyESP = true, EspHighlight = true,
 		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true, WmX = true,
 		WmPlace = true, WmSpeed = true,
-	BhopAutoJump = true,
-	HaloSpeed = true, HaloHeight = true,
-	CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
-	BackWeaponType = true, BackWeaponColor = true,
-	BladeFanCount = true, BladeFanColor = true,
-	GlowEyesColor = true, FaceMaskType = true, FaceMaskColor = true,
-	BraceletsColor = true,
-	StepPrintType = true, StepPrintColor = true, LandImpactColor = true,
-	SakuraColor = true, SynthSunColor = true, FirefliesColor = true,
-	WorldRunesColor = true, GroundMistColor = true,
-	KillEffectType = true, KillEffectColor = true, HitmarkerSound = true,
-	HitmarkerColor = true, ShotTracerColor = true, CameraTiltAngle = true,
-	KeystrokesX = true, KeystrokesY = true, VignetteMode = true,
-	VignetteLowHp = true, VignetteColor = true,
+		BhopAutoJump = true,
+		RainFullMap = true, RainRadius = true, RainCount = true,
+		CubesFullMap = true, CubesRadius = true, CubesCount = true,
+		LightningFullMap = true, LightningRadius = true,
+		GridFullMap = true, GridRadius = true, GridLimit = true,
+		ScannerFullMap = true, ScannerRadius = true,
+		SparklesFullMap = true, SparklesRadius = true, ParticlesFullMap = true,
+		HaloSpeed = true, HaloHeight = true,
+		CrystalCount = true, CrystalRadius = true, VfxScale = true, BottomType = true,
+		SkyObjectType = true, SynthSunColor = true,
+		BackWeaponType = true, BackWeaponColor = true,
+		BladeFanCount = true,
+		GlowEyes = true, GlowEyesColor = true, FaceMaskType = true, FaceMaskColor = true,
+		LimbFlowType = true, BraceletsColor = true,
+		GroundFxType = true, StepPrintColor = true, LandImpact = true, LandImpactColor = true,
+		SakuraColor = true, FirefliesColor = true,
+		WorldRunesColor = true, GroundMistColor = true,
+		KillEffectType = true, KillEffectColor = true,
+		Hitmarker = true, HitmarkerSound = true, HitmarkerColor = true,
+		ShotTracers = true, ShotTracerColor = true, CameraTilt = true, CameraTiltAngle = true,
+		Keystrokes = true, KeystrokesX = true, KeystrokesY = true, VignetteMode = true,
+		VignetteLowHp = true, VignetteColor = true,
+		WorldParticles = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 	noSettings = { ClientSync = true },
@@ -192,27 +201,37 @@ end
 local DEFAULT_CFG = {
 	-- Вкладка: Мир
 	CyberGridWorld = false,
+	GridFullMap = false,
+	GridRadius = 120,
+	GridLimit = 45,
 	BlackHoleSky = false,
+	SkyObjectType = "Чёрная дыра",
+	SynthSunColor = "",
 	LightningStorm = false,
+	LightningFullMap = false,
+	LightningRadius = 85,
 	WorldScanner = false,
+	ScannerFullMap = false,
+	ScannerRadius = 170,
 	MagicCircle = false,
 	FloatingCubes = false,
+	CubesFullMap = false,
+	CubesRadius = 50,
+	CubesCount = 16,
 	NeonRain = false,
+	RainFullMap = false,
+	RainRadius = 90,
+	RainCount = 80,
 	SpaceNight = false,
 	HyperFOV = false,
-	SakuraPetals = false,
+	CameraTilt = false,
+	CameraTiltAngle = 3.5,
 	SakuraColor = "",
-	SynthSun = false,
-	SynthSunColor = "",
-	Fireflies = false,
 	FirefliesColor = "",
-	WorldRunes = false,
 	WorldRunesColor = "",
-	GroundMist = false,
 	GroundMistColor = "",
 
 	-- Боевые, камерные и HUD-визуалы
-	KillEffect = false,
 	KillEffectType = "Столб света",
 	KillEffectColor = "",
 	Hitmarker = false,
@@ -220,13 +239,10 @@ local DEFAULT_CFG = {
 	HitmarkerColor = "",
 	ShotTracers = false,
 	ShotTracerColor = "",
-	CameraTilt = false,
-	CameraTiltAngle = 3.5,
 	Keystrokes = false,
 	KeystrokesX = -99999,
 	KeystrokesY = -99999,
-	ScreenVignette = false,
-	VignetteMode = "Виньетка",
+	VignetteMode = "Нет",
 	VignetteLowHp = true,
 	VignetteColor = "",
 
@@ -249,23 +265,21 @@ local DEFAULT_CFG = {
 	JumpCircle = false,
 	JumpCircleType = "Двойные",
 	GroundCards = false,
+	GroundFxType = "Карточки",
+	StepPrintColor = "",
 	WorldParticles = false,
-	BackWeapon = false,
-	BackWeaponType = "Катана",
+	ParticlesFullMap = false,
+	SparklesFullMap = false,
+	SparklesRadius = 70,
+	BackWeaponType = "Нет",
 	BackWeaponColor = "",
-	BladeFan = false,
 	BladeFanCount = 5,
-	BladeFanColor = "",
 	GlowEyes = false,
 	GlowEyesColor = "",
-	FaceMask = false,
-	FaceMaskType = "Кибер",
+	FaceMaskType = "Нет",
 	FaceMaskColor = "",
-	RuneBracelets = false,
+	LimbFlowType = "Линии",
 	BraceletsColor = "",
-	StepPrints = false,
-	StepPrintType = "Трещины",
-	StepPrintColor = "",
 	LandImpact = false,
 	LandImpactColor = "",
 
@@ -667,6 +681,48 @@ local oldFolder = workspace:FindFirstChild("VisualsFolder_Local")
 if oldFolder then oldFolder:Destroy() end
 local vFolder = Instance.new("Folder", workspace)
 vFolder.Name = "VisualsFolder_Local"
+
+-- Границы карты для мировых эффектов: кэш крупных неподвижных частей раз в 5 сек.
+ClearSight.mapBoundsCache = {at = -1, center = Vector3.zero, radius = 0}
+function ClearSight.getAreaBounds(originPos, fullMap, userRadius, maxCap)
+	local radius = math.clamp(tonumber(userRadius) or 20, 1, maxCap or 4000)
+	if not fullMap then return originPos, radius end
+	local clock = os.clock()
+	local cache = ClearSight.mapBoundsCache
+	if clock - (cache.at or -1) >= 5 then
+		local ok, box = pcall(function()
+			local minP, maxP = nil, nil
+			for _, obj in ipairs(workspace:GetDescendants()) do
+				if obj:IsA("BasePart") and obj.Anchored and not obj:IsDescendantOf(vFolder) then
+					local parent = obj.Parent
+					local isChar = parent ~= nil and parent:FindFirstChildOfClass("Humanoid") ~= nil
+					if not isChar and obj.Size.Magnitude >= 24 then
+						local p = obj.Position
+						if not minP then
+							minP, maxP = p, p
+						else
+							minP = Vector3.new(math.min(minP.X, p.X), math.min(minP.Y, p.Y), math.min(minP.Z, p.Z))
+							maxP = Vector3.new(math.max(maxP.X, p.X), math.max(maxP.Y, p.Y), math.max(maxP.Z, p.Z))
+						end
+					end
+				end
+			end
+			return {min = minP, max = maxP}
+		end)
+		if ok and box and box.min and box.max then
+			cache.center = (box.min + box.max) * 0.5
+			local span = box.max - box.min
+			cache.radius = math.max(span.X, span.Z) * 0.5
+		else
+			cache.center = originPos
+			cache.radius = radius
+		end
+		cache.at = clock
+	end
+	local mapRadius = math.max(cache.radius or 0, 50)
+	if maxCap and maxCap > 0 then mapRadius = math.min(mapRadius, maxCap) end
+	return cache.center or originPos, mapRadius
+end
 
 -- Get-or-create звук клика: «Мяу» вместо щелчка.
 local clickSound = SoundService:FindFirstChild("ClearSightClickSound") or Instance.new("Sound", SoundService)
@@ -1774,20 +1830,15 @@ local function ClearSightSearchBuild()
 	Dash = "dash sprint speed boost q ctrl рывок",
 	WallHop = "wall jump climb",
 	Antifling = "fling antifling",
-	Headgear = "hat halo crown horns headgear oreol ореол santa новогодняя шапка новый год",
-	Wings = "wings angel demon cloak плащ крылья спин тьма darkness",
+	Headgear = "hat halo crown horns headgear oreol ореол santa новогодняя шапка новый год глаза маска они кибер eyes mask",
+	Wings = "wings angel demon cloak плащ крылья спин тьма darkness оружие клинки веер катана меч back weapon",
 	Trail = "trail trace crystals искры кристаллы глитч glitch",
 	Pets = "pet companion верити verity дрон drone",
-	StepPrints = "steps prints traces cracks ice следы трещины лёд лед отпечатки",
-	LandImpact = "landing impact wave приземление волна удар падение",
-	BackWeapon = "back weapon sword katana blade клинок катана меч за спиной оружие",
-	BladeFan = "blade fan swords клинки веер лезвия",
-	GlowEyes = "eyes glow glowing глаза свечение светящиеся",
-	FaceMask = "mask face они oni кибер cyber маска лицо",
-	RuneBracelets = "bracelets rune браслеты руны запястья щиколотки",
+	GroundCards = "steps prints traces cracks ice cards следы трещины лёд лед отпечатки карточки",
+	JumpCircle = "jump circle ring снежинка snowflake приземление волна удар падение landing impact",
 	Aura = "aura glow crystals sphere orbs аура кристаллы энергосфера орбы flame пламя огонь щит shield",
-	JumpCircle = "jump circle ring снежинка snowflake",
 	BottomCircle = "circle ring bottom pulse ground снежинка snowflake воронка пустоты void",
+	LimbFlow = "limbs flow ленты поток браслеты руны запястья щиколотки bracelets rune",
 	MagicCircle = "magic circle",
 	GraffitiMode = "graffiti sticker decal",
 	SpawnCar = "car vehicle",
@@ -1795,42 +1846,29 @@ local function ClearSightSearchBuild()
 	ClientSync = "sync synchronization синхронизация",
 	BeautyESP = "esp beauty beautiful box skeleton health",
 	WorldColor = "world color fog clouds atmosphere sky weather",
-	Particles = "particles sparks fire smoke dust snow stars emitter снежинки снег",
+	Particles = "particles sparks fire smoke dust snow stars emitter снежинки снег сакура лепестки светлячки руны туман",
 	CustomSkybox = "skybox sky",
 	SpaceNight = "space night stars",
-	SakuraPetals = "sakura petals сакура лепестки цветение",
-	SynthSun = "synthwave sun synth ретровейв солнце закат",
-	Fireflies = "fireflies firefly светлячки огоньки",
-	WorldRunes = "runes руны рунические знаки",
-	GroundMist = "ground mist fog туман дымка у земли",
-	KillEffect = "kill death эффект убийства смерть столб молния осколки",
-	Hitmarker = "hitmarker hit marker хитмаркер попадание звук колокольчик",
-	ShotTracers = "shot tracers bullets лучи выстрелы",
-	CameraTilt = "camera tilt наклон камеры стрейф roll",
-	Keystrokes = "keystrokes keys клавиши кпс cps",
-	ScreenVignette = "vignette cinema bars виньетка кино полосы",
+	BlackHoleSky = "black hole sky ретровейв солнце synth sun",
+	HitEffectMyHits = "hit effect kill death хитмаркер попадание звук колокольчик лучи выстрелы убийства смерть столб молния осколки",
 	PlayerTeleport = "teleport tp player players телепорт к игрокам к игроку приблизиться рывок",
-	NeonRain = "rain neon",
-	LightningStorm = "lightning storm thunder",
-	BlackHoleSky = "black hole sky",
-	FloatingCubes = "cubes floating",
-	GroundCards = "cards ground",
-	WorldParticles = "particles world",
+	NeonRain = "rain neon ливень дождь",
+	LightningStorm = "lightning storm thunder молнии",
+	FloatingCubes = "cubes floating кубы",
 	RainbowMode = "rainbow theme",
 	ShadersPro = "shaders lighting graphics",
 	ScreenStretch = "stretch aspect screen",
-	HyperFOV = "fov zoom",
-	UiVisuals = "watermark вотермарка ватермарка hud визуалы интерфейс avatar аватарка ping пинг health здоровье",
-	WorldScanner = "scanner scan list",
+	HyperFOV = "fov zoom наклон камеры tilt",
+	UiVisuals = "watermark вотермарка ватермарка hud визуалы интерфейс avatar аватарка ping пинг health здоровье клавиши keystrokes виньетка vignette",
+	WorldScanner = "scanner scan list сканер",
+	CyberGridWorld = "grid cyber сетка",
 	Stand = "stand jojo",
 	SelfChams = "chams color character",
 	CustomModel = "custom model кастомная модель картофель бревно верити verity новогодняя шапка",
 	HpCounter = "hp counter health счётчик хп здоровье",
 	ParticleText = "text particles dollars binary code one zero",
-	LimbFlow = "limbs flow",
 	HeadlessKorblox = "headless korblox",
 	CustomCrosshair = "crosshair aim",
-	HitEffectMyHits = "hit effect sound",
 	Arraylist = "arraylist list active",
 	ArrayList = "arraylist list active",
 	StealSkinBtn = "skin steal",
@@ -2532,7 +2570,7 @@ for i = 1, 6 do
 end
 
 local monoCubes = {}
-for i = 1, 12 do
+for i = 1, 48 do
 	local cube = Instance.new("Part", vFolder)
 	cube.Size = Vector3.new(2.2, 2.2, 2.2)
 	cube.Anchored, cube.CanCollide, cube.CanQuery = true, false, false
@@ -2540,14 +2578,15 @@ for i = 1, 12 do
 	cube.Transparency = 1
 	monoCubes[i] = {
 		part = cube,
-		angle = (i / 12) * math.pi * 2,
-		dist = 22 + (i % 3) * 14,
-		height = 8 + (i % 4) * 5,
+		angle = math.random() * math.pi * 2,
+		normDist = 0.25 + math.random() * 0.75,
+		normH = 0.2 + math.random() * 0.8,
+		spin = 0.6 + math.random() * 0.8,
 	}
 end
 
 local rainDrops = {}
-for i = 1, 80 do
+for i = 1, 180 do
 	local drop = Instance.new("Part", vFolder)
 	drop.Size = Vector3.new(0.08, 2.8, 0.08)
 	drop.Anchored, drop.CanCollide, drop.CanQuery = true, false, false
@@ -2555,15 +2594,18 @@ for i = 1, 80 do
 	drop.Transparency = 1
 	rainDrops[i] = {
 		part = drop,
-		offset = Vector3.new((math.random() - 0.5) * 90, math.random(0, 45), (math.random() - 0.5) * 90),
-		speed = 55 + math.random() * 25
+		nx = math.random() - 0.5,
+		nz = math.random() - 0.5,
+		ny = math.random() * 60,
+		speed = 55 + math.random() * 25,
 	}
 end
 
-local function spawnLightningBolt(originPos)
+local function spawnLightningBolt(originPos, radius, width)
 	if not isAlive or not vFolder.Parent then return end
-	local strikeX = originPos.X + (math.random() - 0.5) * 85
-	local strikeZ = originPos.Z + (math.random() - 0.5) * 85
+	local spread = math.max(radius or 85, 20)
+	local strikeX = originPos.X + (math.random() - 0.5) * spread * 2
+	local strikeZ = originPos.Z + (math.random() - 0.5) * spread * 2
 
 	local rp = RaycastParams.new()
 	rp.FilterDescendantsInstances = {player.Character, vFolder}
@@ -2588,7 +2630,8 @@ local function spawnLightningBolt(originPos)
 		seg.Material = Enum.Material.Neon
 		seg.Color = col
 		local len = (nextPos - prev).Magnitude
-		seg.Size = Vector3.new(0.45, 0.45, len)
+		local w = math.max(0.45, tonumber(width) or 0.45)
+		seg.Size = Vector3.new(w, w, len)
 		seg.CFrame = CFrame.lookAt((prev + nextPos) / 2, nextPos)
 
 		TweenService:Create(seg, TweenInfo.new(0.45), {Transparency = 1, Size = Vector3.new(0.05, 0.05, len)}):Play()
@@ -2616,8 +2659,10 @@ local function spawnLightningBolt(originPos)
 	Debris:AddItem(wave, 0.6)
 end
 
-local function spawnScannerPulse(centerPos)
+local function spawnScannerPulse(centerPos, radius, duration)
 	if not isAlive or not vFolder.Parent then return end
+	local rad = math.max(tonumber(radius) or 170, 20)
+	local life = math.clamp(tonumber(duration) or 1.8, 1.8, 3.2)
 	local pulse = Instance.new("Part", vFolder)
 	pulse.Shape = Enum.PartType.Ball
 	pulse.Anchored, pulse.CanCollide, pulse.CanQuery = true, false, false
@@ -2627,11 +2672,11 @@ local function spawnScannerPulse(centerPos)
 	pulse.Size = Vector3.new(2, 2, 2)
 	pulse.CFrame = CFrame.new(centerPos)
 
-	TweenService:Create(pulse, TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(170, 170, 170),
+	TweenService:Create(pulse, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(rad * 2, rad * 2, rad * 2),
 		Transparency = 1
 	}):Play()
-	Debris:AddItem(pulse, 1.85)
+	Debris:AddItem(pulse, life + 0.05)
 end
 
 -- Cyber Grid (GetPartBoundsInRadius + Prune по дистанции)
@@ -2643,6 +2688,7 @@ local function clearCyberGrid()
 	end
 end
 
+local lastGridSig = nil
 local function refreshCyberGrid()
 	if not isAlive or not vFolder.Parent then return end
 	if not CFG.CyberGridWorld then
@@ -2652,12 +2698,27 @@ local function refreshCyberGrid()
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then return end
-	local origin = hrp.Position
+	local fullMap = CFG.GridFullMap == true
+	local userRadius = math.clamp(tonumber(CFG.GridRadius) or 120, 60, 500)
+	local limit = math.clamp(math.floor(tonumber(CFG.GridLimit) or 45), 25, 120)
+	local origin, radius = ClearSight.getAreaBounds(hrp.Position, fullMap, userRadius, 2500)
+	local sig = tostring(fullMap) .. ":" .. tostring(math.floor(radius)) .. ":" .. tostring(limit)
+	if sig ~= lastGridSig then
+		lastGridSig = sig
+		clearCyberGrid()
+	end
 
-	-- 1. Prune далеких (>140 студов: запас на крупные парты) или удаленных объектов
+	-- 1. Prune далеких или удаленных объектов
+	local pruneDist = radius + 35
 	local activeCount = 0
 	for obj, box in pairs(gridBoxes) do
-		if not obj or not obj.Parent or not box or not box.Parent or (obj.Position - origin).Magnitude > 140 then
+		local keep = obj and obj.Parent and box and box.Parent
+		if keep then
+			local p = obj.Position
+			local dx, dz = p.X - origin.X, p.Z - origin.Z
+			if math.sqrt(dx * dx + dz * dz) > pruneDist then keep = false end
+		end
+		if not keep then
 			if box then box:Destroy() end
 			gridBoxes[obj] = nil
 		else
@@ -2665,17 +2726,17 @@ local function refreshCyberGrid()
 		end
 	end
 
-	if activeCount >= 45 then return end
+	if activeCount >= limit then return end
 
 	-- 2. Быстрый пространственный запрос GetPartBoundsInRadius
 	local op = OverlapParams.new()
 	op.FilterDescendantsInstances = {char, vFolder}
 	op.FilterType = Enum.RaycastFilterType.Exclude
-	op.MaxParts = 200
+	op.MaxParts = math.max(200, limit * 4)
 
-	local nearbyParts = workspace:GetPartBoundsInRadius(origin, 120, op)
+	local nearbyParts = workspace:GetPartBoundsInRadius(origin, radius, op)
 	for _, obj in ipairs(nearbyParts) do
-		if activeCount >= 45 then break end
+		if activeCount >= limit then break end
 		if obj:IsA("BasePart") and not gridBoxes[obj] and obj.Size.Magnitude < 250 then
 			local isCharPart = obj.Parent and obj.Parent:FindFirstChildOfClass("Humanoid")
 			if not isCharPart then
@@ -2712,8 +2773,7 @@ spawnThread(function()
 	while isAlive do
 		-- Скан нужен только модулям, которые ищут цели; иначе не тратим кадр на GetDescendants
 		if CFG.Aim or CFG.ESP or CFG.Tracers or CFG.BeautyESP
-			or CFG.Hitboxes or CFG.TargetEspShards or CFG.HitEffectMyHits
-			or CFG.Hitmarker or CFG.KillEffect then
+			or CFG.Hitboxes or CFG.TargetEspShards or CFG.HitEffectMyHits then
 			refreshTrackedModels()
 		elseif next(trackedModels) ~= nil then
 			table.clear(trackedModels)
@@ -2739,7 +2799,11 @@ spawnThread(function()
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if hrp and CFG.LightningStorm then
-			spawnLightningBolt(hrp.Position)
+			local full = CFG.LightningFullMap == true
+			local radius = math.clamp(tonumber(CFG.LightningRadius) or 85, 40, 500)
+			local center, areaR = ClearSight.getAreaBounds(hrp.Position, full, radius, 2500)
+			local width = full and math.clamp(areaR / 85, 1, 4) * 0.45 or 0.45
+			spawnLightningBolt(center, areaR, width)
 		end
 	end
 end)
@@ -2750,7 +2814,11 @@ spawnThread(function()
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if hrp and CFG.WorldScanner then
-			spawnScannerPulse(hrp.Position)
+			local full = CFG.ScannerFullMap == true
+			local radius = math.clamp(tonumber(CFG.ScannerRadius) or 170, 80, 600)
+			local center, areaR = ClearSight.getAreaBounds(hrp.Position, full, radius, 3000)
+			local duration = 1.8 + math.clamp(areaR / 600, 0, 1) * 1.4
+			spawnScannerPulse(center, areaR, duration)
 		end
 	end
 end)
@@ -3038,7 +3106,7 @@ local function spawnJumpVisuals(char)
 		end)
 	end
 
-	if CFG.GroundCards then
+	if CFG.GroundCards and (CFG.GroundFxType or "Карточки") == "Карточки" then
 		for _ = 1, 3 do
 			local offset = Vector3.new((math.random() - 0.5) * 9, 2, (math.random() - 0.5) * 9)
 			local cHit = workspace:Raycast(root.Position + offset, Vector3.new(0, -16, 0), rp)
@@ -3438,6 +3506,78 @@ do
 	end
 end
 
+-- Подэффекты встроены в родительские карточки: старые флаги переносим
+-- в новые ключи, чтобы сохранённые конфиги не теряли включённые эффекты.
+do
+	local legacy = false
+	if CFG.BackWeapon or CFG.BladeFan then
+		if not CFG.Wings then CFG.WingType = "Нет" end
+		CFG.Wings = true
+		if CFG.BladeFan then
+			CFG.BackWeaponType = "Веер клинков"
+		elseif CFG.BackWeaponType == nil or CFG.BackWeaponType == "Нет" then
+			CFG.BackWeaponType = "Катана"
+		end
+		legacy = true
+	end
+	if CFG.GlowEyes or CFG.FaceMask then
+		if not CFG.Headgear then CFG.HeadType = "Нет" end
+		CFG.Headgear = true
+		if CFG.FaceMask and (CFG.FaceMaskType == nil or CFG.FaceMaskType == "Нет") then
+			CFG.FaceMaskType = "Кибер"
+		end
+		legacy = true
+	end
+	if CFG.RuneBracelets then
+		local hadLines = CFG.LimbFlow == true
+		CFG.LimbFlow = true
+		CFG.LimbFlowType = hadLines and "Оба" or "Браслеты"
+		legacy = true
+	end
+	if CFG.StepPrints then
+		CFG.GroundCards = true
+		CFG.GroundFxType = (CFG.StepPrintType == "Лёд") and "Лёд" or "Трещины"
+		legacy = true
+	end
+	if CFG.LandImpact then CFG.JumpCircle = true; legacy = true end
+	if CFG.KillEffect or CFG.Hitmarker or CFG.ShotTracers then
+		CFG.HitEffectMyHits = true
+		legacy = true
+	end
+	if CFG.CameraTilt then CFG.HyperFOV = true; legacy = true end
+	if CFG.Keystrokes or CFG.ScreenVignette then
+		CFG.UiVisuals = true
+		if CFG.ScreenVignette and (CFG.VignetteMode == nil or CFG.VignetteMode == "Нет") then
+			CFG.VignetteMode = "Виньетка"
+		end
+		legacy = true
+	end
+	if CFG.SynthSun then
+		if CFG.BlackHoleSky then
+			CFG.SkyObjectType = "Оба"
+		else
+			CFG.SkyObjectType = "Ретровейв-солнце"
+		end
+		CFG.BlackHoleSky = true
+		legacy = true
+	end
+	if CFG.SakuraPetals or CFG.Fireflies or CFG.WorldRunes or CFG.GroundMist then
+		CFG.Particles = true
+		if CFG.SakuraPetals then CFG.ParticleStyle = "Сакура"
+		elseif CFG.Fireflies then CFG.ParticleStyle = "Светлячки"
+		elseif CFG.WorldRunes then CFG.ParticleStyle = "Руны"
+		else CFG.ParticleStyle = "Туман у земли" end
+		legacy = true
+	end
+	CFG.BackWeapon, CFG.BladeFan, CFG.RuneBracelets = false, false, false
+	CFG.StepPrints, CFG.KillEffect, CFG.ShotTracers = false, false, false
+	CFG.ScreenVignette = false
+	CFG.SynthSun, CFG.SakuraPetals, CFG.Fireflies = false, false, false
+	CFG.WorldRunes, CFG.GroundMist = false, false
+	CFG.StepPrintType = nil
+	if legacy then saveConfig() end
+end
+
 -- ==========================================
 -- 6. НАПОЛНЕНИЕ ВКЛАДОК КАРТОЧКАМИ
 -- ==========================================
@@ -3526,15 +3666,18 @@ local function ClearSightTabsCardsBuild()
 		ClearSight.fav.rebuild()
 	end
 
-	addCard(tabWorld, "Cyber Grid", "Неоновая голографическая сетка на постройках вокруг.", "CyberGridWorld", function(on) if not on then clearCyberGrid() else refreshCyberGrid() end end)
-	addCard(tabWorld, "Black Hole Sky", "Гигантская черная дыра с неоновыми кольцами в небе.", "BlackHoleSky")
-	addCard(tabWorld, "3D Lightning", "Удары неоновых молний с неба и взрывные волны.", "LightningStorm")
-	addCard(tabWorld, "World Scanner", "Огромная импульсная сфера-радар по всей карте.", "WorldScanner")
+	addCard(tabWorld, "Cyber Grid", "Голографическая сетка на постройках; радиус, лимит или вся карта — в настройках.", "CyberGridWorld", function(on) if not on then clearCyberGrid() else refreshCyberGrid() end end)
+	addCard(tabWorld, "Black Hole Sky", "Чёрная дыра или ретровейв-солнце в небе — объект и цвета в настройках.", "BlackHoleSky")
+	addCard(tabWorld, "3D Lightning", "Удары неоновых молний; радиус или вся карта — в настройках.", "LightningStorm")
+	addCard(tabWorld, "World Scanner", "Импульсная сфера-радар; радиус или вся карта — в настройках.", "WorldScanner")
 	addCard(tabWorld, "Magic Seal", "Двойная вращающаяся магическая печать под ногами.", "MagicCircle")
-	addCard(tabWorld, "Floating Cubes", "Левитирующие энергетические кубы в воздухе.", "FloatingCubes")
-	addCard(tabWorld, "Neon Rain", "Яркий неоновый ливень вокруг камеры.", "NeonRain")
+	addCard(tabWorld, "Floating Cubes", "Левитирующие кубы; радиус, количество или вся карта — в настройках.", "FloatingCubes")
+	addCard(tabWorld, "Neon Rain", "Неоновый ливень; радиус, количество или вся карта — в настройках.", "NeonRain")
 	addCard(tabWorld, "Space & Bloom", "Космическое небо, огромная луна и глубокое свечение.", "SpaceNight", updateSpaceWorld)
-	addCard(tabWorld, "Hyper FOV", "Широкий киберспортивный обзор с ускорением.", "HyperFOV", function(on) if not on and camera then camera.FieldOfView = DEFAULT_FOV end end)
+	addCard(tabWorld, "Hyper FOV", "Широкий киберспортивный обзор с ускорением и наклоном камеры.", "HyperFOV", function(on)
+		if not on and camera then camera.FieldOfView = DEFAULT_FOV end
+		if _G.ClearSightSetCameraTilt then _G.ClearSightSetCameraTilt(on and CFG.CameraTilt) end
+	end)
 	-- Третье лицо: исходные настройки камеры возвращаем при выключении и выгрузке.
 	function ClearSight.restoreThirdPerson()
 		if not ClearSight.tpSaved then return end
@@ -3574,13 +3717,15 @@ local function ClearSightTabsCardsBuild()
 
 	addCard(tabChar, "Rainbow RGB", "Плавное радужное переливание абсолютно всех эффектов.", "RainbowMode")
 	addCard(tabChar, "Self Chams", "Прозрачный силуэт персонажа с яркой неоновой обводкой.", "SelfChams", rebuildCharacterVisuals)
-	addCard(tabChar, "Крылья и плащ", "Ангел, крылья тьмы, сияющие крылья света, демон или плащ света — тип выбирается в настройках.", "Wings", function(on)
+	addCard(tabChar, "Крылья и плащ", "Ангел, крылья тьмы, сияющие крылья света, демон, плащ света или без крыльев; оружие за спиной — в настройках.", "Wings", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
+		if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
 	end)
-	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога, ореол или новогодняя шапка — тип выбирается в настройках.", "Headgear", function(on)
+	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога, ореол, новогодняя шапка или без головного; глаза и маска — в настройках.", "Headgear", function(on)
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
+		if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
 	end)
 	addCard(tabChar, "Питомец", "Смайлик, заяц, Верити или дрон-разведчик — тип выбирается в настройках.", "Pets", function(on)
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
@@ -3589,9 +3734,8 @@ local function ClearSightTabsCardsBuild()
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP3FX then _G.ClearSightRebuildP3FX() end
 	end)
-	addCard(tabChar, "Круги прыжка", "Двойные кольца, гексагон или снежинка — тип выбирается в настройках.", "JumpCircle")
-	addCard(tabChar, "Ground Cards", "Разлетающиеся карточки со звездами на полу.", "GroundCards")
-	addCard(tabChar, "World Sparkles", "Парящие светящиеся искры в воздухе вокруг вас.", "WorldParticles")
+	addCard(tabChar, "Круги прыжка", "Двойные кольца, гексагон, снежинка и ударная волна приземления — тип в настройках.", "JumpCircle")
+	addCard(tabChar, "Ground Cards", "Карточки, трещины или лёд на полу — тип и цвет в настройках.", "GroundCards")
 
 	addCard(tabCombat, "Target Aim", "Клавиша — в шестерёнке (по умолчанию G). Там же режим цели, стены, плавность и список «кого не трогать».", "Aim", function(on) if not on then lockedModel = nil else refreshTrackedModels() end end)
 	addCard(tabCombat, "BunnyHop", "Разгон на прыжках: каждый прыжок на ходу добавляет скорость до предела. Скорость держится, пока бежишь.", "Bhop", function(on) if onBhopChanged then onBhopChanged(on) end end)
@@ -4487,8 +4631,9 @@ bind(RunService.RenderStepped, function(dt)
 		camera.FieldOfView = camera.FieldOfView + (((CFG.FovValue or 108) + bonus) - camera.FieldOfView) * 0.2
 	end
 
-	-- 2. Черная Дыра в небе
-	if CFG.BlackHoleSky then
+	-- 2. Черная Дыра в небе (солнце-режим скрывает дыру)
+	local skyKind = CFG.SkyObjectType or "Чёрная дыра"
+	if CFG.BlackHoleSky and skyKind ~= "Ретровейв-солнце" then
 		visActive.BlackHoleSky = true
 		local bhCenter = camPos + Vector3.new(80, 185, -190)
 		bhCore.CFrame = CFrame.new(bhCenter)
@@ -4543,13 +4688,22 @@ bind(RunService.RenderStepped, function(dt)
 	-- 4. Парящие кубы
 	if CFG.FloatingCubes and hrp then
 		visActive.FloatingCubes = true
+		local cubeCenter, cubeRadius = ClearSight.getAreaBounds(hrp.Position, CFG.CubesFullMap, CFG.CubesRadius, 1500)
+		local cubeBase = Vector3.new(cubeCenter.X, hrp.Position.Y, cubeCenter.Z)
+		local cubeCount = math.clamp(math.floor(tonumber(CFG.CubesCount) or 16), 8, 48)
 		for i, m in ipairs(monoCubes) do
-			local a = m.angle + now * 0.25
-			local yBob = math.sin(now * 2 + i) * 2.5
-			local pos = hrp.Position + Vector3.new(math.cos(a) * m.dist, m.height + yBob, math.sin(a) * m.dist)
-			m.part.CFrame = CFrame.new(pos) * CFrame.Angles(now + i, now * 0.7, 0)
-			m.part.Color = getVisualColor(i * 0.08, "CubesColor")
-			m.part.Transparency = 0.2
+			if i <= cubeCount then
+				local a = m.angle + now * 0.25
+				local yBob = math.sin(now * 2 + i) * 2.5
+				local r = cubeRadius * m.normDist
+				local h = m.normH * math.max(cubeRadius * 0.45, 6)
+				local pos = cubeBase + Vector3.new(math.cos(a) * r, h + yBob, math.sin(a) * r)
+				m.part.CFrame = CFrame.new(pos) * CFrame.Angles(now * m.spin + i, now * 0.7, 0)
+				m.part.Color = getVisualColor(i * 0.08, "CubesColor")
+				m.part.Transparency = 0.2
+			else
+				m.part.Transparency = 1
+			end
 		end
 	elseif visActive.FloatingCubes then
 		visActive.FloatingCubes = false
@@ -4559,14 +4713,24 @@ bind(RunService.RenderStepped, function(dt)
 	-- 5. Неоновый дождь
 	if CFG.NeonRain then
 		visActive.NeonRain = true
+		local rainCenter, rainRadius = ClearSight.getAreaBounds(camPos, CFG.RainFullMap, CFG.RainRadius, 3000)
+		local rainBase = Vector3.new(rainCenter.X, camPos.Y, rainCenter.Z)
+		local rainCount = math.clamp(math.floor(tonumber(CFG.RainCount) or 80), 40, 180)
 		for i, drop in ipairs(rainDrops) do
-			drop.offset = Vector3.new(drop.offset.X, drop.offset.Y - drop.speed * dt, drop.offset.Z)
-			if drop.offset.Y < -20 then
-				drop.offset = Vector3.new((math.random() - 0.5) * 90, 35, (math.random() - 0.5) * 90)
+			if i <= rainCount then
+				drop.ny -= drop.speed * dt
+				if drop.ny < -20 then
+					drop.ny = 55
+					drop.nx = math.random() - 0.5
+					drop.nz = math.random() - 0.5
+				end
+				drop.part.CFrame = CFrame.new(rainBase + Vector3.new(
+					drop.nx * rainRadius * 2, drop.ny - 30, drop.nz * rainRadius * 2))
+				drop.part.Color = i % 2 == 0 and getVisualColor(0, "RainColor") or SECOND_COLOR
+				drop.part.Transparency = 0.25
+			else
+				drop.part.Transparency = 1
 			end
-			drop.part.CFrame = CFrame.new(camPos + drop.offset)
-			drop.part.Color = i % 2 == 0 and getVisualColor(0, "RainColor") or SECOND_COLOR
-			drop.part.Transparency = 0.25
 		end
 	elseif visActive.NeonRain then
 		visActive.NeonRain = false
@@ -11047,6 +11211,10 @@ local function ClearSightPart9Particles()
 		["Снег"] = {tex = "rbxasset://textures/particles/sparkles_main.dds", light = 0.4, size = 0.25, rate = 55, life = 6, speed = 1.6},
 		["Звёзды"] = {tex = "rbxasset://textures/particles/sparkles_main.dds", light = 1, size = 0.5, rate = 45, life = 4, speed = 2.2},
 		["Снежинки"] = {tex = "rbxasset://textures/particles/sparkles_main.dds", light = 0.8, size = 0.6, rate = 40, life = 7, speed = 1.4},
+		["Сакура"] = {custom = true, tex = "rbxasset://textures/particles/sparkles_main.dds", light = 1, size = 0.6, rate = 40, life = 6, speed = 1.2},
+		["Светлячки"] = {custom = true, tex = "rbxasset://textures/particles/sparkles_main.dds", light = 1, size = 0.35, rate = 35, life = 5, speed = 0.8},
+		["Руны"] = {custom = true, tex = "rbxasset://textures/particles/sparkles_main.dds", light = 1, size = 0.5, rate = 30, life = 6, speed = 0.6},
+		["Туман у земли"] = {custom = true, tex = "rbxasset://textures/particles/smoke_main.dds", light = 0.6, size = 1.2, rate = 20, life = 6, speed = 0.6},
 	}
 
 	local function makeHolder(size)
@@ -11138,9 +11306,9 @@ local function ClearSightPart9Particles()
 
 	local function applyParticleStyle()
 		local st = STYLES[CFG.ParticleStyle] or STYLES["Искры"]
-		local range = math.clamp(CFG.ParticleRange or 24, 4, 200)
+		local range = math.clamp(CFG.ParticleRange or 24, 20, 500)
 		local size = math.clamp(CFG.ParticleSize or st.size, 0.05, 3)
-		mainPart.Size = Vector3.new(range, range * 0.7, range)
+		mainPart.Size = Vector3.new(range * 2, range * 1.4, range * 2)
 		mainEmitter.Texture = st.tex
 		mainEmitter.LightEmission = CFG.ParticleGlow and st.light or 0
 		mainEmitter.Rate = math.clamp(CFG.ParticleRate or st.rate, 1, 300)
@@ -11236,18 +11404,25 @@ local function ClearSightPart9Particles()
 		local base = getVisualColor()
 		local pcol = rainbow and base or hexToColor3(CFG.ParticleColorHex, base)
 
-		mainEmitter.Enabled = CFG.Particles and CFG.ParticleStyle ~= "Снежинки"
-		if CFG.Particles then
+		-- Кастомные стили (сакура/светлячки/руны/туман) рисуют свои пулы в Части 13.
+		local style = STYLES[CFG.ParticleStyle] or STYLES["Искры"]
+		local customStyle = style.custom == true
+		mainEmitter.Enabled = CFG.Particles and not customStyle and CFG.ParticleStyle ~= "Снежинки"
+		if mainEmitter.Enabled then
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local anchor = (CFG.ParticleFollow == "Камера" or not root) and camera.CFrame.Position or root.Position
-			mainPart.CFrame = CFrame.new(anchor)
+			local areaPos, areaRadius = ClearSight.getAreaBounds(anchor, CFG.ParticlesFullMap, CFG.ParticleRange, 3000)
+			mainPart.CFrame = CFrame.new(areaPos)
+			mainPart.Size = Vector3.new(areaRadius * 2, math.max(areaRadius * 1.2, 12), areaRadius * 2)
 			mainEmitter.Color = ColorSequence.new(pcol)
 		end
 
-		worldEmitter.Enabled = CFG.WorldParticles
-		if CFG.WorldParticles then
-			worldPart.CFrame = CFrame.new(camera.CFrame.Position)
+		worldEmitter.Enabled = CFG.Particles and CFG.WorldParticles
+		if worldEmitter.Enabled then
+			local areaPos, areaRadius = ClearSight.getAreaBounds(camera.CFrame.Position, CFG.SparklesFullMap, CFG.SparklesRadius, 3000)
+			worldPart.CFrame = CFrame.new(areaPos)
+			worldPart.Size = Vector3.new(areaRadius * 2, math.max(areaRadius * 1.2, 12), areaRadius * 2)
 			worldEmitter.Color = ColorSequence.new(pcol, Color3.new(1, 1, 1))
 		end
 
@@ -11275,7 +11450,7 @@ local function ClearSightPart9Particles()
 		-- Снежинки ❄: падают вокруг персонажа или камеры, покачиваются, тают.
 		local snowActive = CFG.Particles and CFG.ParticleStyle == "Снежинки"
 		local snowCount = math.clamp(math.floor((CFG.ParticleRate or 60) * 0.5), 6, SNOWFLAKE_POOL)
-		local snowRange = math.clamp(CFG.ParticleRange or 24, 4, 200)
+		local snowRange = math.clamp(CFG.ParticleRange or 24, 20, 500)
 		local snowSize = math.clamp(CFG.ParticleSize or 0.6, 0.05, 3)
 		local snowSpeed = math.clamp(CFG.ParticleSpeed or 1.4, 0, 20)
 		local snowFocus = camera.CFrame.Position
@@ -11575,12 +11750,6 @@ ClearSightPart10Visuals()
 -- ПАРЯЩИЕ РУНЫ И ТУМАН У ЗЕМЛИ (ОДИН ТИКЕР, СВОЯ ПАПКА)
 -- ==========================================
 local function ClearSightPart13WorldExtras()
-	CFG.SakuraPetals = CFG.SakuraPetals or false
-	CFG.SynthSun = CFG.SynthSun or false
-	CFG.Fireflies = CFG.Fireflies or false
-	CFG.WorldRunes = CFG.WorldRunes or false
-	CFG.GroundMist = CFG.GroundMist or false
-
 	local fx = Instance.new("Folder", vFolder)
 	fx.Name = "ClearSightPart13FX"
 
@@ -11616,6 +11785,7 @@ local function ClearSightPart13WorldExtras()
 		p.Name = "SakuraPetal"
 		sakura[i] = {
 			p = p,
+			baseSize = p.Size,
 			ox = (math.random() - 0.5) * 56,
 			oy = -6 + math.random() * 24,
 			oz = (math.random() - 0.5) * 56,
@@ -11628,14 +11798,14 @@ local function ClearSightPart13WorldExtras()
 		}
 	end
 
-	-- 2. Ретровейв-солнце: 8 неоновых полос на горизонте.
-	local SUN_BANDS = 8
+	-- 2. Ретровейв-солнце: 9 неоновых полос на горизонте.
+	local SUN_BANDS = 9
 	local SUN_RADIUS = 150
 	local SUN_DIST = 900
 	local sunParts = {}
 	local sunEdges = {
-		{-0.95, -0.81}, {-0.80, -0.66}, {-0.63, -0.49}, {-0.43, -0.30},
-		{-0.20, -0.09}, {0.06, 0.16}, {0.37, 0.46}, {0.75, 0.83},
+		{-0.95, -0.82}, {-0.81, -0.67}, {-0.66, -0.52}, {-0.51, -0.37},
+		{-0.36, -0.22}, {-0.21, -0.06}, {0.05, 0.20}, {0.32, 0.47}, {0.62, 0.78},
 	}
 	for i = 1, SUN_BANDS do
 		local p = makeWorldPart(Vector3.new(1, 1, 0.6), 1, Enum.Material.Neon)
@@ -11653,6 +11823,7 @@ local function ClearSightPart13WorldExtras()
 		p.Name = "Firefly"
 		fireflies[i] = {
 			p = p,
+			baseSize = s,
 			angle = math.random() * math.pi * 2,
 			radius = 4 + math.random() * 10,
 			height = 0.5 + math.random() * 2.6,
@@ -11739,9 +11910,11 @@ local function ClearSightPart13WorldExtras()
 		local camPos = cam and cam.CFrame.Position or Vector3.zero
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local pScale = math.clamp((CFG.ParticleSize or 0.6) / 0.6, 0.5, 3)
+		local pRange = math.clamp((CFG.ParticleRange or 24) / 24, 0.5, 4)
 
 		-- 1. Лепестки сакуры.
-		if CFG.SakuraPetals and cam then
+		if CFG.Particles and CFG.ParticleStyle == "Сакура" and cam then
 			if not sakuraActive then
 				sakuraActive = true
 				for _, e in ipairs(sakura) do e.p.Transparency = 0.12 end
@@ -11758,7 +11931,8 @@ local function ClearSightPart13WorldExtras()
 				if e.ox > 28 then e.ox = e.ox - 56 elseif e.ox < -28 then e.ox = e.ox + 56 end
 				if e.oz > 28 then e.oz = e.oz - 56 elseif e.oz < -28 then e.oz = e.oz + 56 end
 				local swayX = math.sin(now * 1.3 + e.phase) * 0.5
-				e.p.CFrame = CFrame.new(camPos + Vector3.new(e.ox + swayX, e.oy, e.oz))
+				e.p.Size = e.baseSize * pScale
+				e.p.CFrame = CFrame.new(camPos + Vector3.new((e.ox + swayX) * pRange, e.oy * pRange, e.oz * pRange))
 					* CFrame.Angles(now * e.sx + e.phase, now * e.sy + e.phase * 2, now * e.sz)
 				e.p.Color = resolveColor("SakuraColor", SAKURA_DEFAULT, e.phase * 0.12)
 			end
@@ -11767,8 +11941,8 @@ local function ClearSightPart13WorldExtras()
 			for _, e in ipairs(sakura) do e.p.Transparency = 1 end
 		end
 
-		-- 2. Ретровейв-солнце на горизонте.
-		if CFG.SynthSun and cam then
+		-- 2. Ретровейв-солнце на горизонте (под-режим Black Hole Sky).
+		if CFG.BlackHoleSky and (CFG.SkyObjectType == "Ретровейв-солнце" or CFG.SkyObjectType == "Оба") and cam then
 			if not sunActive then
 				sunActive = true
 				for _, p in ipairs(sunParts) do p.Transparency = 0.04 end
@@ -11806,7 +11980,7 @@ local function ClearSightPart13WorldExtras()
 		end
 
 		-- 3. Светлячки вокруг игрока.
-		if CFG.Fireflies and (hrp or cam) then
+		if CFG.Particles and CFG.ParticleStyle == "Светлячки" and (hrp or cam) then
 			if not fireflyActive then
 				fireflyActive = true
 				for _, e in ipairs(fireflies) do e.p.Transparency = 0.5 end
@@ -11814,11 +11988,12 @@ local function ClearSightPart13WorldExtras()
 			local base = hrp and hrp.Position or camPos
 			for _, e in ipairs(fireflies) do
 				local ang = e.angle + now * e.speed
-				local r = e.radius + math.sin(now * 0.4 + e.phase) * 1.4
-				local y = e.height + math.sin(now * 0.8 + e.phase * 1.7) * e.bob
+				local r = (e.radius + math.sin(now * 0.4 + e.phase) * 1.4) * pRange
+				local y = (e.height + math.sin(now * 0.8 + e.phase * 1.7) * e.bob) * pRange
 				local x = math.cos(ang) * r
 				local z = math.sin(ang) * r
 				e.p.CFrame = CFrame.new(base + Vector3.new(x + math.sin(now * 0.6 + e.phase) * 0.6, y, z))
+				e.p.Size = Vector3.new(e.baseSize, e.baseSize, e.baseSize) * pScale
 				e.p.Color = resolveColor("FirefliesColor", FIREFLY_DEFAULT, e.phase * 0.1)
 				e.p.Transparency = 0.5 + math.sin(now * e.blink + e.phase) * 0.45
 			end
@@ -11828,7 +12003,7 @@ local function ClearSightPart13WorldExtras()
 		end
 
 		-- 4. Парящие руны.
-		if CFG.WorldRunes and (hrp or cam) then
+		if CFG.Particles and CFG.ParticleStyle == "Руны" and (hrp or cam) then
 			if not runesActive then
 				runesActive = true
 				for _, e in ipairs(runes) do e.gui.Enabled = true end
@@ -11843,8 +12018,10 @@ local function ClearSightPart13WorldExtras()
 					fade = (1 - e.phase) / 0.35
 				end
 				local wob = math.sin(now * 0.6 + e.phase2) * e.wobble
-				local y = -3 + e.phase * RUNE_HEIGHT
-				e.part.CFrame = CFrame.new(base + Vector3.new(e.dx + wob, y, e.dz + math.cos(now * 0.5 + e.phase2) * 0.35))
+				local y = (-3 + e.phase * RUNE_HEIGHT) * pRange
+				e.part.CFrame = CFrame.new(base + Vector3.new(
+					e.dx * pRange + wob, y, e.dz * pRange + math.cos(now * 0.5 + e.phase2) * 0.35))
+				e.gui.Size = UDim2.fromOffset(34 * pScale, 38 * pScale)
 				e.label.TextTransparency = 1 - math.clamp(fade, 0, 1)
 				e.label.TextColor3 = getVisualColor(i * 0.05 + e.phase * 0.2, "WorldRunesColor")
 			end
@@ -11857,13 +12034,15 @@ local function ClearSightPart13WorldExtras()
 		end
 
 		-- 5. Неоновый туман у земли.
-		if CFG.GroundMist and hrp then
+		if CFG.Particles and CFG.ParticleStyle == "Туман у земли" and hrp then
 			if not mistActive then
 				mistActive = true
 				mistEmitter.Enabled = true
 			end
 			local base = hrp.Position
+			mistPart.Size = Vector3.new(65 * pRange, 1.5, 65 * pRange)
 			mistPart.CFrame = CFrame.new(base.X, base.Y - 2.6, base.Z)
+			mistEmitter.Rate = 16 * math.clamp(pScale, 1, 2)
 			mistEmitter.Color = ColorSequence.new(
 				getVisualColor(0, "GroundMistColor"),
 				getVisualColor(0.3, "GroundMistColor"))
@@ -11873,16 +12052,7 @@ local function ClearSightPart13WorldExtras()
 		end
 	end)
 
-	local tabW = tabs["Мир и Небо"] or tabWorld
-	if tabW then
-		addCard(tabW, "Лепестки сакуры", "Лёгкие розовые лепестки, кружащие вокруг камеры.", "SakuraPetals")
-		addCard(tabW, "Ретровейв-солнце", "Гигантский полосатый диск на горизонте.", "SynthSun")
-		addCard(tabW, "Светлячки", "Тёплые мерцающие огоньки вокруг игрока.", "Fireflies")
-		addCard(tabW, "Парящие руны", "Рунические знаки, всплывающие из-под земли.", "WorldRunes")
-		addCard(tabW, "Туман у земли", "Низкая стелющаяся дымка на уровне ног.", "GroundMist")
-	end
-
-	_G.ClearSightPart13Unload = function()
+	ClearSight.worldExtrasUnload = function()
 		if fx.Parent then fx:Destroy() end
 		table.clear(sakura)
 		table.clear(sunParts)
@@ -11898,27 +12068,21 @@ ClearSightPart13WorldExtras()
 -- Эффекты убийства, хитмаркер, лучи выстрелов, наклон камеры,
 -- клавиши (Keystrokes) и виньетка/кино-полосы.
 -- ==========================================
-local function ClearSightPart14CombatHud()
-	CFG.KillEffect = CFG.KillEffect or false
+local function ClearSightPart13CombatHud()
 	CFG.KillEffectType = CFG.KillEffectType or "Столб света"
 	CFG.KillEffectColor = CFG.KillEffectColor or ""
-	CFG.Hitmarker = CFG.Hitmarker or false
 	CFG.HitmarkerSound = CFG.HitmarkerSound or "Колокольчик"
 	CFG.HitmarkerColor = CFG.HitmarkerColor or ""
-	CFG.ShotTracers = CFG.ShotTracers or false
 	CFG.ShotTracerColor = CFG.ShotTracerColor or ""
-	CFG.CameraTilt = CFG.CameraTilt or false
 	CFG.CameraTiltAngle = math.clamp(tonumber(CFG.CameraTiltAngle) or 3.5, 1, 8)
-	CFG.Keystrokes = CFG.Keystrokes or false
 	CFG.KeystrokesX = CFG.KeystrokesX or -99999
 	CFG.KeystrokesY = CFG.KeystrokesY or -99999
-	CFG.ScreenVignette = CFG.ScreenVignette or false
-	CFG.VignetteMode = CFG.VignetteMode or "Виньетка"
+	CFG.VignetteMode = CFG.VignetteMode or "Нет"
 	CFG.VignetteLowHp = (CFG.VignetteLowHp == nil) and true or CFG.VignetteLowHp
 	CFG.VignetteColor = CFG.VignetteColor or ""
 
 	local p14Folder = Instance.new("Folder", vFolder)
-	p14Folder.Name = "ClearSightPart14FX"
+	p14Folder.Name = "ClearSightPart13CombatFX"
 
 	local function makePart(size, shape, col, trans, mat)
 		local p = Instance.new("Part", p14Folder)
@@ -12084,7 +12248,7 @@ local function ClearSightPart14CombatHud()
 	local hmToken = 0
 	local hmTweens = {}
 	_G.ClearSightTriggerHitmarker = function()
-		if not CFG.Hitmarker then return end
+		if not (CFG.HitEffectMyHits and CFG.Hitmarker) then return end
 		hmToken += 1
 		local tok = hmToken
 		for _, tw in ipairs(hmTweens) do pcall(function() tw:Cancel() end) end
@@ -12115,7 +12279,7 @@ local function ClearSightPart14CombatHud()
 	local shotRay = RaycastParams.new()
 	shotRay.FilterType = Enum.RaycastFilterType.Exclude
 	bind(UIS.InputBegan, function(inp, gpe)
-		if gpe or menuOpen or not CFG.ShotTracers then return end
+		if gpe or menuOpen or not CFG.HitEffectMyHits or not CFG.ShotTracers then return end
 		if inp.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
 		if not camera then return end
 		local myChar = player.Character
@@ -12173,7 +12337,8 @@ local function ClearSightPart14CombatHud()
 			tiltRoll = 0
 		end
 	end
-	setCameraTilt(CFG.CameraTilt)
+	setCameraTilt(CFG.HyperFOV and CFG.CameraTilt)
+	_G.ClearSightSetCameraTilt = setCameraTilt
 
 	-- 6. Виньетка / кино-полосы: слой ZIndex=0 под меню и HUD, клики не блокирует.
 	local vignetteLayer = Instance.new("Frame", gui)
@@ -12293,7 +12458,7 @@ local function ClearSightPart14CombatHud()
 		end
 	end
 	bind(UIS.InputBegan, function(inp)
-		if not CFG.Keystrokes then return end
+		if not (CFG.UiVisuals and CFG.Keystrokes) then return end
 		local keyCell = keyMap[inp.KeyCode]
 		if keyCell then paintKsCell(keyCell, true) end
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -12327,7 +12492,7 @@ local function ClearSightPart14CombatHud()
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 
 		-- 1. Эффекты убийства: переход здоровья в <= 0 один раз на смерть.
-		if CFG.KillEffect then
+		if CFG.HitEffectMyHits and (CFG.KillEffectType or "Нет") ~= "Нет" then
 			for _, entry in ipairs(trackedModels) do
 				local m = entry.model
 				local eh = entry.hum
@@ -12354,7 +12519,7 @@ local function ClearSightPart14CombatHud()
 		end
 
 		-- 5. Keystrokes HUD: окно CPS 1 секунда.
-		if CFG.Keystrokes then
+		if CFG.UiVisuals and CFG.Keystrokes then
 			if not ksActive then
 				ksActive = true
 				ksLastCps = -1
@@ -12379,7 +12544,7 @@ local function ClearSightPart14CombatHud()
 		end
 
 		-- 6. Виньетка / кино-полосы.
-		local mode = CFG.ScreenVignette and (CFG.VignetteMode or "Виньетка") or ""
+		local mode = (CFG.UiVisuals and (CFG.VignetteMode or "Нет") ~= "Нет") and (CFG.VignetteMode or "Нет") or ""
 		local showVig = (mode == "Виньетка" or mode == "Оба")
 		local showBars = (mode == "Кино-полосы" or mode == "Оба")
 		if showVig ~= vignetteActive then
@@ -12419,27 +12584,8 @@ local function ClearSightPart14CombatHud()
 		end
 	end)
 
-	local tabCombat2 = tabs["Бой и Мувмент"] or tabCombat
-	if tabCombat2 then
-		addCard(tabCombat2, "Эффекты убийства", "Столб света, молния или осколки в точке смерти — тип и цвет в настройках.", "KillEffect")
-		addCard(tabCombat2, "Хитмаркер", "Перекрестие в центре экрана при попадании; звук и цвет в настройках.", "Hitmarker", function(on)
-			if not on then
-				hmToken += 1
-				hmLayer.Visible = false
-				for _, s in ipairs(hmStrokes) do s.BackgroundTransparency = 1 end
-				hitmarkerSound:Stop()
-			end
-		end)
-		addCard(tabCombat2, "Лучи выстрелов", "Тонкий неоновый луч от правой руки к точке выстрела (до 220 студов).", "ShotTracers")
-		addCard(tabCombat2, "Наклон камеры", "Плавный roll камеры при стрейфах, усилен во время рывка.", "CameraTilt", function(on) setCameraTilt(on) end)
-	end
-	local tabMisc2 = tabs["Разное"] or createTab("Разное", "")
-	if tabMisc2 then
-		addCard(tabMisc2, "Клавиши (Keystrokes)", "Панель W/A/S/D/Space/LMB/RMB и живой счётчик CPS; перетаскивается мышью.", "Keystrokes")
-		addCard(tabMisc2, "Виньетка и кино-полосы", "Мягкие края экрана, полосы 7% и красная пульсация при низком HP.", "ScreenVignette")
-	end
-
-	_G.ClearSightPart14Unload = function()
+	_G.ClearSightPart13Unload = function()
+		if ClearSight.worldExtrasUnload then pcall(ClearSight.worldExtrasUnload) end
 		setCameraTilt(false)
 		pcall(function() RunService:UnbindFromRenderStep("ClearSightCameraTilt") end)
 		_G.ClearSightTriggerHitmarker = nil
@@ -12458,18 +12604,13 @@ local function ClearSightPart14CombatHud()
 		table.clear(cpsClicks)
 	end
 end
-ClearSightPart14CombatHud()
+ClearSightPart13CombatHud()
 
 -- ==========================================
 -- 12. ДОПОЛНИТЕЛЬНЫЕ ВИЗУАЛЫ ПЕРСОНАЖА
 -- Оружие за спиной, веер клинков, глаза, маска и рунические браслеты.
 -- ==========================================
-local function ClearSightPart12CharExtras()
-	CFG.BackWeapon = CFG.BackWeapon or false
-	CFG.BladeFan = CFG.BladeFan or false
-	CFG.GlowEyes = CFG.GlowEyes or false
-	CFG.FaceMask = CFG.FaceMask or false
-	CFG.RuneBracelets = CFG.RuneBracelets or false
+local function ClearSightPart12Integrations()
 	CFG.BladeFanCount = math.clamp(tonumber(CFG.BladeFanCount) or 5, 4, 6)
 
 	local fx = Instance.new("Folder", vFolder)
@@ -12502,6 +12643,7 @@ local function ClearSightPart12CharExtras()
 	landRay.FilterType = Enum.RaycastFilterType.Exclude
 	local stepAccum, stepLastPos, stepSide = 0, nil, 1
 	local wasGrounded, peakY = true, 0
+	local lastWeaponKind, lastMaskType = nil, nil
 
 	local function makeFxPart(folder, size, color, trans, mat, shape)
 		local p = Instance.new("Part", folder)
@@ -12535,7 +12677,8 @@ local function ClearSightPart12CharExtras()
 		weaponFolder:ClearAllChildren()
 		table.clear(weaponParts)
 		weaponTorso = nil
-		if not CFG.BackWeapon or not isAlive then return end
+		lastWeaponKind = CFG.Wings and CFG.BackWeaponType or "Нет"
+		if not CFG.Wings or CFG.BackWeaponType == "Нет" or CFG.BackWeaponType == "Веер клинков" or not isAlive then return end
 		local char = player.Character
 		local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
 		if not torso then return end
@@ -12588,7 +12731,7 @@ local function ClearSightPart12CharExtras()
 		eyesFolder:ClearAllChildren()
 		table.clear(eyeParts)
 		eyeHead = nil
-		if not CFG.GlowEyes or not isAlive then return end
+		if not (CFG.Headgear and CFG.GlowEyes) or not isAlive then return end
 		local char = player.Character
 		local head = char and char:FindFirstChild("Head")
 		if not head then return end
@@ -12645,7 +12788,8 @@ local function ClearSightPart12CharExtras()
 		maskFolder:ClearAllChildren()
 		table.clear(maskNeon)
 		maskHead = nil
-		if not CFG.FaceMask or not isAlive then return end
+		lastMaskType = CFG.Headgear and CFG.FaceMaskType or "Нет"
+		if not (CFG.Headgear and CFG.FaceMaskType ~= nil and CFG.FaceMaskType ~= "Нет") or not isAlive then return end
 		local char = player.Character
 		local head = char and char:FindFirstChild("Head")
 		if not head then return end
@@ -12697,7 +12841,7 @@ local function ClearSightPart12CharExtras()
 		local pos = hit.Position + Vector3.new(0, 0.06, 0)
 		local col = getVisualColor(phase, "StepPrintColor")
 		local holder = Instance.new("Folder", moveFolder)
-		if CFG.StepPrintType == "Лёд" then
+		if CFG.GroundFxType == "Лёд" then
 			local disk = Instance.new("Part", holder)
 			disk.Anchored = true
 			disk.CanCollide, disk.CanQuery, disk.CanTouch = false, false, false
@@ -12812,7 +12956,14 @@ local function ClearSightPart12CharExtras()
 		local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
 
 		-- Оружие: пересборка при респавне и смене типа, живой цвет.
-		if CFG.BackWeapon and isAlive and torso then
+		local wantWeapon = CFG.Wings and CFG.BackWeaponType ~= nil
+			and CFG.BackWeaponType ~= "Нет" and CFG.BackWeaponType ~= "Веер клинков"
+		local wantKind = CFG.Wings and CFG.BackWeaponType or "Нет"
+		if wantKind ~= lastWeaponKind then
+			lastWeaponKind = wantKind
+			rebuildWeapon()
+		end
+		if wantWeapon and isAlive and torso then
 			if torso ~= weaponTorso then rebuildWeapon() end
 			for _, e in ipairs(weaponParts) do
 				if e.p.Parent then e.p.Color = getVisualColor(e.phase, "BackWeaponColor") end
@@ -12824,7 +12975,7 @@ local function ClearSightPart12CharExtras()
 		end
 
 		-- Глаза: приварены к голове, цвет и шлейф обновляются каждый кадр.
-		if CFG.GlowEyes and isAlive and head then
+		if CFG.Headgear and CFG.GlowEyes and isAlive and head then
 			if head ~= eyeHead then rebuildEyes() end
 			for _, e in ipairs(eyeParts) do
 				local col = getVisualColor(e.phase, "GlowEyesColor")
@@ -12839,8 +12990,12 @@ local function ClearSightPart12CharExtras()
 		end
 
 		-- Маска: пересборка при респавне и смене типа, цвет неона.
-		if CFG.FaceMask and isAlive and head then
-			if head ~= maskHead then rebuildMask() end
+		local wantMask = CFG.Headgear and CFG.FaceMaskType ~= nil and CFG.FaceMaskType ~= "Нет"
+		if wantMask and isAlive and head then
+			if head ~= maskHead or lastMaskType ~= CFG.FaceMaskType then
+				lastMaskType = CFG.FaceMaskType
+				rebuildMask()
+			end
 			local col = getVisualColor(0, "FaceMaskColor")
 			for _, p in ipairs(maskNeon) do
 				if p.Parent then p.Color = col end
@@ -12852,7 +13007,7 @@ local function ClearSightPart12CharExtras()
 		end
 
 		-- Веер клинков: волна левитации, следование за корпусом, наклон на бегу.
-		if CFG.BladeFan and isAlive and hrp then
+		if CFG.Wings and CFG.BackWeaponType == "Веер клинков" and isAlive and hrp then
 			local target = hrp.CFrame * CFrame.new(0, 0.9, 0.9)
 			if not fanCF or (target.Position - fanCF.Position).Magnitude > 40 then
 				fanCF = target
@@ -12870,7 +13025,7 @@ local function ClearSightPart12CharExtras()
 						* CFrame.Angles(math.rad(lean * 26), 0, -ang)
 					e.base.CFrame = bcf * CFrame.new(0, 0.52, 0)
 					e.tip.CFrame = bcf * CFrame.new(0, 1.24, 0) * CFrame.Angles(math.rad(180), 0, 0)
-					local col = getVisualColor(i * 0.07, "BladeFanColor")
+					local col = getVisualColor(i * 0.07, "BackWeaponColor")
 					e.base.Color = col
 					e.tip.Color = col
 					e.base.Transparency = 0.04
@@ -12889,7 +13044,7 @@ local function ClearSightPart12CharExtras()
 		end
 
 		-- Браслеты: сегменты вращаются вокруг оси запястий и щиколоток.
-		if CFG.RuneBracelets and isAlive and char then
+		if CFG.LimbFlow and (CFG.LimbFlowType == "Браслеты" or CFG.LimbFlowType == "Оба") and isAlive and char then
 			for limbIdx = 1, #BRACELET_LIMBS do
 				local limb = char:FindFirstChild(BRACELET_LIMBS[limbIdx])
 				local group = braceletParts[limbIdx]
@@ -12915,7 +13070,7 @@ local function ClearSightPart12CharExtras()
 		end
 
 		-- Следы: каждые ~2.4 студа по земле, чередуя ноги.
-		if CFG.StepPrints and isAlive and hum and hrp then
+		if CFG.GroundCards and (CFG.GroundFxType == "Трещины" or CFG.GroundFxType == "Лёд") and isAlive and hum and hrp then
 			if hum.FloorMaterial ~= Enum.Material.Air then
 				local pos = hrp.Position
 				if stepLastPos then
@@ -12940,7 +13095,7 @@ local function ClearSightPart12CharExtras()
 		end
 
 		-- Ударная волна: переход из воздуха на землю после падения > 2.5.
-		if CFG.LandImpact and isAlive and hum and hrp then
+		if CFG.JumpCircle and CFG.LandImpact and isAlive and hum and hrp then
 			local grounded = hum.FloorMaterial ~= Enum.Material.Air
 			local y = hrp.Position.Y
 			if not grounded then
@@ -12970,15 +13125,12 @@ local function ClearSightPart12CharExtras()
 		rebuildMask()
 	end)
 
-	local tabChar = tabs["Персонаж"]
-	if tabChar then
-		addCard(tabChar, "Оружие за спиной", "Катана, два клинка или кибер-меч — тип и цвет в настройках.", "BackWeapon", rebuildWeapon)
-		addCard(tabChar, "Веер клинков", "4–6 неоновых лезвий парят полукругом за спиной.", "BladeFan")
-		addCard(tabChar, "Светящиеся глаза", "Неоновые глаза со шлейфом при резких поворотах.", "GlowEyes", rebuildEyes)
-		addCard(tabChar, "Маска", "Кибер-щиток или маска Они — тип и цвет в настройках.", "FaceMask", rebuildMask)
-		addCard(tabChar, "Рунические браслеты", "Вращающиеся неоновые кольца на запястьях и щиколотках.", "RuneBracelets")
-		addCard(tabChar, "Следы", "Трещины или ледяные отпечатки каждые 2.4 студа движения — тип и цвет в настройках.", "StepPrints")
-		addCard(tabChar, "Ударная волна приземления", "Двойное неоновое кольцо и осколки при падении с высоты.", "LandImpact")
+	_G.ClearSightRebuildP12 = function()
+		lastWeaponKind, lastMaskType = nil, nil
+		weaponTorso, fanCF = nil, nil
+		rebuildWeapon()
+		rebuildEyes()
+		rebuildMask()
 	end
 
 	_G.ClearSightPart12Unload = function()
@@ -12989,11 +13141,13 @@ local function ClearSightPart12CharExtras()
 		table.clear(maskNeon)
 		table.clear(braceletParts)
 		weaponTorso, eyeHead, maskHead, fanCF = nil, nil, nil, nil
+		lastWeaponKind, lastMaskType = nil, nil
 		stepLastPos, stepAccum, stepSide = nil, 0, 1
 		wasGrounded, peakY = true, 0
+		_G.ClearSightRebuildP12 = nil
 	end
 end
-ClearSightPart12CharExtras()
+ClearSightPart12Integrations()
 
 -- Глобальная функция чистой выгрузки
 -- ==========================================
@@ -13526,10 +13680,14 @@ local function ClearSightSettingsBuild()
 			{t = "slider", n = "Плотность облаков", f = "WorldCloudCover", min = 0, max = 1, step = 0.05, cb = function() if CFG.WorldColor and type(_G.ClearSightWorldApply) == "function" then _G.ClearSightWorldApply() end end},
 		},
 		LightningStorm = {
+			{t = "toggle", n = "На всю карту", f = "LightningFullMap"},
+			{t = "slider", n = "Радиус (студы)", f = "LightningRadius", min = 40, max = 500, step = 5},
 			{t = "color", n = "Цвет молний", f = "LightningColor"},
 			{t = "color", n = "Цвет разрядов", f = "DischargeColor"},
 		},
 		WorldScanner = {
+			{t = "toggle", n = "На всю карту", f = "ScannerFullMap"},
+			{t = "slider", n = "Радиус (студы)", f = "ScannerRadius", min = 80, max = 600, step = 10},
 			{t = "color", n = "Цвет импульса", f = "ScannerColor"},
 			{t = "color", n = "Цвет столбов", f = "BeamColor"},
 		},
@@ -13537,16 +13695,27 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет печати", f = "MagicCircleColor"},
 		},
 		FloatingCubes = {
+			{t = "toggle", n = "На всю карту", f = "CubesFullMap"},
+			{t = "slider", n = "Радиус (студы)", f = "CubesRadius", min = 20, max = 500, step = 5},
+			{t = "slider", n = "Количество кубов", f = "CubesCount", min = 8, max = 48, step = 1},
 			{t = "color", n = "Цвет кубов", f = "CubesColor"},
 		},
 		NeonRain = {
+			{t = "toggle", n = "На всю карту", f = "RainFullMap"},
+			{t = "slider", n = "Радиус (студы)", f = "RainRadius", min = 40, max = 500, step = 10},
+			{t = "slider", n = "Капель", f = "RainCount", min = 40, max = 180, step = 10},
 			{t = "color", n = "Цвет дождя", f = "RainColor"},
 		},
 		CyberGridWorld = {
+			{t = "toggle", n = "На всю карту", f = "GridFullMap"},
+			{t = "slider", n = "Радиус (студы)", f = "GridRadius", min = 60, max = 500, step = 10},
+			{t = "slider", n = "Лимит объектов", f = "GridLimit", min = 25, max = 120, step = 5},
 			{t = "color", n = "Цвет сетки", f = "GridColor"},
 		},
 		BlackHoleSky = {
+			{t = "choice", n = "Объект в небе", f = "SkyObjectType", opts = {"Чёрная дыра", "Ретровейв-солнце", "Оба"}, cb = function() callCard("BlackHoleSky", CFG.BlackHoleSky) end},
 			{t = "color", n = "Цвет колец", f = "BlackHoleColor"},
+			{t = "color", n = "Цвет солнца", f = "SynthSunColor"},
 		},
 		SpaceNight = {
 			{t = "color", n = "Цвет метеоров", f = "MeteorColor"},
@@ -13559,16 +13728,23 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет Стенда", f = "StandColor"},
 		},
 		Particles = {
-			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды", "Снежинки"}, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "choice", n = "Стиль частиц", f = "ParticleStyle", opts = {"Искры", "Огонь", "Дым", "Пыль", "Снег", "Звёзды", "Снежинки", "Сакура", "Светлячки", "Руны", "Туман у земли"}, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "color", n = "Цвет частиц", f = "ParticleColorHex"},
 			{t = "slider", n = "Количество", f = "ParticleRate", min = 1, max = 300, step = 5, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "slider", n = "Размер", f = "ParticleSize", min = 0.05, max = 3, step = 0.05, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "slider", n = "Скорость", f = "ParticleSpeed", min = 0, max = 20, step = 0.5, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "slider", n = "Время жизни", f = "ParticleLife", min = 0.2, max = 12, step = 0.2, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
-			{t = "slider", n = "Радиус", f = "ParticleRange", min = 4, max = 200, step = 2, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "slider", n = "Радиус", f = "ParticleRange", min = 20, max = 500, step = 5, cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
+			{t = "toggle", n = "На всю карту", f = "ParticlesFullMap"},
 			{t = "choice", n = "Центр", f = "ParticleFollow", opts = {"Персонаж", "Камера"}},
 			{t = "toggle", n = "Свечение", f = "ParticleGlow", cb = function() if type(_G.ClearSightParticlesApply) == "function" then _G.ClearSightParticlesApply() end end},
 			{t = "toggle", n = "Мировые искры", f = "WorldParticles"},
+			{t = "toggle", n = "Искры на всю карту", f = "SparklesFullMap"},
+			{t = "slider", n = "Радиус искр", f = "SparklesRadius", min = 30, max = 500, step = 10},
+			{t = "color", n = "Цвет лепестков", f = "SakuraColor"},
+			{t = "color", n = "Цвет светлячков", f = "FirefliesColor"},
+			{t = "color", n = "Цвет рун", f = "WorldRunesColor"},
+			{t = "color", n = "Цвет тумана", f = "GroundMistColor"},
 			{t = "choice", n = "Текст-частицы", f = "ParticleText", opts = {"Нет", "Доллар ($)", "Код V1", "Код V2"}},
 			{t = "toggle", n = "Созвездия", f = "Constellations"},
 			{t = "color", n = "Цвет сияния", f = "ShineColor"},
@@ -13580,6 +13756,8 @@ local function ClearSightSettingsBuild()
 		},
 		HyperFOV = {
 			{t = "slider", n = "Угол обзора", f = "FovValue", min = 70, max = 140, step = 1},
+			{t = "toggle", n = "Наклон камеры", f = "CameraTilt", cb = function() if _G.ClearSightSetCameraTilt then _G.ClearSightSetCameraTilt(CFG.HyperFOV and CFG.CameraTilt) end end},
+			{t = "slider", n = "Угол наклона (°)", f = "CameraTiltAngle", min = 1, max = 8, step = 0.5},
 		},
 		ThirdPerson = {
 			{t = "slider", n = "Дистанция камеры", f = "TpZoom", min = 10, max = 200, step = 5},
@@ -13598,20 +13776,35 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет орбит", f = "OrbitColor"},
 		},
 		LimbFlow = {
+			{t = "choice", n = "Тип эффекта", f = "LimbFlowType", opts = {"Линии", "Браслеты", "Оба"}},
 			{t = "color", n = "Цвет лент", f = "RibbonColor"},
+			{t = "color", n = "Цвет браслетов", f = "BraceletsColor"},
 		},
 		Wings = {
-			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Ангел", "Тьма", "Свет", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
+			{t = "choice", n = "Тип крыльев", f = "WingType", opts = {"Нет", "Ангел", "Тьма", "Свет", "Демон", "Плащ света"}, cb = function() callCard("Wings", CFG.Wings) end},
 			{t = "slider", n = "Скорость волны", f = "HaloSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет крыльев", f = "WingsColor"},
+			{t = "choice", n = "Оружие за спиной", f = "BackWeaponType", opts = {"Нет", "Катана", "Два клинка", "Кибер-меч", "Веер клинков"}, cb = function()
+				if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
+			end},
+			{t = "slider", n = "Клинков в веере", f = "BladeFanCount", min = 4, max = 6, step = 1},
+			{t = "color", n = "Цвет оружия", f = "BackWeaponColor"},
 		},
 		Headgear = {
-			{t = "choice", n = "Тип головного", f = "HeadType", opts = {"Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}, cb = function() callCard("Headgear", CFG.Headgear) end},
+			{t = "choice", n = "Тип головного", f = "HeadType", opts = {"Нет", "Нимб", "Шляпа", "Корона", "Рога", "Ореол", "Новогодняя шапка"}, cb = function() callCard("Headgear", CFG.Headgear) end},
 			{t = "slider", n = "Скорость ореола", f = "HaloSpeed", min = 20, max = 300, step = 5},
 			{t = "slider", n = "Высота над головой", f = "HaloHeight", min = 0.4, max = 4, step = 0.1},
 			{t = "slider", n = "Размер эффектов (%)", f = "VfxScale", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет головного", f = "HeadgearColor"},
+			{t = "toggle", n = "Светящиеся глаза", f = "GlowEyes", cb = function()
+				if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
+			end},
+			{t = "color", n = "Цвет глаз", f = "GlowEyesColor"},
+			{t = "choice", n = "Маска", f = "FaceMaskType", opts = {"Нет", "Кибер", "Они"}, cb = function()
+				if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
+			end},
+			{t = "color", n = "Цвет маски", f = "FaceMaskColor"},
 		},
 		BottomCircle = {
 			{t = "choice", n = "Тип эффекта", f = "BottomType", opts = {"Кольцо", "Пульс земли", "Снежинка", "Ambient", "Воронка пустоты"}},
@@ -13623,46 +13816,6 @@ local function ClearSightSettingsBuild()
 			{t = "choice", n = "Тип питомца", f = "PetType", opts = {"Смайлик", "Заяц", "Верити", "Дрон"}, cb = function() callCard("Pets", CFG.Pets) end},
 			{t = "color", n = "Цвет питомца", f = "PetsColor"},
 		},
-		BackWeapon = {
-			{t = "choice", n = "Тип оружия", f = "BackWeaponType", opts = {"Катана", "Два клинка", "Кибер-меч"}, cb = function() callCard("BackWeapon", CFG.BackWeapon) end},
-			{t = "color", n = "Цвет клинка", f = "BackWeaponColor"},
-		},
-		BladeFan = {
-			{t = "slider", n = "Количество клинков", f = "BladeFanCount", min = 4, max = 6, step = 1},
-			{t = "color", n = "Цвет клинков", f = "BladeFanColor"},
-		},
-		GlowEyes = {
-			{t = "color", n = "Цвет глаз", f = "GlowEyesColor"},
-		},
-		FaceMask = {
-			{t = "choice", n = "Тип маски", f = "FaceMaskType", opts = {"Кибер", "Они"}, cb = function() callCard("FaceMask", CFG.FaceMask) end},
-			{t = "color", n = "Цвет маски", f = "FaceMaskColor"},
-		},
-		RuneBracelets = {
-			{t = "color", n = "Цвет браслетов", f = "BraceletsColor"},
-		},
-		StepPrints = {
-			{t = "choice", n = "Тип следов", f = "StepPrintType", opts = {"Трещины", "Лёд"}, cb = function() callCard("StepPrints", CFG.StepPrints) end},
-			{t = "color", n = "Цвет следов", f = "StepPrintColor"},
-		},
-		LandImpact = {
-			{t = "color", n = "Цвет волны", f = "LandImpactColor"},
-		},
-		SakuraPetals = {
-			{t = "color", n = "Цвет лепестков", f = "SakuraColor"},
-		},
-		SynthSun = {
-			{t = "color", n = "Цвет солнца", f = "SynthSunColor"},
-		},
-		Fireflies = {
-			{t = "color", n = "Цвет светлячков", f = "FirefliesColor"},
-		},
-		WorldRunes = {
-			{t = "color", n = "Цвет рун", f = "WorldRunesColor"},
-		},
-		GroundMist = {
-			{t = "color", n = "Цвет тумана", f = "GroundMistColor"},
-		},
 		Trail = {
 			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы", "Глитч"}, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "slider", n = "Длина шлейфа", f = "TrailLife", min = 0.1, max = 3, step = 0.05, cb = function() callCard("Trail", CFG.Trail) end},
@@ -13673,6 +13826,12 @@ local function ClearSightSettingsBuild()
 			{t = "choice", n = "Тип кругов", f = "JumpCircleType", opts = {"Двойные", "Гексагон", "Снежинка"}},
 			{t = "slider", n = "Размер колец (%)", f = "JumpCircleSize", min = 50, max = 200, step = 5},
 			{t = "color", n = "Цвет кругов", f = "JumpCircleColor"},
+			{t = "toggle", n = "Ударная волна приземления", f = "LandImpact"},
+			{t = "color", n = "Цвет волны", f = "LandImpactColor"},
+		},
+		GroundCards = {
+			{t = "choice", n = "Тип следа", f = "GroundFxType", opts = {"Карточки", "Трещины", "Лёд"}},
+			{t = "color", n = "Цвет следов", f = "StepPrintColor"},
 		},
 		Hitboxes = {
 			{t = "slider", n = "Прозрачность (%)", f = "HitboxTrans", min = 0, max = 95, step = 1},
@@ -13680,6 +13839,13 @@ local function ClearSightSettingsBuild()
 		HitEffectMyHits = {
 			{t = "color", n = "Цвет эффекта", f = "HitEffectColor"},
 			{t = "color", n = "Цвет цифр урона", f = "DamageTextColor"},
+			{t = "choice", n = "Эффект убийства", f = "KillEffectType", opts = {"Нет", "Столб света", "Молния", "Осколки"}},
+			{t = "color", n = "Цвет эффекта убийства", f = "KillEffectColor"},
+			{t = "toggle", n = "Хитмаркер", f = "Hitmarker"},
+			{t = "choice", n = "Звук попадания", f = "HitmarkerSound", opts = {"Колокольчик", "Щелчок", "Звон"}},
+			{t = "color", n = "Цвет хитмаркера", f = "HitmarkerColor"},
+			{t = "toggle", n = "Лучи выстрелов", f = "ShotTracers"},
+			{t = "color", n = "Цвет лучей", f = "ShotTracerColor"},
 		},
 		Emotes = {
 			{t = "choice", n = "Эмоция", f = "EmotePreset", opts = {"Floss", "Dolphin", "Shrug", "Tilt", "Salute", "Spin"}, cb = function()
@@ -13830,24 +13996,8 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Название игры", f = "WmPlace"},
 			{t = "toggle", n = "Скорость движений", f = "WmSpeed"},
 			{t = "slider", n = "Высота (px)", f = "WmY", min = 40, max = 260, step = 1, cb = function() applyWatermark() end},
-		},
-		KillEffect = {
-			{t = "choice", n = "Тип эффекта", f = "KillEffectType", opts = {"Столб света", "Молния", "Осколки"}},
-			{t = "color", n = "Цвет эффекта", f = "KillEffectColor"},
-		},
-		Hitmarker = {
-			{t = "choice", n = "Звук попадания", f = "HitmarkerSound", opts = {"Колокольчик", "Щелчок", "Звон"}},
-			{t = "color", n = "Цвет хитмаркера", f = "HitmarkerColor"},
-		},
-		ShotTracers = {
-			{t = "color", n = "Цвет лучей", f = "ShotTracerColor"},
-		},
-		CameraTilt = {
-			{t = "slider", n = "Угол наклона (°)", f = "CameraTiltAngle", min = 1, max = 8, step = 0.5},
-		},
-		Keystrokes = {},
-		ScreenVignette = {
-			{t = "choice", n = "Режим", f = "VignetteMode", opts = {"Виньетка", "Кино-полосы", "Оба"}},
+			{t = "toggle", n = "Клавиши (Keystrokes)", f = "Keystrokes"},
+			{t = "choice", n = "Виньетка", f = "VignetteMode", opts = {"Нет", "Виньетка", "Кино-полосы", "Оба"}},
 			{t = "toggle", n = "Красная пульсация при низком HP", f = "VignetteLowHp"},
 			{t = "color", n = "Цвет виньетки", f = "VignetteColor"},
 		},
@@ -14148,11 +14298,10 @@ local function ClearSightConfigsBuild()
 			"ArrayList", "PngArt", "Fly", "Bhop", "Particles", "Headgear",
 			"Wings", "Trail", "Pets", "Aura", "SelfChams", "HeadlessKorblox",
 			"CustomModel", "HpCounter", "Antifling", "Dash",
-			"BackWeapon", "BladeFan", "GlowEyes", "FaceMask", "RuneBracelets",
-			"StepPrints", "LandImpact",
-			"SakuraPetals", "SynthSun", "Fireflies", "WorldRunes", "GroundMist",
-			"KillEffect", "Hitmarker", "ShotTracers", "CameraTilt", "Keystrokes", "ScreenVignette",
-			"AntiAfk", "Spectate", "PlayerTeleport", "MenuScale", "UiVisuals", "Emotes",
+			"BlackHoleSky", "CyberGridWorld", "LightningStorm", "WorldScanner",
+			"FloatingCubes", "NeonRain", "MagicCircle", "HyperFOV", "Stand",
+			"BottomCircle", "JumpCircle", "GroundCards", "LimbFlow", "UiVisuals",
+			"AntiAfk", "Spectate", "PlayerTeleport", "MenuScale", "Emotes",
 			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
 			local fn = changes[key]
