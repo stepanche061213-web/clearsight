@@ -61,7 +61,7 @@ local ClearSight = {
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
 		"ClearSightPart5Unload", "ClearSightPart6Unload",
-		"ClearSightPart12Unload", "ClearSightPart13Unload",
+		"ClearSightPart12Unload", "ClearSightPart13Unload", "ClearSightPart14Unload",
 		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
@@ -107,6 +107,10 @@ local ClearSight = {
 	StepPrintType = true, StepPrintColor = true, LandImpactColor = true,
 	SakuraColor = true, SynthSunColor = true, FirefliesColor = true,
 	WorldRunesColor = true, GroundMistColor = true,
+	KillEffectType = true, KillEffectColor = true, HitmarkerSound = true,
+	HitmarkerColor = true, ShotTracerColor = true, CameraTiltAngle = true,
+	KeystrokesX = true, KeystrokesY = true, VignetteMode = true,
+	VignetteLowHp = true, VignetteColor = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
@@ -204,6 +208,25 @@ local DEFAULT_CFG = {
 	WorldRunesColor = "",
 	GroundMist = false,
 	GroundMistColor = "",
+
+	-- Боевые, камерные и HUD-визуалы
+	KillEffect = false,
+	KillEffectType = "Столб света",
+	KillEffectColor = "",
+	Hitmarker = false,
+	HitmarkerSound = "Колокольчик",
+	HitmarkerColor = "",
+	ShotTracers = false,
+	ShotTracerColor = "",
+	CameraTilt = false,
+	CameraTiltAngle = 3.5,
+	Keystrokes = false,
+	KeystrokesX = -99999,
+	KeystrokesY = -99999,
+	ScreenVignette = false,
+	VignetteMode = "Виньетка",
+	VignetteLowHp = true,
+	VignetteColor = "",
 
 	-- Вкладка: Персонаж
 	RainbowMode = false,
@@ -1776,6 +1799,12 @@ local function ClearSightSearchBuild()
 	Fireflies = "fireflies firefly светлячки огоньки",
 	WorldRunes = "runes руны рунические знаки",
 	GroundMist = "ground mist fog туман дымка у земли",
+	KillEffect = "kill death эффект убийства смерть столб молния осколки",
+	Hitmarker = "hitmarker hit marker хитмаркер попадание звук колокольчик",
+	ShotTracers = "shot tracers bullets лучи выстрелы",
+	CameraTilt = "camera tilt наклон камеры стрейф roll",
+	Keystrokes = "keystrokes keys клавиши кпс cps",
+	ScreenVignette = "vignette cinema bars виньетка кино полосы",
 	NeonRain = "rain neon",
 	LightningStorm = "lightning storm thunder",
 	BlackHoleSky = "black hole sky",
@@ -2678,7 +2707,8 @@ spawnThread(function()
 	while isAlive do
 		-- Скан нужен только модулям, которые ищут цели; иначе не тратим кадр на GetDescendants
 		if CFG.Aim or CFG.ESP or CFG.Tracers or CFG.BeautyESP
-			or CFG.Hitboxes or CFG.TargetEspShards or CFG.HitEffectMyHits then
+			or CFG.Hitboxes or CFG.TargetEspShards or CFG.HitEffectMyHits
+			or CFG.Hitmarker or CFG.KillEffect then
 			refreshTrackedModels()
 		elseif next(trackedModels) ~= nil then
 			table.clear(trackedModels)
@@ -8020,7 +8050,7 @@ local function ClearSightPart4Build()
 					watchedHumanoids[hum] = bind(hum.HealthChanged, function(newHp)
 						local dmg = prevHp - newHp
 						prevHp = newHp
-						if dmg > 0 and CFG.HitEffectMyHits then
+						if dmg > 0 and (CFG.HitEffectMyHits or CFG.Hitmarker) then
 							local creator = hum:FindFirstChild("creator")
 							local taggedByMe = creator and creator:IsA("ObjectValue") and creator.Value == player
 							local myRecentClick = (os.clock() - lastMyAttackClock) < 0.85
@@ -8030,7 +8060,8 @@ local function ClearSightPart4Build()
 							local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 							local closeEnough = myRoot and ((root.Position - myRoot.Position).Magnitude < 45)
 							if taggedByMe or (myRecentClick and (closeEnough or m == lockedModel)) then
-								spawnHitEffectOnTarget(m, dmg)
+								if CFG.HitEffectMyHits then spawnHitEffectOnTarget(m, dmg) end
+								if CFG.Hitmarker and _G.ClearSightTriggerHitmarker then _G.ClearSightTriggerHitmarker() end
 							end
 						end
 					end)
@@ -8116,7 +8147,7 @@ local function ClearSightPart5Build()
 
 	local function setStretch(on)
 		if on and not stretchBound then
-			RunService:BindToRenderStep(STRETCH_NAME, Enum.RenderPriority.Camera.Value + 1, stretchRender)
+			RunService:BindToRenderStep(STRETCH_NAME, Enum.RenderPriority.Camera.Value + 2, stretchRender)
 			stretchBound = true
 		elseif not on and stretchBound then
 			RunService:UnbindFromRenderStep(STRETCH_NAME)
@@ -11760,6 +11791,573 @@ end
 ClearSightPart13WorldExtras()
 
 -- ==========================================
+-- 14. БОЕВЫЕ, КАМЕРНЫЕ И HUD-ВИЗУАЛЫ
+-- Эффекты убийства, хитмаркер, лучи выстрелов, наклон камеры,
+-- клавиши (Keystrokes) и виньетка/кино-полосы.
+-- ==========================================
+local function ClearSightPart14CombatHud()
+	CFG.KillEffect = CFG.KillEffect or false
+	CFG.KillEffectType = CFG.KillEffectType or "Столб света"
+	CFG.KillEffectColor = CFG.KillEffectColor or ""
+	CFG.Hitmarker = CFG.Hitmarker or false
+	CFG.HitmarkerSound = CFG.HitmarkerSound or "Колокольчик"
+	CFG.HitmarkerColor = CFG.HitmarkerColor or ""
+	CFG.ShotTracers = CFG.ShotTracers or false
+	CFG.ShotTracerColor = CFG.ShotTracerColor or ""
+	CFG.CameraTilt = CFG.CameraTilt or false
+	CFG.CameraTiltAngle = math.clamp(tonumber(CFG.CameraTiltAngle) or 3.5, 1, 8)
+	CFG.Keystrokes = CFG.Keystrokes or false
+	CFG.KeystrokesX = CFG.KeystrokesX or -99999
+	CFG.KeystrokesY = CFG.KeystrokesY or -99999
+	CFG.ScreenVignette = CFG.ScreenVignette or false
+	CFG.VignetteMode = CFG.VignetteMode or "Виньетка"
+	CFG.VignetteLowHp = (CFG.VignetteLowHp == nil) and true or CFG.VignetteLowHp
+	CFG.VignetteColor = CFG.VignetteColor or ""
+
+	local p14Folder = Instance.new("Folder", vFolder)
+	p14Folder.Name = "ClearSightPart14FX"
+
+	local function makePart(size, shape, col, trans, mat)
+		local p = Instance.new("Part", p14Folder)
+		if shape then p.Shape = shape end
+		p.Size = size
+		p.Material = mat or Enum.Material.Neon
+		p.Color = col or Color3.new(1, 1, 1)
+		p.Transparency = trans or 0
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.CastShadow = false
+		return p
+	end
+
+	-- 1. Эффекты убийства: луч, молния или осколки в точке смерти.
+	local killRay = RaycastParams.new()
+	killRay.FilterType = Enum.RaycastFilterType.Exclude
+
+	local function groundBelow(pos)
+		local char = player.Character
+		killRay.FilterDescendantsInstances = char and {char, vFolder} or {vFolder}
+		local hit = workspace:Raycast(pos + Vector3.new(0, 1.5, 0), Vector3.new(0, -16, 0), killRay)
+		return hit and hit.Position or (pos - Vector3.new(0, 2.6, 0))
+	end
+
+	local function spawnKillBeam(pos, col)
+		local base = groundBelow(pos)
+		local beam = makePart(Vector3.new(112, 1.5, 1.5), Enum.PartType.Cylinder, col, 0.04)
+		beam.CFrame = CFrame.new(base + Vector3.new(0, 55.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		TweenService:Create(beam, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(beam, 0.95)
+		local ring = makePart(Vector3.new(0.14, 2.6, 2.6), Enum.PartType.Cylinder, col, 0.02)
+		ring.CFrame = CFrame.new(base + Vector3.new(0, 0.28, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		TweenService:Create(ring, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.14, 16, 16),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(ring, 0.95)
+	end
+
+	local function spawnKillLightning(pos, col)
+		local top = pos + Vector3.new(0, 56, 0)
+		local steps = 8
+		local prev = top
+		for i = 1, steps do
+			local t = i / steps
+			local nxt = top:Lerp(pos, t)
+			if i < steps then
+				nxt = nxt + Vector3.new((math.random() - 0.5) * 6, (math.random() - 0.5) * 2, (math.random() - 0.5) * 6)
+			end
+			local mid = (prev + nxt) * 0.5
+			local len = math.max((nxt - prev).Magnitude, 0.2)
+			local seg = makePart(Vector3.new(0.16, 0.16, len), nil, col, 0.02)
+			seg.CFrame = CFrame.lookAt(mid, nxt)
+			TweenService:Create(seg, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Transparency = 1,
+			}):Play()
+			Debris:AddItem(seg, 0.5)
+			prev = nxt
+		end
+		local flash = makePart(Vector3.new(0.2, 0.2, 0.2), nil, col, 1)
+		flash.CFrame = CFrame.new(pos)
+		local light = Instance.new("PointLight", flash)
+		light.Color = col
+		light.Range = 30
+		light.Brightness = 9
+		TweenService:Create(light, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Brightness = 0,
+			Range = 8,
+		}):Play()
+		Debris:AddItem(flash, 0.55)
+	end
+
+	local function spawnKillShards(pos, col)
+		local col2 = getVisualColor(0.3, "KillEffectColor")
+		local count = math.random(12, 16)
+		for i = 1, count do
+			local shard = Instance.new("WedgePart", p14Folder)
+			shard.Anchored = true
+			shard.CanCollide, shard.CanQuery, shard.CanTouch = false, false, false
+			shard.CastShadow = false
+			shard.Material = Enum.Material.Neon
+			shard.Color = (i % 2 == 0) and col2 or col
+			shard.Transparency = 0.04
+			shard.Size = Vector3.new(
+				0.26 + math.random() * 0.24,
+				0.6 + math.random() * 0.7,
+				0.18 + math.random() * 0.16)
+			local ang = (i - 1) / count * math.pi * 2 + math.random() * 0.5
+			local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			local startPos = pos + dir * 0.4 + Vector3.new(0, (math.random() - 0.5) * 1.2, 0)
+			local endPos = pos + dir * (5 + math.random() * 6) + Vector3.new(0, 1.2 + math.random() * 3.2, 0)
+			shard.CFrame = CFrame.new(startPos) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+			TweenService:Create(shard, TweenInfo.new(0.78, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(endPos) * CFrame.Angles(math.random() * 12, math.random() * 12, math.random() * 12),
+				Transparency = 1,
+			}):Play()
+			Debris:AddItem(shard, 0.84)
+		end
+	end
+
+	local function spawnKillEffect(model)
+		local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+		if not root or not root:IsA("BasePart") then return end
+		local pos = root.Position
+		local col = getVisualColor(0, "KillEffectColor")
+		local kind = CFG.KillEffectType or "Столб света"
+		if kind == "Молния" then
+			spawnKillLightning(pos, col)
+		elseif kind == "Осколки" then
+			spawnKillShards(pos, col)
+		else
+			spawnKillBeam(pos, col)
+		end
+	end
+
+	local killWatch = {}
+
+	-- 2. Хитмаркер: четыре диагональных штриха в центре экрана и звук.
+	local hmLayer = Instance.new("Frame", gui)
+	hmLayer.Name = "ClearSightHitmarker"
+	hmLayer.AnchorPoint = Vector2.new(0.5, 0.5)
+	hmLayer.Position = UDim2.fromScale(0.5, 0.5)
+	hmLayer.Size = UDim2.fromOffset(44, 44)
+	hmLayer.BackgroundTransparency = 1
+	hmLayer.BorderSizePixel = 0
+	hmLayer.ZIndex = 6
+	hmLayer.Visible = false
+	local hmStrokes = {}
+	local hmDefs = {
+		{0.22, 0.22, 45},
+		{0.78, 0.22, -45},
+		{0.22, 0.78, -45},
+		{0.78, 0.78, 45},
+	}
+	for i, d in ipairs(hmDefs) do
+		local s = Instance.new("Frame", hmLayer)
+		s.AnchorPoint = Vector2.new(0.5, 0.5)
+		s.Position = UDim2.fromScale(d[1], d[2])
+		s.Size = UDim2.fromOffset(2, 11)
+		s.BackgroundColor3 = MAIN_COLOR
+		s.BackgroundTransparency = 1
+		s.BorderSizePixel = 0
+		s.Rotation = d[3]
+		hmStrokes[i] = s
+	end
+	local hitmarkerSound = SoundService:FindFirstChild("ClearSightHitmarkerSound") or Instance.new("Sound", SoundService)
+	hitmarkerSound.Name = "ClearSightHitmarkerSound"
+	local HIT_SOUNDS = {
+		["Колокольчик"] = { id = "rbxassetid://6042053626", speed = 1.0, vol = 0.45 },
+		["Щелчок"] = { id = "rbxassetid://12222216", speed = 1.15, vol = 0.5 },
+		["Звон"] = { id = "rbxassetid://552900451", speed = 1.0, vol = 0.5 },
+	}
+	local function playHitmarkerSound()
+		local preset = HIT_SOUNDS[CFG.HitmarkerSound] or HIT_SOUNDS["Колокольчик"]
+		hitmarkerSound.SoundId = preset.id
+		hitmarkerSound.PlaybackSpeed = preset.speed
+		hitmarkerSound.Volume = preset.vol
+		hitmarkerSound:Play()
+	end
+	local hmToken = 0
+	local hmTweens = {}
+	_G.ClearSightTriggerHitmarker = function()
+		if not CFG.Hitmarker then return end
+		hmToken += 1
+		local tok = hmToken
+		for _, tw in ipairs(hmTweens) do pcall(function() tw:Cancel() end) end
+		table.clear(hmTweens)
+		local col = getVisualColor(0, "HitmarkerColor")
+		hmLayer.Visible = true
+		hmLayer.Size = UDim2.fromOffset(42, 42)
+		local info = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local tw = TweenService:Create(hmLayer, info, { Size = UDim2.fromOffset(64, 64) })
+		tw:Play()
+		hmTweens[#hmTweens + 1] = tw
+		for _, s in ipairs(hmStrokes) do
+			s.BackgroundColor3 = col
+			s.BackgroundTransparency = 0
+			local stw = TweenService:Create(s, info, { BackgroundTransparency = 1 })
+			stw:Play()
+			hmTweens[#hmTweens + 1] = stw
+		end
+		playHitmarkerSound()
+		task.delay(0.23, function()
+			if hmToken == tok and hmLayer.Parent then
+				hmLayer.Visible = false
+			end
+		end)
+	end
+
+	-- 3. Лучи выстрелов: тонкий луч от правой руки к точке Raycast (до 220 студов).
+	local shotRay = RaycastParams.new()
+	shotRay.FilterType = Enum.RaycastFilterType.Exclude
+	bind(UIS.InputBegan, function(inp, gpe)
+		if gpe or menuOpen or not CFG.ShotTracers then return end
+		if inp.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+		if not camera then return end
+		local myChar = player.Character
+		local hand = myChar and (myChar:FindFirstChild("RightHand") or myChar:FindFirstChild("Right Arm"))
+		if hand and not hand:IsA("BasePart") then hand = nil end
+		if not hand then
+			hand = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		end
+		if not hand or not hand:IsA("BasePart") then return end
+		local ray = camera:ViewportPointToRay(inp.Position.X, inp.Position.Y)
+		shotRay.FilterDescendantsInstances = myChar and {myChar, vFolder} or {vFolder}
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 220, shotRay)
+		local endPos = hit and hit.Position or (ray.Origin + ray.Direction * 220)
+		local startPos = hand.Position
+		local delta = endPos - startPos
+		local dist = delta.Magnitude
+		if dist < 0.5 then return end
+		local tracer = makePart(Vector3.new(0.12, 0.12, dist), nil, getVisualColor(0, "ShotTracerColor"), 0.06)
+		tracer.CFrame = CFrame.lookAt((startPos + endPos) * 0.5, endPos)
+		TweenService:Create(tracer, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(tracer, 0.45)
+	end)
+
+	-- 4. Наклон камеры при стрейфах: roll после камеры (Camera + 1),
+	-- 4:3-растяжение в Части 5 идёт ещё позже (Camera + 2).
+	local tiltBound = false
+	local tiltRoll = 0
+	local function tiltRender(dt)
+		if not camera then return end
+		local target = 0
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 then
+			local lateral = hum.MoveDirection:Dot(camera.CFrame.RightVector)
+			local maxAngle = math.clamp(tonumber(CFG.CameraTiltAngle) or 3.5, 1, 8)
+			local boost = dashBusy and 1.4 or 1
+			target = math.clamp(-lateral, -1, 1) * maxAngle * boost
+		end
+		tiltRoll += (target - tiltRoll) * math.clamp(dt * 10, 0, 1)
+		if math.abs(tiltRoll) < 0.01 then tiltRoll = 0 end
+		if tiltRoll ~= 0 then
+			camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, math.rad(tiltRoll))
+		end
+	end
+	local function setCameraTilt(on)
+		if on and not tiltBound then
+			tiltRoll = 0
+			RunService:BindToRenderStep("ClearSightCameraTilt", Enum.RenderPriority.Camera.Value + 1, tiltRender)
+			tiltBound = true
+		elseif not on and tiltBound then
+			RunService:UnbindFromRenderStep("ClearSightCameraTilt")
+			tiltBound = false
+			tiltRoll = 0
+		end
+	end
+	setCameraTilt(CFG.CameraTilt)
+
+	-- 6. Виньетка / кино-полосы: слой ZIndex=0 под меню и HUD, клики не блокирует.
+	local vignetteLayer = Instance.new("Frame", gui)
+	vignetteLayer.Name = "ClearSightVignetteLayer"
+	vignetteLayer.Position = UDim2.fromScale(0, 0)
+	vignetteLayer.Size = UDim2.fromScale(1, 1)
+	vignetteLayer.BackgroundTransparency = 1
+	vignetteLayer.BorderSizePixel = 0
+	vignetteLayer.Active = false
+	vignetteLayer.ZIndex = 0
+	vignetteLayer.ClipsDescendants = false
+	local VIGNETTE_DARK = Color3.fromRGB(6, 6, 10)
+	local function makeVignetteEdge(position, size, rotation)
+		local edge = Instance.new("Frame", vignetteLayer)
+		edge.Position = position
+		edge.Size = size
+		edge.BackgroundColor3 = VIGNETTE_DARK
+		edge.BackgroundTransparency = 0
+		edge.BorderSizePixel = 0
+		edge.Active = false
+		edge.ZIndex = 0
+		edge.Visible = false
+		local grad = Instance.new("UIGradient", edge)
+		grad.Rotation = rotation
+		grad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(0.45, 0.55),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		return edge
+	end
+	local vignetteEdges = {
+		makeVignetteEdge(UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.26), 90),
+		makeVignetteEdge(UDim2.fromScale(0, 0.74), UDim2.fromScale(1, 0.26), 270),
+		makeVignetteEdge(UDim2.fromScale(0, 0), UDim2.fromScale(0.26, 1), 0),
+		makeVignetteEdge(UDim2.fromScale(0.74, 0), UDim2.fromScale(0.26, 1), 180),
+	}
+	local function makeCinemaBar(position)
+		local bar = Instance.new("Frame", vignetteLayer)
+		bar.Position = position
+		bar.Size = UDim2.fromScale(1, 0.07)
+		bar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		bar.BackgroundTransparency = 0.02
+		bar.BorderSizePixel = 0
+		bar.Active = false
+		bar.ZIndex = 0
+		bar.Visible = false
+		return bar
+	end
+	local cinemaTop = makeCinemaBar(UDim2.fromScale(0, 0))
+	local cinemaBottom = makeCinemaBar(UDim2.fromScale(0, 0.93))
+
+	-- 5. Keystrokes HUD: W / A S D / SPACE / LMB RMB + CPS.
+	local ksFrame = Instance.new("Frame", gui)
+	ksFrame.Name = "ClearSightKeystrokes"
+	ksFrame.AnchorPoint = Vector2.new(1, 1)
+	ksFrame.Position = UDim2.new(1, -16, 1, -16)
+	ksFrame.Size = UDim2.fromOffset(144, 135)
+	themeBg(ksFrame, "bgBottom")
+	ksFrame.BackgroundTransparency = 0.06
+	ksFrame.BorderSizePixel = 0
+	ksFrame.ZIndex = 0
+	ksFrame.Visible = false
+	corner(ksFrame, 4)
+	stroke(ksFrame, THEME.stroke, 0.15, 1)
+	local function makeKeyCell(text, x, y, w)
+		local cell = Instance.new("TextLabel", ksFrame)
+		cell.Text = text
+		cell.Position = UDim2.fromOffset(x, y)
+		cell.Size = UDim2.fromOffset(w, 24)
+		cell.Font = Enum.Font.GothamMedium
+		cell.TextSize = 10
+		cell.BorderSizePixel = 0
+		themeBg(cell, "off")
+		cell.BackgroundTransparency = 0.12
+		themeText(cell, "text")
+		corner(cell, 3)
+		return cell
+	end
+	local ksCells = {
+		W = makeKeyCell("W", 52, 8, 40),
+		A = makeKeyCell("A", 8, 37, 40),
+		S = makeKeyCell("S", 52, 37, 40),
+		D = makeKeyCell("D", 96, 37, 40),
+		SPACE = makeKeyCell("SPACE", 8, 66, 128),
+		LMB = makeKeyCell("LMB", 8, 95, 40),
+		RMB = makeKeyCell("RMB", 52, 95, 40),
+	}
+	local cpsLabel = Instance.new("TextLabel", ksFrame)
+	cpsLabel.Position = UDim2.fromOffset(96, 95)
+	cpsLabel.Size = UDim2.fromOffset(40, 24)
+	cpsLabel.BackgroundTransparency = 1
+	cpsLabel.Font = Enum.Font.GothamBold
+	cpsLabel.TextSize = 9
+	cpsLabel.Text = "CPS 0"
+	themeText(cpsLabel, "accent")
+	UI.makeHudDraggable(ksFrame, "KeystrokesX", "KeystrokesY")
+
+	local keyMap = {
+		[Enum.KeyCode.W] = ksCells.W,
+		[Enum.KeyCode.A] = ksCells.A,
+		[Enum.KeyCode.S] = ksCells.S,
+		[Enum.KeyCode.D] = ksCells.D,
+		[Enum.KeyCode.Space] = ksCells.SPACE,
+	}
+	local cpsClicks = {}
+	local function paintKsCell(cell, lit)
+		if not cell or not cell.Parent then return end
+		if lit then
+			cell.BackgroundColor3 = THEME.accent
+			cell.BackgroundTransparency = 0.05
+			cell.TextColor3 = contrastText(THEME.accent)
+		else
+			themeBg(cell, "off")
+			cell.BackgroundTransparency = 0.12
+			themeText(cell, "text")
+		end
+	end
+	bind(UIS.InputBegan, function(inp)
+		if not CFG.Keystrokes then return end
+		local keyCell = keyMap[inp.KeyCode]
+		if keyCell then paintKsCell(keyCell, true) end
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			paintKsCell(ksCells.LMB, true)
+			cpsClicks[#cpsClicks + 1] = os.clock()
+		elseif inp.UserInputType == Enum.UserInputType.MouseButton2 then
+			paintKsCell(ksCells.RMB, true)
+			cpsClicks[#cpsClicks + 1] = os.clock()
+		end
+	end)
+	bind(UIS.InputEnded, function(inp)
+		local keyCell = keyMap[inp.KeyCode]
+		if keyCell then paintKsCell(keyCell, false) end
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			paintKsCell(ksCells.LMB, false)
+		elseif inp.UserInputType == Enum.UserInputType.MouseButton2 then
+			paintKsCell(ksCells.RMB, false)
+		end
+	end)
+
+	local ksActive = false
+	local ksLastCps = -1
+	local vignetteActive = false
+	local barsActive = false
+	local vigRed = 0
+	local lastVigR, lastVigG, lastVigB = -1, -1, -1
+
+	ClearSight.tick(function(dt)
+		local now = os.clock()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+		-- 1. Эффекты убийства: переход здоровья в <= 0 один раз на смерть.
+		if CFG.KillEffect then
+			for _, entry in ipairs(trackedModels) do
+				local m = entry.model
+				local eh = entry.hum
+				if m and m.Parent and eh and eh.Health > 0 and not killWatch[m] then
+					killWatch[m] = { hum = eh, prev = eh.Health }
+				end
+			end
+			for model, rec in pairs(killWatch) do
+				local mHum = rec.hum
+				if not model.Parent or not mHum or not mHum.Parent then
+					killWatch[model] = nil
+				else
+					local hp = mHum.Health
+					if rec.prev > 0 and hp <= 0 then
+						killWatch[model] = nil
+						spawnKillEffect(model)
+					elseif hp > 0 then
+						rec.prev = hp
+					end
+				end
+			end
+		elseif next(killWatch) ~= nil then
+			table.clear(killWatch)
+		end
+
+		-- 5. Keystrokes HUD: окно CPS 1 секунда.
+		if CFG.Keystrokes then
+			if not ksActive then
+				ksActive = true
+				ksLastCps = -1
+				ksFrame.Visible = true
+			end
+			local cutoff = now - 1
+			while cpsClicks[1] and cpsClicks[1] < cutoff do
+				table.remove(cpsClicks, 1)
+			end
+			local cps = #cpsClicks
+			if cps ~= ksLastCps then
+				ksLastCps = cps
+				cpsLabel.Text = "CPS " .. cps
+			end
+		elseif ksActive then
+			ksActive = false
+			ksFrame.Visible = false
+			table.clear(cpsClicks)
+			ksLastCps = -1
+			cpsLabel.Text = "CPS 0"
+			for _, cell in pairs(ksCells) do paintKsCell(cell, false) end
+		end
+
+		-- 6. Виньетка / кино-полосы.
+		local mode = CFG.ScreenVignette and (CFG.VignetteMode or "Виньетка") or ""
+		local showVig = (mode == "Виньетка" or mode == "Оба")
+		local showBars = (mode == "Кино-полосы" or mode == "Оба")
+		if showVig ~= vignetteActive then
+			vignetteActive = showVig
+			for _, edge in ipairs(vignetteEdges) do edge.Visible = showVig end
+			if not showVig then vigRed = 0 end
+			lastVigR, lastVigG, lastVigB = -1, -1, -1
+		end
+		if showBars ~= barsActive then
+			barsActive = showBars
+			cinemaTop.Visible = showBars
+			cinemaBottom.Visible = showBars
+		end
+		if showVig then
+			local targetRed = 0
+			if CFG.VignetteLowHp and hum and hum.MaxHealth > 0 and hum.Health > 0
+				and (hum.Health / hum.MaxHealth) < 0.3 then
+				targetRed = 1
+			end
+			vigRed += (targetRed - vigRed) * math.clamp(dt * 6, 0, 1)
+			local pulse = 0.6 + 0.4 * math.sin(now * 6.5)
+			local base
+			if CFG.RainbowMode then
+				base = getVisualColor(0, "VignetteColor")
+			elseif type(CFG.VignetteColor) == "string" and CFG.VignetteColor ~= "" then
+				base = getVisualColor(0, "VignetteColor")
+			else
+				base = VIGNETTE_DARK
+			end
+			local col = base:Lerp(Color3.fromRGB(235, 45, 55), math.clamp(vigRed * pulse, 0, 1))
+			if math.abs(col.R - lastVigR) > 0.004
+				or math.abs(col.G - lastVigG) > 0.004
+				or math.abs(col.B - lastVigB) > 0.004 then
+				lastVigR, lastVigG, lastVigB = col.R, col.G, col.B
+				for _, edge in ipairs(vignetteEdges) do edge.BackgroundColor3 = col end
+			end
+		end
+	end)
+
+	local tabCombat2 = tabs["Бой и Мувмент"] or tabCombat
+	if tabCombat2 then
+		addCard(tabCombat2, "Эффекты убийства", "Столб света, молния или осколки в точке смерти — тип и цвет в настройках.", "KillEffect")
+		addCard(tabCombat2, "Хитмаркер", "Перекрестие в центре экрана при попадании; звук и цвет в настройках.", "Hitmarker", function(on)
+			if not on then
+				hmToken += 1
+				hmLayer.Visible = false
+				for _, s in ipairs(hmStrokes) do s.BackgroundTransparency = 1 end
+				hitmarkerSound:Stop()
+			end
+		end)
+		addCard(tabCombat2, "Лучи выстрелов", "Тонкий неоновый луч от правой руки к точке выстрела (до 220 студов).", "ShotTracers")
+		addCard(tabCombat2, "Наклон камеры", "Плавный roll камеры при стрейфах, усилен во время рывка.", "CameraTilt", function(on) setCameraTilt(on) end)
+	end
+	local tabMisc2 = tabs["Разное"] or createTab("Разное", "")
+	if tabMisc2 then
+		addCard(tabMisc2, "Клавиши (Keystrokes)", "Панель W/A/S/D/Space/LMB/RMB и живой счётчик CPS; перетаскивается мышью.", "Keystrokes")
+		addCard(tabMisc2, "Виньетка и кино-полосы", "Мягкие края экрана, полосы 7% и красная пульсация при низком HP.", "ScreenVignette")
+	end
+
+	_G.ClearSightPart14Unload = function()
+		setCameraTilt(false)
+		pcall(function() RunService:UnbindFromRenderStep("ClearSightCameraTilt") end)
+		_G.ClearSightTriggerHitmarker = nil
+		hmToken += 1
+		for _, tw in ipairs(hmTweens) do pcall(function() tw:Cancel() end) end
+		table.clear(hmTweens)
+		if hmLayer and hmLayer.Parent then hmLayer:Destroy() end
+		if hitmarkerSound and hitmarkerSound.Parent then
+			hitmarkerSound:Stop()
+			hitmarkerSound:Destroy()
+		end
+		if ksFrame and ksFrame.Parent then ksFrame:Destroy() end
+		if vignetteLayer and vignetteLayer.Parent then vignetteLayer:Destroy() end
+		if p14Folder and p14Folder.Parent then p14Folder:Destroy() end
+		table.clear(killWatch)
+		table.clear(cpsClicks)
+	end
+end
+ClearSightPart14CombatHud()
+
+-- ==========================================
 -- 12. ДОПОЛНИТЕЛЬНЫЕ ВИЗУАЛЫ ПЕРСОНАЖА
 -- Оружие за спиной, веер клинков, глаза, маска и рунические браслеты.
 -- ==========================================
@@ -13123,6 +13721,26 @@ local function ClearSightSettingsBuild()
 			{t = "toggle", n = "Скорость движений", f = "WmSpeed"},
 			{t = "slider", n = "Высота (px)", f = "WmY", min = 40, max = 260, step = 1, cb = function() applyWatermark() end},
 		},
+		KillEffect = {
+			{t = "choice", n = "Тип эффекта", f = "KillEffectType", opts = {"Столб света", "Молния", "Осколки"}},
+			{t = "color", n = "Цвет эффекта", f = "KillEffectColor"},
+		},
+		Hitmarker = {
+			{t = "choice", n = "Звук попадания", f = "HitmarkerSound", opts = {"Колокольчик", "Щелчок", "Звон"}},
+			{t = "color", n = "Цвет хитмаркера", f = "HitmarkerColor"},
+		},
+		ShotTracers = {
+			{t = "color", n = "Цвет лучей", f = "ShotTracerColor"},
+		},
+		CameraTilt = {
+			{t = "slider", n = "Угол наклона (°)", f = "CameraTiltAngle", min = 1, max = 8, step = 0.5},
+		},
+		Keystrokes = {},
+		ScreenVignette = {
+			{t = "choice", n = "Режим", f = "VignetteMode", opts = {"Виньетка", "Кино-полосы", "Оба"}},
+			{t = "toggle", n = "Красная пульсация при низком HP", f = "VignetteLowHp"},
+			{t = "color", n = "Цвет виньетки", f = "VignetteColor"},
+		},
 	}
 
 	local function openSettings(card)
@@ -13423,6 +14041,7 @@ local function ClearSightConfigsBuild()
 			"BackWeapon", "BladeFan", "GlowEyes", "FaceMask", "RuneBracelets",
 			"StepPrints", "LandImpact",
 			"SakuraPetals", "SynthSun", "Fireflies", "WorldRunes", "GroundMist",
+			"KillEffect", "Hitmarker", "ShotTracers", "CameraTilt", "Keystrokes", "ScreenVignette",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
 			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
