@@ -94,6 +94,7 @@ local ClearSight = {
 		ACAutoScan = true, ACBlockReports = true, ACKickGuard = true,
 		MigratedLegacy = true, AimIgnore = true, ModelType = true,
 		MenuScale = true, Panic = true, EmotePreset = true,
+		PlayerTpSpeed = true,
 		UiVisuals = true, BeautyESP = true, EspHighlight = true,
 		WmAvatar = true, WmName = true, WmPing = true, WmHealth = true, WmY = true, WmX = true,
 		WmPlace = true, WmSpeed = true,
@@ -381,6 +382,8 @@ local DEFAULT_CFG = {
 	-- Новые модули (Anti-AFK, Spectate, масштаб меню, избранное, паника)
 	AntiAfk = false,
 	Spectate = false,
+	PlayerTeleport = false,
+	PlayerTpSpeed = 32,
 	-- Третье лицо там, где игра запирает камеру на первом лице
 	ThirdPerson = false,
 	TpZoom = 60,
@@ -1806,6 +1809,7 @@ local function ClearSightSearchBuild()
 	CameraTilt = "camera tilt наклон камеры стрейф roll",
 	Keystrokes = "keystrokes keys клавиши кпс cps",
 	ScreenVignette = "vignette cinema bars виньетка кино полосы",
+	PlayerTeleport = "teleport tp player players телепорт к игрокам к игроку приблизиться рывок",
 	NeonRain = "rain neon",
 	LightningStorm = "lightning storm thunder",
 	BlackHoleSky = "black hole sky",
@@ -8126,6 +8130,8 @@ local function ClearSightPart5Build()
 	CFG.ScreenStretch = CFG.ScreenStretch or false
 	CFG.SpawnCar = CFG.SpawnCar or false
 	CFG.GraffitiMode = CFG.GraffitiMode or false
+	CFG.PlayerTeleport = CFG.PlayerTeleport or false
+	CFG.PlayerTpSpeed = math.clamp(tonumber(CFG.PlayerTpSpeed) or 32, 16, 100)
 
 	local p5Folder = Instance.new("Folder", vFolder)
 	p5Folder.Name = "ClearSightPart5Misc"
@@ -8298,6 +8304,93 @@ local function ClearSightPart5Build()
 		_G.ClearSightSpectating = true
 		if camera then camera.CameraSubject = h end
 	end
+
+	-- ==========================================
+	-- ТЕЛЕПОРТ К ИГРОКАМ (ПЛАВНЫЙ РЫВОК, АНТИЧИТ-СКОРОСТЬ)
+	-- ==========================================
+	local playerTpTarget = nil
+
+	local function stopPlayerTp(silent)
+		local hadTarget = playerTpTarget ~= nil
+		playerTpTarget = nil
+		_G.ClearSightTeleporting = false
+		if hadTarget and not silent then showToast("Телепорт остановлен", false) end
+	end
+
+	local function liveRootOf(plr)
+		local char = plr and plr.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root and hum and hum.Health > 0 then return root end
+		return nil
+	end
+
+	_G.ClearSightTeleportTo = function(plr)
+		if not plr or plr == player then return end
+		if not liveRootOf(plr) then
+			showToast("Игрок недоступен", false)
+			return
+		end
+		local myChar = player.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+		if not myRoot or not myHum or myHum.Health <= 0 then
+			showToast("Персонаж не найден", false)
+			return
+		end
+		if not CFG.PlayerTeleport then
+			CFG.PlayerTeleport = true
+			refreshAllCards()
+		end
+		playerTpTarget = plr
+		_G.ClearSightTeleporting = true
+		showToast("Телепорт к " .. (plr.DisplayName or plr.Name), true)
+	end
+
+	_G.ClearSightTeleportStop = function()
+		stopPlayerTp(false)
+	end
+
+	ClearSight.tick(function(dt)
+		if not isAlive then return end
+		if not CFG.PlayerTeleport then
+			if playerTpTarget then stopPlayerTp(true) end
+			return
+		end
+		if not playerTpTarget then return end
+
+		local myChar = player.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+		if not myRoot or not myHum or myHum.Health <= 0 then
+			stopPlayerTp(true)
+			return
+		end
+		local targetRoot = liveRootOf(playerTpTarget)
+		if not targetRoot then
+			local targetName = playerTpTarget.DisplayName or playerTpTarget.Name
+			stopPlayerTp(true)
+			showToast("Цель недоступна: " .. targetName, false)
+			return
+		end
+		local delta = targetRoot.Position - myRoot.Position
+		local dist = delta.Magnitude
+		local stopDist = 4.5
+		if dist <= stopDist then
+			stopPlayerTp(true)
+			showToast("Телепорт: на месте", true)
+			return
+		end
+		local speed = math.clamp(tonumber(CFG.PlayerTpSpeed) or 32, 16, 100)
+		-- Если включён «Тихий мувмент», не превышаем и его порог скорости.
+		if CFG.ACBypass and CFG.ACSafeMove then
+			speed = math.min(speed, math.clamp(tonumber(CFG.ACSafeSpeed) or 32, 16, 100))
+		end
+		local stepDist = math.min(dist - stopDist, speed * math.min(dt or 0, 0.1))
+		if stepDist > 0 then
+			myRoot.CFrame = myRoot.CFrame + delta.Unit * stepDist
+		end
+	end)
 
 	-- ==========================================
 	-- 2. БЫСТРЫЙ ДАЛЬНИЙ РЫВОК ВПЕРЁД [Клавиша Q]
@@ -8767,6 +8860,14 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 	addCard(tabMisc, "Наблюдение [Клавиша N]", "Камера следует за любым игроком сервера. N — следующий, после последнего — возврат к себе.", "Spectate", function(on)
 		if on then specNext(1) else specStop() end
 	end)
+	-- Телепорт к игрокам: плавный рывок к выбранному игроку (выбор и скорость — в ···).
+	addCard(tabMisc, "Телепорт к игрокам", "Плавный рывок к выбранному игроку как медленный рывок. Игрок и скорость (античит) — в шестерёнке (···).", "PlayerTeleport", function(on)
+		if on then
+			showToast("Выбери игрока в настройках (···)", true)
+		else
+			stopPlayerTp(true)
+		end
+	end)
 	-- Карточка-кнопка действия: без состояния и ползунка, бинд на ПКМ работает.
 	local function addActionCard(tabObj, titleText, descText, key, run)
 		tabObj.count += 1
@@ -9021,6 +9122,7 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		table.clear(savedCollide)
 		setStretch(false)
 		if _G.ClearSightSpectating then specStop() end
+		stopPlayerTp(true)
 		table.clear(_G.ClearSightPlacedGraffiti)
 	end
 end
@@ -13656,6 +13758,13 @@ local function ClearSightSettingsBuild()
 				end)
 			end},
 		},
+		PlayerTeleport = {
+			{t = "slider", n = "Скорость (античит)", f = "PlayerTpSpeed", min = 16, max = 100, step = 1},
+			{t = "action", n = "Остановить телепорт", b = "Стоп", run = function() if _G.ClearSightTeleportStop then _G.ClearSightTeleportStop() end end},
+			{t = "players", n = "Телепорт к игроку", b = "Телепорт", run = function(plr)
+				if _G.ClearSightTeleportTo then _G.ClearSightTeleportTo(plr) end
+			end},
+		},
 		Spectate = {
 			{t = "action", n = "Следующий игрок", b = "Далее", run = function() if _G.ClearSightSpectateNext then _G.ClearSightSpectateNext() end end},
 			{t = "action", n = "Вернуть камеру к себе", b = "К себе", run = function() if _G.ClearSightSpectateStop then _G.ClearSightSpectateStop() end end},
@@ -14043,7 +14152,7 @@ local function ClearSightConfigsBuild()
 			"StepPrints", "LandImpact",
 			"SakuraPetals", "SynthSun", "Fireflies", "WorldRunes", "GroundMist",
 			"KillEffect", "Hitmarker", "ShotTracers", "CameraTilt", "Keystrokes", "ScreenVignette",
-			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
+			"AntiAfk", "Spectate", "PlayerTeleport", "MenuScale", "UiVisuals", "Emotes",
 			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
 			local fn = changes[key]
