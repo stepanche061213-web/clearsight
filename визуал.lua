@@ -113,6 +113,7 @@ local ClearSight = {
 	VignetteLowHp = true, VignetteColor = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
+	noSettings = { ClientSync = true },
 }
 _G.ClearSightRuntime = ClearSight
 
@@ -1869,7 +1870,7 @@ local SEARCH_LAT = {
 }
 
 -- Карточки без панели настроек: «···» не нужна.
-local NO_SETTINGS = { ClientSync = true }
+-- Список хранится в ClearSight.noSettings: нужен и поиску, и addCard.
 
 local function searchNorm(s)
 	return (s:lower():gsub("ё", "е"):gsub("Ё", "е"))
@@ -2028,7 +2029,7 @@ local function searchRun(raw)
 			end
 
 			-- «···»: открыть настройки найденной функции (у action их нет).
-			if not isAction and not NO_SETTINGS[entry.key] then
+			if not isAction and not ClearSight.noSettings[entry.key] then
 			local dots = Instance.new("TextButton", row)
 			dots.AnchorPoint = Vector2.new(1, 0)
 			dots.Position = UDim2.new(1, -12, 0, 17)
@@ -2297,7 +2298,7 @@ local function addCard(tabObj, titleText, descText, key, onChange)
 	UI.cardIndex[#UI.cardIndex + 1] = {card = card, tab = tabObj, title = titleText, desc = descText, key = key}
 
 	local gear = Instance.new("TextButton", card)
-	gear.Visible = not NO_SETTINGS[key]
+	gear.Visible = not ClearSight.noSettings[key]
 	gear.AnchorPoint = Vector2.new(1, 1)
 	gear.Position = UDim2.new(1, -16, 1, -14)
 	gear.Size = UDim2.fromOffset(30, 20)
