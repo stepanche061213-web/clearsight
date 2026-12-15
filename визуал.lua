@@ -61,7 +61,7 @@ local ClearSight = {
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
 		"ClearSightPart5Unload", "ClearSightPart6Unload",
-		"ClearSightPart12Unload",
+		"ClearSightPart12Unload", "ClearSightPart13Unload",
 		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
@@ -105,6 +105,8 @@ local ClearSight = {
 	GlowEyesColor = true, FaceMaskType = true, FaceMaskColor = true,
 	BraceletsColor = true,
 	StepPrintType = true, StepPrintColor = true, LandImpactColor = true,
+	SakuraColor = true, SynthSunColor = true, FirefliesColor = true,
+	WorldRunesColor = true, GroundMistColor = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 }
@@ -192,6 +194,16 @@ local DEFAULT_CFG = {
 	NeonRain = false,
 	SpaceNight = false,
 	HyperFOV = false,
+	SakuraPetals = false,
+	SakuraColor = "",
+	SynthSun = false,
+	SynthSunColor = "",
+	Fireflies = false,
+	FirefliesColor = "",
+	WorldRunes = false,
+	WorldRunesColor = "",
+	GroundMist = false,
+	GroundMistColor = "",
 
 	-- Вкладка: Персонаж
 	RainbowMode = false,
@@ -1759,6 +1771,11 @@ local function ClearSightSearchBuild()
 	Particles = "particles sparks fire smoke dust snow stars emitter снежинки снег",
 	CustomSkybox = "skybox sky",
 	SpaceNight = "space night stars",
+	SakuraPetals = "sakura petals сакура лепестки цветение",
+	SynthSun = "synthwave sun synth ретровейв солнце закат",
+	Fireflies = "fireflies firefly светлячки огоньки",
+	WorldRunes = "runes руны рунические знаки",
+	GroundMist = "ground mist fog туман дымка у земли",
 	NeonRain = "rain neon",
 	LightningStorm = "lightning storm thunder",
 	BlackHoleSky = "black hole sky",
@@ -11420,6 +11437,329 @@ end
 ClearSightPart10Visuals()
 
 -- ==========================================
+-- 10.2 МИРОВЫЕ ВИЗУАЛЫ: САКУРА, РЕТРОВЕЙВ-СОЛНЦЕ, СВЕТЛЯЧКИ,
+-- ПАРЯЩИЕ РУНЫ И ТУМАН У ЗЕМЛИ (ОДИН ТИКЕР, СВОЯ ПАПКА)
+-- ==========================================
+local function ClearSightPart13WorldExtras()
+	CFG.SakuraPetals = CFG.SakuraPetals or false
+	CFG.SynthSun = CFG.SynthSun or false
+	CFG.Fireflies = CFG.Fireflies or false
+	CFG.WorldRunes = CFG.WorldRunes or false
+	CFG.GroundMist = CFG.GroundMist or false
+
+	local fx = Instance.new("Folder", vFolder)
+	fx.Name = "ClearSightPart13FX"
+
+	local function makeWorldPart(size, trans, mat, shape)
+		local p = Instance.new("Part", fx)
+		if shape then p.Shape = shape end
+		p.Size = size
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.CastShadow = false
+		p.Material = mat or Enum.Material.Neon
+		p.Transparency = trans or 1
+		return p
+	end
+
+	-- Явно заданный цвет важнее дефолта; в RainbowMode всегда радуга.
+	local function resolveColor(key, defaultCol, phase)
+		if CFG.RainbowMode then return getVisualColor(phase or 0, key) end
+		if type(CFG[key]) == "string" and CFG[key] ~= "" then
+			return getVisualColor(phase or 0, key)
+		end
+		return defaultCol
+	end
+
+	-- 1. Сакура: 40 тонких пластинок, кружащих вокруг камеры.
+	local SAKURA_COUNT = 40
+	local SAKURA_DEFAULT = Color3.fromRGB(255, 158, 207)
+	local sakura = {}
+	for i = 1, SAKURA_COUNT do
+		local p = makeWorldPart(
+			Vector3.new(0.12 + math.random() * 0.08, 0.025, 0.2 + math.random() * 0.12),
+			1, Enum.Material.Neon)
+		p.Name = "SakuraPetal"
+		sakura[i] = {
+			p = p,
+			ox = (math.random() - 0.5) * 56,
+			oy = -6 + math.random() * 24,
+			oz = (math.random() - 0.5) * 56,
+			sx = 1.0 + math.random() * 1.4,
+			sy = 0.8 + math.random() * 1.2,
+			sz = 0.9 + math.random() * 1.5,
+			phase = math.random() * math.pi * 2,
+			fall = 0.7 + math.random() * 0.9,
+			sway = 0.7 + math.random() * 0.9,
+		}
+	end
+
+	-- 2. Ретровейв-солнце: 8 неоновых полос на горизонте.
+	local SUN_BANDS = 8
+	local SUN_RADIUS = 150
+	local SUN_DIST = 900
+	local sunParts = {}
+	local sunEdges = {
+		{-0.95, -0.81}, {-0.80, -0.66}, {-0.63, -0.49}, {-0.43, -0.30},
+		{-0.20, -0.09}, {0.06, 0.16}, {0.37, 0.46}, {0.75, 0.83},
+	}
+	for i = 1, SUN_BANDS do
+		local p = makeWorldPart(Vector3.new(1, 1, 0.6), 1, Enum.Material.Neon)
+		p.Name = "SynthSunBand"
+		sunParts[i] = p
+	end
+
+	-- 3. Светлячки: 27 крошечных неоновых шариков.
+	local FIREFLY_COUNT = 27
+	local FIREFLY_DEFAULT = Color3.fromRGB(212, 255, 110)
+	local fireflies = {}
+	for i = 1, FIREFLY_COUNT do
+		local s = 0.14 + math.random() * 0.08
+		local p = makeWorldPart(Vector3.new(s, s, s), 1, Enum.Material.Neon, Enum.PartType.Ball)
+		p.Name = "Firefly"
+		fireflies[i] = {
+			p = p,
+			angle = math.random() * math.pi * 2,
+			radius = 4 + math.random() * 10,
+			height = 0.5 + math.random() * 2.6,
+			phase = math.random() * math.pi * 2,
+			speed = 0.18 + math.random() * 0.22,
+			blink = 1.2 + math.random() * 1.8,
+			bob = 0.3 + math.random() * 0.4,
+		}
+	end
+
+	-- 4. Парящие руны: 20 якорей с BillboardGui.
+	local RUNE_CHARS = {
+		"ᚠ", "ᚢ", "ᚦ", "ᚨ", "ᚱ", "ᚲ", "ᚷ", "ᚹ", "ᚺ", "ᚾ", "ᛁ", "ᛃ",
+		"ᛇ", "ᛈ", "ᛉ", "ᛊ", "ᛏ", "ᛒ", "ᛖ", "ᛗ", "ᛚ", "ᛜ", "ᛞ", "ᛟ",
+	}
+	local RUNE_COUNT = 20
+	local RUNE_HEIGHT = 12
+	local runes = {}
+	for i = 1, RUNE_COUNT do
+		local anchor = makeWorldPart(Vector3.new(0.05, 0.05, 0.05), 1, Enum.Material.Neon)
+		anchor.Name = "WorldRuneAnchor"
+		local gui = Instance.new("BillboardGui", anchor)
+		gui.Name = "RuneGui"
+		gui.Size = UDim2.fromOffset(34, 38)
+		gui.AlwaysOnTop = false
+		gui.LightInfluence = 0
+		gui.MaxDistance = 120
+		gui.Enabled = false
+		local label = Instance.new("TextLabel", gui)
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.SourceSansBold
+		label.TextScaled = true
+		label.Text = RUNE_CHARS[math.random(1, #RUNE_CHARS)]
+		label.TextTransparency = 1
+		label.TextColor3 = MAIN_COLOR
+		runes[i] = {
+			part = anchor,
+			gui = gui,
+			label = label,
+			rune = label.Text,
+			dx = (math.random() - 0.5) * 26,
+			dz = (math.random() - 0.5) * 26,
+			phase = math.random(),
+			speed = 0.07 + math.random() * 0.06,
+			wobble = 0.4 + math.random() * 0.5,
+			phase2 = math.random() * math.pi * 2,
+		}
+	end
+
+	-- 5. Туман у земли: невидимый плоский эмиттер 65×1.5×65.
+	local mistPart = makeWorldPart(Vector3.new(65, 1.5, 65), 1, Enum.Material.SmoothPlastic)
+	mistPart.Name = "GroundMistEmitter"
+	local mistEmitter = Instance.new("ParticleEmitter", mistPart)
+	mistEmitter.Name = "GroundMistParticles"
+	mistEmitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mistEmitter.Enabled = false
+	mistEmitter.Rate = 16
+	mistEmitter.Lifetime = NumberRange.new(2.6, 4.2)
+	mistEmitter.Speed = NumberRange.new(0.2, 0.7)
+	mistEmitter.SpreadAngle = Vector2.new(180, 180)
+	mistEmitter.LightEmission = 0.65
+	mistEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 7),
+		NumberSequenceKeypoint.new(0.45, 12),
+		NumberSequenceKeypoint.new(1, 18),
+	})
+	mistEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.78),
+		NumberSequenceKeypoint.new(0.6, 0.9),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	mistEmitter.Color = ColorSequence.new(MAIN_COLOR)
+
+	local sakuraActive = false
+	local sunActive = false
+	local fireflyActive = false
+	local runesActive = false
+	local mistActive = false
+
+	ClearSight.tick(function(dt)
+		local now = os.clock()
+		local cam = workspace.CurrentCamera or camera
+		local camPos = cam and cam.CFrame.Position or Vector3.zero
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+		-- 1. Лепестки сакуры.
+		if CFG.SakuraPetals and cam then
+			if not sakuraActive then
+				sakuraActive = true
+				for _, e in ipairs(sakura) do e.p.Transparency = 0.12 end
+			end
+			for _, e in ipairs(sakura) do
+				e.oy = e.oy - e.fall * dt
+				e.ox = e.ox + (0.7 + math.sin(now * 0.9 + e.phase) * e.sway) * dt
+				e.oz = e.oz + math.cos(now * 0.7 + e.phase) * 0.5 * dt
+				if e.oy < -8 then
+					e.oy = e.oy + 28
+					e.ox = (math.random() - 0.5) * 56
+					e.oz = (math.random() - 0.5) * 56
+				end
+				if e.ox > 28 then e.ox = e.ox - 56 elseif e.ox < -28 then e.ox = e.ox + 56 end
+				if e.oz > 28 then e.oz = e.oz - 56 elseif e.oz < -28 then e.oz = e.oz + 56 end
+				local swayX = math.sin(now * 1.3 + e.phase) * 0.5
+				e.p.CFrame = CFrame.new(camPos + Vector3.new(e.ox + swayX, e.oy, e.oz))
+					* CFrame.Angles(now * e.sx + e.phase, now * e.sy + e.phase * 2, now * e.sz)
+				e.p.Color = resolveColor("SakuraColor", SAKURA_DEFAULT, e.phase * 0.12)
+			end
+		elseif sakuraActive then
+			sakuraActive = false
+			for _, e in ipairs(sakura) do e.p.Transparency = 1 end
+		end
+
+		-- 2. Ретровейв-солнце на горизонте.
+		if CFG.SynthSun and cam then
+			if not sunActive then
+				sunActive = true
+				for _, p in ipairs(sunParts) do p.Transparency = 0.04 end
+			end
+			local look = cam.CFrame.LookVector
+			look = Vector3.new(look.X, 0, look.Z)
+			if look.Magnitude < 0.05 then look = Vector3.new(0, 0, -1) else look = look.Unit end
+			local center = camPos + look * SUN_DIST + Vector3.new(0, 140, 0)
+			local topCol, bottomCol
+			if CFG.RainbowMode then
+				topCol = getVisualColor(0, "SynthSunColor")
+				bottomCol = getVisualColor(0.5, "SynthSunColor")
+			elseif type(CFG.SynthSunColor) == "string" and CFG.SynthSunColor ~= "" then
+				topCol = getVisualColor(0, "SynthSunColor")
+				bottomCol = topCol:Lerp(Color3.new(1, 1, 1), 0.22)
+			else
+				topCol = Color3.fromRGB(255, 46, 147)
+				bottomCol = Color3.fromRGB(255, 174, 0)
+			end
+			for i, p in ipairs(sunParts) do
+				local y0, y1 = sunEdges[i][1], sunEdges[i][2]
+				local yc = (y0 + y1) * 0.5
+				local half = (y1 - y0) * 0.5 * SUN_RADIUS
+				local edge = math.max(math.abs(y0), math.abs(y1))
+				if edge > 1 then edge = 1 end
+				local chord = 2 * math.sqrt(math.max(0, 1 - edge * edge)) * SUN_RADIUS * 0.96
+				local pos = center + Vector3.new(0, -yc * SUN_RADIUS, 0)
+				p.Size = Vector3.new(chord, math.max(1, half * 2), 0.6)
+				p.CFrame = CFrame.lookAt(pos, pos + look)
+				p.Color = topCol:Lerp(bottomCol, (i - 1) / (SUN_BANDS - 1))
+			end
+		elseif sunActive then
+			sunActive = false
+			for _, p in ipairs(sunParts) do p.Transparency = 1 end
+		end
+
+		-- 3. Светлячки вокруг игрока.
+		if CFG.Fireflies and (hrp or cam) then
+			if not fireflyActive then
+				fireflyActive = true
+				for _, e in ipairs(fireflies) do e.p.Transparency = 0.5 end
+			end
+			local base = hrp and hrp.Position or camPos
+			for _, e in ipairs(fireflies) do
+				local ang = e.angle + now * e.speed
+				local r = e.radius + math.sin(now * 0.4 + e.phase) * 1.4
+				local y = e.height + math.sin(now * 0.8 + e.phase * 1.7) * e.bob
+				local x = math.cos(ang) * r
+				local z = math.sin(ang) * r
+				e.p.CFrame = CFrame.new(base + Vector3.new(x + math.sin(now * 0.6 + e.phase) * 0.6, y, z))
+				e.p.Color = resolveColor("FirefliesColor", FIREFLY_DEFAULT, e.phase * 0.1)
+				e.p.Transparency = 0.5 + math.sin(now * e.blink + e.phase) * 0.45
+			end
+		elseif fireflyActive then
+			fireflyActive = false
+			for _, e in ipairs(fireflies) do e.p.Transparency = 1 end
+		end
+
+		-- 4. Парящие руны.
+		if CFG.WorldRunes and (hrp or cam) then
+			if not runesActive then
+				runesActive = true
+				for _, e in ipairs(runes) do e.gui.Enabled = true end
+			end
+			local base = hrp and hrp.Position or camPos
+			for i, e in ipairs(runes) do
+				e.phase = (e.phase + dt * e.speed) % 1
+				local fade = 1
+				if e.phase < 0.15 then
+					fade = e.phase / 0.15
+				elseif e.phase > 0.65 then
+					fade = (1 - e.phase) / 0.35
+				end
+				local wob = math.sin(now * 0.6 + e.phase2) * e.wobble
+				local y = -3 + e.phase * RUNE_HEIGHT
+				e.part.CFrame = CFrame.new(base + Vector3.new(e.dx + wob, y, e.dz + math.cos(now * 0.5 + e.phase2) * 0.35))
+				e.label.TextTransparency = 1 - math.clamp(fade, 0, 1)
+				e.label.TextColor3 = getVisualColor(i * 0.05 + e.phase * 0.2, "WorldRunesColor")
+			end
+		elseif runesActive then
+			runesActive = false
+			for _, e in ipairs(runes) do
+				e.gui.Enabled = false
+				e.part.Transparency = 1
+			end
+		end
+
+		-- 5. Неоновый туман у земли.
+		if CFG.GroundMist and hrp then
+			if not mistActive then
+				mistActive = true
+				mistEmitter.Enabled = true
+			end
+			local base = hrp.Position
+			mistPart.CFrame = CFrame.new(base.X, base.Y - 2.6, base.Z)
+			mistEmitter.Color = ColorSequence.new(
+				getVisualColor(0, "GroundMistColor"),
+				getVisualColor(0.3, "GroundMistColor"))
+		elseif mistActive then
+			mistActive = false
+			mistEmitter.Enabled = false
+		end
+	end)
+
+	local tabW = tabs["Мир и Небо"] or tabWorld
+	if tabW then
+		addCard(tabW, "Лепестки сакуры", "Лёгкие розовые лепестки, кружащие вокруг камеры.", "SakuraPetals")
+		addCard(tabW, "Ретровейв-солнце", "Гигантский полосатый диск на горизонте.", "SynthSun")
+		addCard(tabW, "Светлячки", "Тёплые мерцающие огоньки вокруг игрока.", "Fireflies")
+		addCard(tabW, "Парящие руны", "Рунические знаки, всплывающие из-под земли.", "WorldRunes")
+		addCard(tabW, "Туман у земли", "Низкая стелющаяся дымка на уровне ног.", "GroundMist")
+	end
+
+	_G.ClearSightPart13Unload = function()
+		if fx.Parent then fx:Destroy() end
+		table.clear(sakura)
+		table.clear(sunParts)
+		table.clear(fireflies)
+		table.clear(runes)
+		sakuraActive, sunActive, fireflyActive, runesActive, mistActive = false, false, false, false, false
+	end
+end
+ClearSightPart13WorldExtras()
+
+-- ==========================================
 -- 12. ДОПОЛНИТЕЛЬНЫЕ ВИЗУАЛЫ ПЕРСОНАЖА
 -- Оружие за спиной, веер клинков, глаза, маска и рунические браслеты.
 -- ==========================================
@@ -12607,6 +12947,21 @@ local function ClearSightSettingsBuild()
 		LandImpact = {
 			{t = "color", n = "Цвет волны", f = "LandImpactColor"},
 		},
+		SakuraPetals = {
+			{t = "color", n = "Цвет лепестков", f = "SakuraColor"},
+		},
+		SynthSun = {
+			{t = "color", n = "Цвет солнца", f = "SynthSunColor"},
+		},
+		Fireflies = {
+			{t = "color", n = "Цвет светлячков", f = "FirefliesColor"},
+		},
+		WorldRunes = {
+			{t = "color", n = "Цвет рун", f = "WorldRunesColor"},
+		},
+		GroundMist = {
+			{t = "color", n = "Цвет тумана", f = "GroundMistColor"},
+		},
 		Trail = {
 			{t = "choice", n = "Тип шлейфа", f = "TrailType", opts = {"Неон", "Силуэт", "Дым", "Кристаллы", "Глитч"}, cb = function() callCard("Trail", CFG.Trail) end},
 			{t = "slider", n = "Длина шлейфа", f = "TrailLife", min = 0.1, max = 3, step = 0.05, cb = function() callCard("Trail", CFG.Trail) end},
@@ -13067,6 +13422,7 @@ local function ClearSightConfigsBuild()
 			"CustomModel", "HpCounter", "Antifling", "Dash",
 			"BackWeapon", "BladeFan", "GlowEyes", "FaceMask", "RuneBracelets",
 			"StepPrints", "LandImpact",
+			"SakuraPetals", "SynthSun", "Fireflies", "WorldRunes", "GroundMist",
 			"AntiAfk", "Spectate", "MenuScale", "UiVisuals", "Emotes",
 			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
 		}) do
