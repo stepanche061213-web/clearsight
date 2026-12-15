@@ -9759,8 +9759,9 @@ local function ClearSightPart6Build()
 			end
 		else
 			-- Щит: полупрозрачная сфера и шестигранный каркас из колец.
-			syncPart(holder, torso, Vector3.new(0.08, 5.6, 5.6), col,
-				CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, 0.86)
+			local shell = syncPart(holder, torso, Vector3.new(5.6, 5.6, 5.6), col,
+				CFrame.new(0, 0.3, 0), Enum.PartType.Ball, 0.86)
+			shell.Material = Enum.Material.ForceField
 			for ring = 0, 2 do
 				for i = 1, 6 do
 					local ang = (i - 1) / 6 * math.pi * 2
