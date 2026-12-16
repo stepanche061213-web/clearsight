@@ -4779,7 +4779,7 @@ bind(RunService.RenderStepped, function(dt)
 	end
 
 	-- 7. Кастомный прицел (скрыт, пока открыто меню; системный курсор возвращается в меню)
-	UI.crosshair.Visible = CFG.CustomCrosshair and not menuOpen
+	UI.crosshair.Visible = CFG.CustomCrosshair and not menuOpen and not _G.ClearSightDroneActive
 	if CFG.CustomCrosshair then
 		local mPos = UIS:GetMouseLocation()
 		UI.crosshair.Position = UDim2.fromOffset(mPos.X, mPos.Y)
@@ -12753,7 +12753,7 @@ function ClearSightPart14Drone()
 		detonating = false,
 		token = 0,
 		drone = nil,
-		hud = nil,
+		osd = nil,
 		sound = nil,
 	}
 	local savedState = nil
@@ -12771,13 +12771,18 @@ function ClearSightPart14Drone()
 	local droneFolder = nil
 	local camAnchor = nil
 	local trailObj = nil
-	local hudLabel = nil
 	local blastAnchor = nil
 	local flingTargets = {}
 	local droneParts = {}
 	local neonParts = {}
+	local osdData = nil
+	local osdRoll = 0
+	local osdSpeedScroll = 0
+	local droneHidden = nil
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local OSD_WHITE = Color3.fromRGB(245, 248, 255)
+	local OSD_BLACK = Color3.fromRGB(0, 0, 0)
 
 	local function getLiveCam()
 		return workspace.CurrentCamera or camera
@@ -12825,44 +12830,164 @@ function ClearSightPart14Drone()
 		S.drone = nil
 		camAnchor = nil
 		trailObj = nil
+		droneHidden = nil
 		table.clear(droneParts)
 		table.clear(neonParts)
 	end
 
-	local function destroyHud()
-		if S.hud and S.hud.Parent then S.hud:Destroy() end
-		local old = gui:FindFirstChild("ClearSightFpvDroneHud")
-		if old and old ~= S.hud then old:Destroy() end
-		S.hud = nil
-		hudLabel = nil
+	local function addOsdStroke(obj)
+		local st = Instance.new("UIStroke", obj)
+		st.Color = OSD_BLACK
+		st.Thickness = 1.2
+		st.Transparency = 0.25
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		return st
 	end
 
-	local function createHud()
-		destroyHud()
-		local frame = Instance.new("Frame", gui)
-		frame.Name = "ClearSightFpvDroneHud"
-		frame.AnchorPoint = Vector2.new(0.5, 1)
-		frame.Position = UDim2.new(0.5, 0, 1, -26)
-		frame.Size = UDim2.fromOffset(470, 30)
-		frame.BackgroundTransparency = 0.25
-		themeBg(frame, "bgBottom")
-		corner(frame, 8)
-		stroke(frame, THEME.stroke, 0.25, 1)
-		local lbl = Instance.new("TextLabel", frame)
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamMedium
-		lbl.TextSize = 12
-		lbl.TextXAlignment = Enum.TextXAlignment.Center
-		themeText(lbl, "text")
-		lbl.Text = "FPV-ДРОН · скорость 0 · высота 0 · [ЛКМ] подрыв · [X] выход"
-		S.hud = frame
-		hudLabel = lbl
+	local function osdLine(parent, name, size, pos, anchor, rotation)
+		local f = Instance.new("Frame", parent)
+		f.Name = name
+		f.Size = size
+		f.Position = pos or UDim2.fromOffset(0, 0)
+		if anchor then f.AnchorPoint = anchor end
+		f.BackgroundColor3 = OSD_WHITE
+		f.BackgroundTransparency = 0
+		f.BorderSizePixel = 0
+		if rotation then f.Rotation = rotation end
+		addOsdStroke(f)
+		return f
+	end
+
+	local function osdBox(parent, name, size, pos, anchor)
+		local f = Instance.new("Frame", parent)
+		f.Name = name
+		f.Size = size or UDim2.fromOffset(0, 0)
+		if pos then f.Position = pos end
+		if anchor then f.AnchorPoint = anchor end
+		f.BackgroundTransparency = 1
+		f.BorderSizePixel = 0
+		f.Active = false
+		return f
+	end
+
+	local function destroyOsd()
+		if S.osd and S.osd.Parent then S.osd:Destroy() end
+		local old = gui:FindFirstChild("FpvOsd")
+		if old and old ~= S.osd then old:Destroy() end
+		S.osd = nil
+		osdData = nil
+	end
+
+	local function createOsd()
+		destroyOsd()
+		local root = Instance.new("Frame", gui)
+		root.Name = "FpvOsd"
+		root.Size = UDim2.fromScale(1, 1)
+		root.BackgroundTransparency = 1
+		root.BorderSizePixel = 0
+		root.Active = false
+		root.ZIndex = 2
+		root.Visible = false
+		S.osd = root
+
+		-- Центральное полое кольцо: тёмный внешний контур + белое кольцо 2 px.
+		local ring = osdBox(root, "CenterRing", UDim2.fromOffset(14, 14), UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5))
+		local ringCorner = Instance.new("UICorner", ring)
+		ringCorner.CornerRadius = UDim.new(0, 7)
+		local ringOutline = Instance.new("UIStroke", ring)
+		ringOutline.Color = OSD_BLACK
+		ringOutline.Thickness = 4.4
+		ringOutline.Transparency = 0.25
+		ringOutline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		local ringWhite = osdBox(ring, "WhiteRing", UDim2.fromScale(1, 1), UDim2.new(0, 0, 0, 0))
+		local whiteCorner = Instance.new("UICorner", ringWhite)
+		whiteCorner.CornerRadius = UDim.new(0, 7)
+		local whiteStroke = Instance.new("UIStroke", ringWhite)
+		whiteStroke.Color = OSD_WHITE
+		whiteStroke.Thickness = 2
+		whiteStroke.Transparency = 0
+		whiteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+		-- Искусственный горизонт: две полоски по бокам кольца.
+		local horizon = osdBox(root, "Horizon", UDim2.fromOffset(0, 0), UDim2.new(0.5, 0, 0.5, 0), Vector2.new(0.5, 0.5))
+		osdLine(horizon, "LeftBar", UDim2.fromOffset(22, 2), UDim2.new(0, -14, 0.5, 0), Vector2.new(1, 0.5))
+		osdLine(horizon, "RightBar", UDim2.fromOffset(22, 2), UDim2.new(0, 14, 0.5, 0), Vector2.new(0, 0.5))
+
+		-- Верхняя шкала компаса: только штрихи, без букв и цифр.
+		local compass = osdBox(root, "Compass", UDim2.fromOffset(260, 22), UDim2.new(0.5, 0, 0.13, 0), Vector2.new(0.5, 0.5))
+		compass.ClipsDescendants = true
+		local compassTicks = {}
+		for i = 0, 31 do
+			local long = (i % 2 == 0)
+			local tick = osdLine(compass, "Tick" .. tostring(i), UDim2.fromOffset(2, long and 10 or 5), UDim2.new(0, 0, 0.5, 0), Vector2.new(0.5, 0.5))
+			compassTicks[#compassTicks + 1] = {frame = tick, base = i * 10}
+		end
+		local compassMarker = osdBox(root, "CompassMarker", UDim2.fromOffset(12, 8), UDim2.new(0.5, 0, 0.13, -13), Vector2.new(0.5, 0.5))
+		osdLine(compassMarker, "ArmLeft", UDim2.fromOffset(6, 2), UDim2.new(0.5, -2.12, 0.5, 0), Vector2.new(0.5, 0.5), 45)
+		osdLine(compassMarker, "ArmRight", UDim2.fromOffset(6, 2), UDim2.new(0.5, 2.12, 0.5, 0), Vector2.new(0.5, 0.5), -45)
+
+		local function makeScale(name, posX, mirrored)
+			local scale = osdBox(root, name, UDim2.fromOffset(28, 210), UDim2.new(posX, 0, 0.5, 0), Vector2.new(0.5, 0.5))
+			scale.ClipsDescendants = true
+			local lineX = mirrored and 1 or 25
+			osdLine(scale, "Line", UDim2.fromOffset(2, 210), UDim2.new(0, lineX, 0.5, 0), Vector2.new(0, 0.5))
+			local ticks = {}
+			local tickX = mirrored and 3 or 25
+			local tickAnchor = mirrored and Vector2.new(0, 0.5) or Vector2.new(1, 0.5)
+			for i = 0, 25 do
+				local long = (i % 2 == 0)
+				local tick = osdLine(scale, "Tick" .. tostring(i), UDim2.fromOffset(long and 10 or 5, 2), UDim2.new(0, tickX, 0, 0), tickAnchor)
+				ticks[#ticks + 1] = {frame = tick, base = i * 9, x = tickX}
+			end
+			local marker = osdBox(scale, "Marker", UDim2.fromOffset(12, 12), UDim2.new(0, mirrored and 4 or 24, 0.5, 0), Vector2.new(0.5, 0.5))
+			if mirrored then
+				osdLine(marker, "ArmTop", UDim2.fromOffset(6, 2), UDim2.new(0.5, 2.12, 0.5, -2.12), Vector2.new(0.5, 0.5), -45)
+				osdLine(marker, "ArmBottom", UDim2.fromOffset(6, 2), UDim2.new(0.5, 2.12, 0.5, 2.12), Vector2.new(0.5, 0.5), 45)
+			else
+				osdLine(marker, "ArmTop", UDim2.fromOffset(6, 2), UDim2.new(0.5, -2.12, 0.5, -2.12), Vector2.new(0.5, 0.5), 45)
+				osdLine(marker, "ArmBottom", UDim2.fromOffset(6, 2), UDim2.new(0.5, -2.12, 0.5, 2.12), Vector2.new(0.5, 0.5), -45)
+			end
+			return ticks
+		end
+
+		osdData = {
+			horizon = horizon,
+			compassTicks = compassTicks,
+			leftTicks = makeScale("SpeedScale", 0.24, false),
+			rightTicks = makeScale("AltScale", 0.76, true),
+		}
+	end
+
+	local function updateOsd(dt, speedMag)
+		if not osdData or not S.osd then return end
+		local targetRoll = math.deg(bodyRoll) * 0.9
+		osdRoll = osdRoll + (targetRoll - osdRoll) * math.clamp(dt * 8, 0, 1)
+		local horizon = osdData.horizon
+		horizon.Rotation = osdRoll
+		horizon.Position = UDim2.new(0.5, 0, 0.5, math.clamp(pitch * 70, -64, 64))
+
+		local shift = ((-yaw * 48) % 320)
+		for _, t in ipairs(osdData.compassTicks) do
+			local x = ((t.base + shift) % 320) - 30
+			t.frame.Position = UDim2.new(0, x, 0.5, 0)
+		end
+
+		osdSpeedScroll = (osdSpeedScroll + (speedMag or 0) * dt * 0.45) % 234
+		for _, t in ipairs(osdData.leftTicks) do
+			local y = ((t.base + osdSpeedScroll) % 234) - 12
+			t.frame.Position = UDim2.new(0, t.x, 0, y)
+		end
+
+		local altScroll = (pos.Y * 0.9) % 234
+		for _, t in ipairs(osdData.rightTicks) do
+			local y = ((t.base + altScroll) % 234) - 12
+			t.frame.Position = UDim2.new(0, t.x, 0, y)
+		end
 	end
 
 	local function cleanupResources(destroyBlast)
 		destroyDroneModel()
-		destroyHud()
+		destroyOsd()
 		if destroyBlast then
 			if S.sound then
 				pcall(function() S.sound:Stop() end)
@@ -12956,6 +13081,28 @@ function ClearSightPart14Drone()
 		end
 		refreshAllCards()
 		saveConfig()
+	end
+
+	local function refreshCrosshair()
+		if UI.crosshair then
+			UI.crosshair.Visible = CFG.CustomCrosshair and not menuOpen and not _G.ClearSightDroneActive
+		end
+	end
+
+	local function setDroneHidden(hidden)
+		hidden = hidden == true
+		if droneHidden == hidden then return end
+		droneHidden = hidden
+		if trailObj then
+			trailObj.Enabled = not hidden
+		end
+		if droneFolder then
+			for _, obj in ipairs(droneFolder:GetDescendants()) do
+				if obj:IsA("BasePart") then
+					obj.LocalTransparencyModifier = hidden and 1 or 0
+				end
+			end
+		end
 	end
 
 	local function updateDroneRig(droneCF, neon)
@@ -13386,6 +13533,9 @@ function ClearSightPart14Drone()
 		lmbQueued = false
 		hitDelayUntil = os.clock() + 0.35
 		mouseLocked = false
+		osdRoll = 0
+		osdSpeedScroll = 0
+		droneHidden = nil
 
 		hrp.Anchored = true
 		hrp.AssemblyLinearVelocity = Vector3.zero
@@ -13407,12 +13557,12 @@ function ClearSightPart14Drone()
 			local arm = makeDronePart(droneFolder, "Arm", Vector3.new(0.14, 0.12, 1.5), darkMetal, Enum.Material.Metal)
 			local armCF = CFrame.new(dx * 0.56, 0.02, dz * 0.56) * CFrame.Angles(0, math.atan2(dx, dz), 0)
 			droneParts[#droneParts + 1] = {part = arm, localCF = armCF, spin = false}
-			local rotor = makeDronePart(droneFolder, "Rotor", Vector3.new(0.06, 1.15, 1.15), neon, Enum.Material.Neon, Enum.PartType.Cylinder, 0.25)
+			local rotor = makeDronePart(droneFolder, "Rotor", Vector3.new(0.05, 0.92, 0.92), neon, Enum.Material.Neon, Enum.PartType.Cylinder, 0.25)
 			droneParts[#droneParts + 1] = {part = rotor, localCF = CFrame.new(dx * 0.92, 0.16, dz * 0.92), spin = true}
 			neonParts[#neonParts + 1] = rotor
 		end
 
-		local lens = makeDronePart(droneFolder, "CameraLens", Vector3.new(0.24, 0.24, 0.24), neon, Enum.Material.Neon, Enum.PartType.Ball)
+		local lens = makeDronePart(droneFolder, "CameraLens", Vector3.new(0.18, 0.18, 0.18), neon, Enum.Material.Neon, Enum.PartType.Ball)
 		droneParts[#droneParts + 1] = {part = lens, localCF = CFrame.new(0, -0.02, -0.58), spin = false}
 		neonParts[#neonParts + 1] = lens
 
@@ -13433,12 +13583,13 @@ function ClearSightPart14Drone()
 		trail.Transparency = NumberSequence.new(0.05, 1)
 		trail.WidthScale = NumberSequence.new(1, 0)
 		trail.Color = ColorSequence.new(neon)
+		trail.Enabled = true
 		trailObj = trail
 
 		camAnchor = makeDronePart(droneFolder, "camAnchor", Vector3.new(0.2, 0.2, 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, nil, 1)
 		droneParts[#droneParts + 1] = {part = camAnchor, localCF = CFrame.new(0, 0.22, -0.72), spin = false}
 
-		createHud()
+		createOsd()
 
 		local yawCF = CFrame.Angles(0, yaw, 0)
 		local droneCF = CFrame.new(pos) * yawCF * CFrame.Angles(bodyPitch, 0, bodyRoll)
@@ -13452,9 +13603,13 @@ function ClearSightPart14Drone()
 			cam.CameraType = Enum.CameraType.Scriptable
 		end)
 		placeCamera(pos, lookDir)
+		if S.osd then S.osd.Visible = true end
+		updateOsd(0, 0)
+		setDroneHidden(true)
 
 		_G.ClearSightDroneActive = true
 		_G.ClearSightImpactLock = false
+		refreshCrosshair()
 		S.active = true
 		pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
 		return true
@@ -13470,7 +13625,7 @@ function ClearSightPart14Drone()
 		local radius = math.clamp(tonumber(CFG.DroneRadius) or 26, 10, 60)
 		local power = math.clamp(tonumber(CFG.DronePower) or 140, 60, 300)
 		local neon = getVisualColor(0, "DroneColor")
-		if S.hud then S.hud.Visible = false end
+		destroyOsd()
 
 		local oldBlast = vFolder:FindFirstChild("ClearSightFpvBlast")
 		if oldBlast then oldBlast:Destroy() end
@@ -13505,7 +13660,7 @@ function ClearSightPart14Drone()
 			if token ~= S.token then return end
 			S.detonating = false
 			destroyDroneModel()
-			destroyHud()
+			destroyOsd()
 			restoreCharacter(true)
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -13520,6 +13675,7 @@ function ClearSightPart14Drone()
 			vel = Vector3.zero
 			S.token += 1
 			setCardOff()
+			refreshCrosshair()
 		end)
 	end
 
@@ -13540,6 +13696,7 @@ function ClearSightPart14Drone()
 		spawnChar = nil
 		vel = Vector3.zero
 		setCardOff()
+		refreshCrosshair()
 	end
 
 	_G.ClearSightFpvDroneStart = startDrone
@@ -13552,6 +13709,7 @@ function ClearSightPart14Drone()
 		cleanupResources(true)
 		_G.ClearSightDroneActive = false
 		_G.ClearSightImpactLock = false
+		CFG.FpvDrone = false
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if hrp then
@@ -13566,6 +13724,7 @@ function ClearSightPart14Drone()
 			pcall(function() cam.CameraSubject = hum end)
 		end
 		restoreCameraState(hum)
+		refreshCrosshair()
 		savedState = nil
 		spawnCF = nil
 		spawnChar = nil
@@ -13573,7 +13732,7 @@ function ClearSightPart14Drone()
 	end
 
 	bind(player.CharacterAdded, function(newChar)
-		if not (S.active or S.detonating or S.drone or S.hud or _G.ClearSightDroneActive) then return end
+		if not (S.active or S.detonating or S.drone or S.osd or _G.ClearSightDroneActive) then return end
 		S.token += 1
 		S.active = false
 		S.detonating = false
@@ -13599,6 +13758,7 @@ function ClearSightPart14Drone()
 		spawnChar = nil
 		vel = Vector3.zero
 		setCardOff()
+		refreshCrosshair()
 	end)
 
 	bind(UIS.InputChanged, function(input)
@@ -13708,14 +13868,8 @@ function ClearSightPart14Drone()
 		local droneCF = CFrame.new(pos) * yawCF * CFrame.Angles(bodyPitch, 0, bodyRoll)
 		updateDroneRig(droneCF, neon)
 		placeCamera(pos, lookDir)
-
-		if hudLabel then
-			hudLabel.Text = string.format(
-				"FPV-ДРОН · скорость %d · высота %d · [ЛКМ] подрыв · [X] выход",
-				math.floor(vel.Magnitude + 0.5),
-				math.floor(pos.Y + 0.5)
-			)
-		end
+		setDroneHidden((not rearView) or ((cam.CFrame.Position - pos).Magnitude < 5.5))
+		updateOsd(dt, vel.Magnitude)
 
 		if lmbQueued then
 			lmbQueued = false
