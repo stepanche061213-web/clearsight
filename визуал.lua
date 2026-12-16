@@ -61,7 +61,7 @@ local ClearSight = {
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
 		"ClearSightPart5Unload", "ClearSightPart6Unload",
-		"ClearSightPart12Unload", "ClearSightPart13Unload",
+		"ClearSightPart12Unload", "ClearSightPart13Unload", "ClearSightPart14Unload",
 		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
@@ -120,7 +120,8 @@ local ClearSight = {
 		ShotTracers = true, ShotTracerColor = true, CameraTilt = true, CameraTiltAngle = true,
 		Keystrokes = true, KeystrokesX = true, KeystrokesY = true, VignetteMode = true,
 		VignetteLowHp = true, VignetteColor = true,
-		WorldParticles = true,
+		DroneSpeed = true, DroneRadius = true, DronePower = true,
+		DroneFling = true, DroneColor = true, MigratedSubEffectsV2 = true,
 		OptShadows = true, OptFx = true, OptTex = true, OptWater = true,
 	},
 	noSettings = { ClientSync = true },
@@ -290,6 +291,13 @@ local DEFAULT_CFG = {
 	ESP = false,
 	Tracers = false,
 	CustomCrosshair = false,
+	FpvDrone = false,
+	DroneSpeed = 75,
+	DroneRadius = 26,
+	DronePower = 140,
+	DroneFling = true,
+	DroneColor = "",
+	MigratedSubEffectsV2 = false,
 	Theme = "Steel Blue",
 
 	-- Параметры функций (шестерёнка на карточке)
@@ -682,47 +690,67 @@ if oldFolder then oldFolder:Destroy() end
 local vFolder = Instance.new("Folder", workspace)
 vFolder.Name = "VisualsFolder_Local"
 
--- Границы карты для мировых эффектов: кэш крупных неподвижных частей раз в 5 сек.
-ClearSight.mapBoundsCache = {at = -1, center = Vector3.zero, radius = 0}
+-- Границы карты для мировых эффектов: фоновая разведка раз в 5 сек,
+-- рендер-тик читает только готовый кэш.
+ClearSight.mapBoundsCache = {at = -1, center = Vector3.zero, radius = 0, ready = false}
 function ClearSight.getAreaBounds(originPos, fullMap, userRadius, maxCap)
 	local radius = math.clamp(tonumber(userRadius) or 20, 1, maxCap or 4000)
 	if not fullMap then return originPos, radius end
-	local clock = os.clock()
 	local cache = ClearSight.mapBoundsCache
-	if clock - (cache.at or -1) >= 5 then
-		local ok, box = pcall(function()
-			local minP, maxP = nil, nil
-			for _, obj in ipairs(workspace:GetDescendants()) do
-				if obj:IsA("BasePart") and obj.Anchored and not obj:IsDescendantOf(vFolder) then
-					local parent = obj.Parent
-					local isChar = parent ~= nil and parent:FindFirstChildOfClass("Humanoid") ~= nil
-					if not isChar and obj.Size.Magnitude >= 24 then
-						local p = obj.Position
-						if not minP then
-							minP, maxP = p, p
-						else
-							minP = Vector3.new(math.min(minP.X, p.X), math.min(minP.Y, p.Y), math.min(minP.Z, p.Z))
-							maxP = Vector3.new(math.max(maxP.X, p.X), math.max(maxP.Y, p.Y), math.max(maxP.Z, p.Z))
-						end
-					end
-				end
-			end
-			return {min = minP, max = maxP}
-		end)
-		if ok and box and box.min and box.max then
-			cache.center = (box.min + box.max) * 0.5
-			local span = box.max - box.min
-			cache.radius = math.max(span.X, span.Z) * 0.5
-		else
-			cache.center = originPos
-			cache.radius = radius
-		end
-		cache.at = clock
-	end
+	if not cache.ready then return originPos, radius end
 	local mapRadius = math.max(cache.radius or 0, 50)
 	if maxCap and maxCap > 0 then mapRadius = math.min(mapRadius, maxCap) end
 	return cache.center or originPos, mapRadius
 end
+function ClearSight.refreshMapBounds(originPos, fallbackRadius)
+	local cache = ClearSight.mapBoundsCache
+	local clock = os.clock()
+	if clock - (cache.at or -1) < 5 then return end
+	cache.at = clock
+	local fallback = math.clamp(tonumber(fallbackRadius) or 500, 1, 4000)
+	local ok, box = pcall(function()
+		local minP, maxP = nil, nil
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and obj.Anchored and not obj:IsDescendantOf(vFolder) then
+				local parent = obj.Parent
+				local isChar = parent ~= nil and parent:FindFirstChildOfClass("Humanoid") ~= nil
+				if not isChar and obj.Size.Magnitude >= 24 then
+					local p = obj.Position
+					if not minP then
+						minP, maxP = p, p
+					else
+						minP = Vector3.new(math.min(minP.X, p.X), math.min(minP.Y, p.Y), math.min(minP.Z, p.Z))
+						maxP = Vector3.new(math.max(maxP.X, p.X), math.max(maxP.Y, p.Y), math.max(maxP.Z, p.Z))
+					end
+				end
+			end
+		end
+		return {min = minP, max = maxP}
+	end)
+	if ok and box and box.min and box.max then
+		cache.center = (box.min + box.max) * 0.5
+		local span = box.max - box.min
+		cache.radius = math.max(span.X, span.Z) * 0.5
+		cache.ready = true
+	else
+		cache.center = originPos or cache.center or Vector3.zero
+		cache.radius = fallback
+		cache.ready = false
+	end
+end
+spawnThread(function()
+	while isAlive do
+		task.wait(5)
+		if CFG.GridFullMap or CFG.LightningFullMap or CFG.ScannerFullMap
+			or CFG.CubesFullMap or CFG.RainFullMap or CFG.ParticlesFullMap
+			or CFG.SparklesFullMap then
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local origin = hrp and hrp.Position or (camera and camera.CFrame.Position) or Vector3.zero
+			ClearSight.refreshMapBounds(origin, 500)
+		end
+	end
+end)
 
 -- Get-or-create звук клика: «Мяу» вместо щелчка.
 local clickSound = SoundService:FindFirstChild("ClearSightClickSound") or Instance.new("Sound", SoundService)
@@ -1827,6 +1855,7 @@ local function ClearSightSearchBuild()
 	Hitboxes = "hitbox hitboxes",
 	Bhop = "bhop bunnyhop jump",
 	Fly = "fly flight полет полёт летать",
+	FpvDrone = "fpv drone дрон камера полёт полет летать взрыв",
 	Dash = "dash sprint speed boost q ctrl рывок",
 	WallHop = "wall jump climb",
 	Antifling = "fling antifling",
@@ -2701,7 +2730,7 @@ local function refreshCyberGrid()
 	local fullMap = CFG.GridFullMap == true
 	local userRadius = math.clamp(tonumber(CFG.GridRadius) or 120, 60, 500)
 	local limit = math.clamp(math.floor(tonumber(CFG.GridLimit) or 45), 25, 120)
-	local origin, radius = ClearSight.getAreaBounds(hrp.Position, fullMap, userRadius, 2500)
+	local origin, radius = ClearSight.getAreaBounds(hrp.Position, fullMap, userRadius, 500)
 	local sig = tostring(fullMap) .. ":" .. tostring(math.floor(radius)) .. ":" .. tostring(limit)
 	if sig ~= lastGridSig then
 		lastGridSig = sig
@@ -2801,7 +2830,7 @@ spawnThread(function()
 		if hrp and CFG.LightningStorm then
 			local full = CFG.LightningFullMap == true
 			local radius = math.clamp(tonumber(CFG.LightningRadius) or 85, 40, 500)
-			local center, areaR = ClearSight.getAreaBounds(hrp.Position, full, radius, 2500)
+			local center, areaR = ClearSight.getAreaBounds(hrp.Position, full, radius, 500)
 			local width = full and math.clamp(areaR / 85, 1, 4) * 0.45 or 0.45
 			spawnLightningBolt(center, areaR, width)
 		end
@@ -2816,7 +2845,7 @@ spawnThread(function()
 		if hrp and CFG.WorldScanner then
 			local full = CFG.ScannerFullMap == true
 			local radius = math.clamp(tonumber(CFG.ScannerRadius) or 170, 80, 600)
-			local center, areaR = ClearSight.getAreaBounds(hrp.Position, full, radius, 3000)
+			local center, areaR = ClearSight.getAreaBounds(hrp.Position, full, radius, 600)
 			local duration = 1.8 + math.clamp(areaR / 600, 0, 1) * 1.4
 			spawnScannerPulse(center, areaR, duration)
 		end
@@ -3509,73 +3538,67 @@ end
 -- Подэффекты встроены в родительские карточки: старые флаги переносим
 -- в новые ключи, чтобы сохранённые конфиги не теряли включённые эффекты.
 do
-	local legacy = false
-	if CFG.BackWeapon or CFG.BladeFan then
-		if not CFG.Wings then CFG.WingType = "Нет" end
-		CFG.Wings = true
-		if CFG.BladeFan then
-			CFG.BackWeaponType = "Веер клинков"
-		elseif CFG.BackWeaponType == nil or CFG.BackWeaponType == "Нет" then
-			CFG.BackWeaponType = "Катана"
+	if not CFG.MigratedSubEffectsV2 then
+		if CFG.BackWeapon or CFG.BladeFan then
+			if not CFG.Wings then CFG.WingType = "Нет" end
+			CFG.Wings = true
+			if CFG.BladeFan then
+				CFG.BackWeaponType = "Веер клинков"
+			elseif CFG.BackWeaponType == nil or CFG.BackWeaponType == "Нет" then
+				CFG.BackWeaponType = "Катана"
+			end
 		end
-		legacy = true
-	end
-	if CFG.GlowEyes or CFG.FaceMask then
-		if not CFG.Headgear then CFG.HeadType = "Нет" end
-		CFG.Headgear = true
-		if CFG.FaceMask and (CFG.FaceMaskType == nil or CFG.FaceMaskType == "Нет") then
-			CFG.FaceMaskType = "Кибер"
+		if CFG.GlowEyes or CFG.FaceMask then
+			if not CFG.Headgear then CFG.HeadType = "Нет" end
+			CFG.Headgear = true
+			if CFG.FaceMask and (CFG.FaceMaskType == nil or CFG.FaceMaskType == "Нет") then
+				CFG.FaceMaskType = "Кибер"
+			end
 		end
-		legacy = true
-	end
-	if CFG.RuneBracelets then
-		local hadLines = CFG.LimbFlow == true
-		CFG.LimbFlow = true
-		CFG.LimbFlowType = hadLines and "Оба" or "Браслеты"
-		legacy = true
-	end
-	if CFG.StepPrints then
-		CFG.GroundCards = true
-		CFG.GroundFxType = (CFG.StepPrintType == "Лёд") and "Лёд" or "Трещины"
-		legacy = true
-	end
-	if CFG.LandImpact then CFG.JumpCircle = true; legacy = true end
-	if CFG.KillEffect or CFG.Hitmarker or CFG.ShotTracers then
-		CFG.HitEffectMyHits = true
-		legacy = true
-	end
-	if CFG.CameraTilt then CFG.HyperFOV = true; legacy = true end
-	if CFG.Keystrokes or CFG.ScreenVignette then
-		CFG.UiVisuals = true
-		if CFG.ScreenVignette and (CFG.VignetteMode == nil or CFG.VignetteMode == "Нет") then
-			CFG.VignetteMode = "Виньетка"
+		if CFG.RuneBracelets then
+			local hadLines = CFG.LimbFlow == true
+			CFG.LimbFlow = true
+			CFG.LimbFlowType = hadLines and "Оба" or "Браслеты"
 		end
-		legacy = true
-	end
-	if CFG.SynthSun then
-		if CFG.BlackHoleSky then
-			CFG.SkyObjectType = "Оба"
-		else
-			CFG.SkyObjectType = "Ретровейв-солнце"
+		if CFG.StepPrints then
+			CFG.GroundCards = true
+			CFG.GroundFxType = (CFG.StepPrintType == "Лёд") and "Лёд" or "Трещины"
 		end
-		CFG.BlackHoleSky = true
-		legacy = true
+		if CFG.LandImpact then CFG.JumpCircle = true end
+		if CFG.KillEffect or CFG.Hitmarker or CFG.ShotTracers then
+			CFG.HitEffectMyHits = true
+		end
+		if CFG.CameraTilt then CFG.HyperFOV = true end
+		if CFG.Keystrokes or CFG.ScreenVignette then
+			CFG.UiVisuals = true
+			if CFG.ScreenVignette and (CFG.VignetteMode == nil or CFG.VignetteMode == "Нет") then
+				CFG.VignetteMode = "Виньетка"
+			end
+		end
+		if CFG.SynthSun then
+			if CFG.BlackHoleSky then
+				CFG.SkyObjectType = "Оба"
+			else
+				CFG.SkyObjectType = "Ретровейв-солнце"
+			end
+			CFG.BlackHoleSky = true
+		end
+		if CFG.SakuraPetals or CFG.Fireflies or CFG.WorldRunes or CFG.GroundMist then
+			CFG.Particles = true
+			if CFG.SakuraPetals then CFG.ParticleStyle = "Сакура"
+			elseif CFG.Fireflies then CFG.ParticleStyle = "Светлячки"
+			elseif CFG.WorldRunes then CFG.ParticleStyle = "Руны"
+			else CFG.ParticleStyle = "Туман у земли" end
+		end
+		CFG.BackWeapon, CFG.BladeFan, CFG.RuneBracelets = false, false, false
+		CFG.StepPrints, CFG.KillEffect = false, false
+		CFG.ScreenVignette = false
+		CFG.SynthSun, CFG.SakuraPetals, CFG.Fireflies = false, false, false
+		CFG.WorldRunes, CFG.GroundMist = false, false
+		CFG.StepPrintType = nil
+		CFG.MigratedSubEffectsV2 = true
+		saveConfig()
 	end
-	if CFG.SakuraPetals or CFG.Fireflies or CFG.WorldRunes or CFG.GroundMist then
-		CFG.Particles = true
-		if CFG.SakuraPetals then CFG.ParticleStyle = "Сакура"
-		elseif CFG.Fireflies then CFG.ParticleStyle = "Светлячки"
-		elseif CFG.WorldRunes then CFG.ParticleStyle = "Руны"
-		else CFG.ParticleStyle = "Туман у земли" end
-		legacy = true
-	end
-	CFG.BackWeapon, CFG.BladeFan, CFG.RuneBracelets = false, false, false
-	CFG.StepPrints, CFG.KillEffect, CFG.ShotTracers = false, false, false
-	CFG.ScreenVignette = false
-	CFG.SynthSun, CFG.SakuraPetals, CFG.Fireflies = false, false, false
-	CFG.WorldRunes, CFG.GroundMist = false, false
-	CFG.StepPrintType = nil
-	if legacy then saveConfig() end
 end
 
 -- ==========================================
@@ -3673,6 +3696,7 @@ local function ClearSightTabsCardsBuild()
 	addCard(tabWorld, "Magic Seal", "Двойная вращающаяся магическая печать под ногами.", "MagicCircle")
 	addCard(tabWorld, "Floating Cubes", "Левитирующие кубы; радиус, количество или вся карта — в настройках.", "FloatingCubes")
 	addCard(tabWorld, "Neon Rain", "Неоновый ливень; радиус, количество или вся карта — в настройках.", "NeonRain")
+	addCard(tabWorld, "World Sparkles", "Парящие светящиеся искры вокруг; радиус или вся карта — в настройках.", "WorldParticles")
 	addCard(tabWorld, "Space & Bloom", "Космическое небо, огромная луна и глубокое свечение.", "SpaceNight", updateSpaceWorld)
 	addCard(tabWorld, "Hyper FOV", "Широкий киберспортивный обзор с ускорением и наклоном камеры.", "HyperFOV", function(on)
 		if not on and camera then camera.FieldOfView = DEFAULT_FOV end
@@ -4688,9 +4712,10 @@ bind(RunService.RenderStepped, function(dt)
 	-- 4. Парящие кубы
 	if CFG.FloatingCubes and hrp then
 		visActive.FloatingCubes = true
-		local cubeCenter, cubeRadius = ClearSight.getAreaBounds(hrp.Position, CFG.CubesFullMap, CFG.CubesRadius, 1500)
+		local cubeCenter, cubeRadius = ClearSight.getAreaBounds(hrp.Position, CFG.CubesFullMap, CFG.CubesRadius, 500)
 		local cubeBase = Vector3.new(cubeCenter.X, hrp.Position.Y, cubeCenter.Z)
 		local cubeCount = math.clamp(math.floor(tonumber(CFG.CubesCount) or 16), 8, 48)
+		local cubeSize = 2.2 + (4.0 - 2.2) * math.clamp((cubeRadius - 50) / 450, 0, 1)
 		for i, m in ipairs(monoCubes) do
 			if i <= cubeCount then
 				local a = m.angle + now * 0.25
@@ -4698,6 +4723,7 @@ bind(RunService.RenderStepped, function(dt)
 				local r = cubeRadius * m.normDist
 				local h = m.normH * math.max(cubeRadius * 0.45, 6)
 				local pos = cubeBase + Vector3.new(math.cos(a) * r, h + yBob, math.sin(a) * r)
+				m.part.Size = Vector3.new(cubeSize, cubeSize, cubeSize)
 				m.part.CFrame = CFrame.new(pos) * CFrame.Angles(now * m.spin + i, now * 0.7, 0)
 				m.part.Color = getVisualColor(i * 0.08, "CubesColor")
 				m.part.Transparency = 0.2
@@ -4713,9 +4739,10 @@ bind(RunService.RenderStepped, function(dt)
 	-- 5. Неоновый дождь
 	if CFG.NeonRain then
 		visActive.NeonRain = true
-		local rainCenter, rainRadius = ClearSight.getAreaBounds(camPos, CFG.RainFullMap, CFG.RainRadius, 3000)
+		local rainCenter, rainRadius = ClearSight.getAreaBounds(camPos, CFG.RainFullMap, CFG.RainRadius, 500)
 		local rainBase = Vector3.new(rainCenter.X, camPos.Y, rainCenter.Z)
 		local rainCount = math.clamp(math.floor(tonumber(CFG.RainCount) or 80), 40, 180)
+		local dropHeight = 2.8 + (5.5 - 2.8) * math.clamp((rainRadius - 90) / 410, 0, 1)
 		for i, drop in ipairs(rainDrops) do
 			if i <= rainCount then
 				drop.ny -= drop.speed * dt
@@ -4724,6 +4751,7 @@ bind(RunService.RenderStepped, function(dt)
 					drop.nx = math.random() - 0.5
 					drop.nz = math.random() - 0.5
 				end
+				drop.part.Size = Vector3.new(0.08, dropHeight, 0.08)
 				drop.part.CFrame = CFrame.new(rainBase + Vector3.new(
 					drop.nx * rainRadius * 2, drop.ny - 30, drop.nz * rainRadius * 2))
 				drop.part.Color = i % 2 == 0 and getVisualColor(0, "RainColor") or SECOND_COLOR
@@ -4814,8 +4842,8 @@ bind(RunService.RenderStepped, function(dt)
 			-- иначе на 240 FPS наводка в 4 раза резче.
 			local a0 = math.clamp((CFG.AimSmooth or 35) / 100, 0.05, 1)
 			local alpha = 1 - (1 - a0) ^ math.max(dt * 60, 0.05)
-			-- Во время наблюдения (Spectate) камеру держит цель, а не аим.
-			if not _G.ClearSightSpectating then
+			-- Во время наблюдения (Spectate) или полёта дрона камеру держит цель/дрон, а не аим.
+			if not _G.ClearSightSpectating and not _G.ClearSightDroneActive then
 				camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, aimPos), alpha)
 			end
 			UI.hud.Visible = true
@@ -5683,6 +5711,121 @@ local function ClearSightPart2Build()
 	local p2WingLights = {}
 	local p2WingEmitters = {}
 	local savedLimbState = {}
+
+	-- Скин-чейнджер: резервная копия родного скина и копии украденных вещей.
+	local savedSkin = nil
+	local function isSkinItem(inst)
+		return inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic")
+			or inst:IsA("BodyColors") or inst:IsA("CharacterMesh")
+	end
+	local function clearSavedSkin()
+		if not savedSkin then return end
+		for _, inst in ipairs(savedSkin.copied) do
+			if inst then pcall(function() inst:Destroy() end) end
+		end
+		for _, inst in ipairs(savedSkin.items) do
+			if inst then pcall(function() inst:Destroy() end) end
+		end
+		if savedSkin.faceClone then pcall(function() savedSkin.faceClone:Destroy() end) end
+		savedSkin = nil
+	end
+	local function captureSavedSkin(char)
+		if savedSkin or not char then return end
+		local data = {items = {}, colors = {}, copied = {}, faceDecal = nil, faceTexture = nil, faceClone = nil}
+		for _, ch in ipairs(char:GetChildren()) do
+			if isSkinItem(ch) then
+				local c = ch:Clone()
+				c.Parent = nil
+				table.insert(data.items, c)
+			elseif ch:IsA("BasePart") then
+				data.colors[ch] = ch.Color
+			end
+		end
+		local head = char:FindFirstChild("Head")
+		local face = head and head:FindFirstChildOfClass("Decal")
+		if face then
+			data.faceDecal = face
+			data.faceTexture = face.Texture
+			local fc = face:Clone()
+			fc.Parent = nil
+			data.faceClone = fc
+		end
+		savedSkin = data
+	end
+	local function restorePlayerSkin(silent)
+		local char = player.Character
+		if savedSkin and char then
+			for _, ch in ipairs(char:GetChildren()) do
+				if isSkinItem(ch) then ch:Destroy() end
+			end
+			table.clear(savedSkin.copied)
+			for _, tmpl in ipairs(savedSkin.items) do
+				if tmpl then
+					local c = tmpl:Clone()
+					c.Parent = char
+				end
+			end
+			for part, color in pairs(savedSkin.colors) do
+				if part and part.Parent then part.Color = color end
+			end
+			local head = char:FindFirstChild("Head")
+			if savedSkin.faceDecal and savedSkin.faceDecal.Parent then
+				savedSkin.faceDecal.Texture = savedSkin.faceTexture
+			elseif savedSkin.faceClone and head then
+				local existing = head:FindFirstChildOfClass("Decal")
+				if existing then existing:Destroy() end
+				local fc = savedSkin.faceClone:Clone()
+				fc.Parent = head
+			end
+		end
+		CFG.StealSkinBtn = false
+		if type(clonePlayerCharacter) == "function" then clonePlayerCharacter() end
+		refreshAllCards()
+		saveConfig()
+		if not silent then showToast("Скин восстановлен", true) end
+	end
+	local function stealPlayerSkin(onlyPlr)
+		local char = player.Character
+		if not char then return false end
+		if onlyPlr == player then return false end
+		local targetPlr = onlyPlr
+		if not targetPlr then
+			local others = {}
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= player and plr.Character then
+					table.insert(others, plr)
+				end
+			end
+			if #others == 0 then
+				showToast("Нет других игроков на сервере", false)
+				return false
+			end
+			targetPlr = others[math.random(1, #others)]
+		end
+		local tChar = targetPlr.Character
+		if not tChar then
+			showToast("У игрока нет персонажа", false)
+			return false
+		end
+		captureSavedSkin(char)
+		if savedSkin then table.clear(savedSkin.copied) end
+		for _, ch in ipairs(char:GetChildren()) do
+			if isSkinItem(ch) then ch:Destroy() end
+		end
+		for _, ch in ipairs(tChar:GetChildren()) do
+			if isSkinItem(ch) then
+				local c = ch:Clone()
+				c.Parent = char
+				if savedSkin then table.insert(savedSkin.copied, c) end
+			end
+		end
+		CFG.StealSkinBtn = true
+		saveConfig()
+		refreshAllCards()
+		if type(clonePlayerCharacter) == "function" then clonePlayerCharacter() end
+		showToast("Скопирован скин: " .. targetPlr.DisplayName, true)
+		return true
+	end
 
 	local function makePart(parent, size, mat, col, trans, shape)
 		local p = Instance.new("Part")
@@ -6653,44 +6796,19 @@ local function ClearSightPart2Build()
 	local droneBeam = makeDronePart(Vector3.new(0.05, 0.05, 5.5), Enum.Material.Neon, MAIN_COLOR, nil, 0.72)
 
 	-- 3. СКИН-ЧЕЙНДЖЕР: КРАЖА СКИНА У ИГРОКОВ НА СЕРВЕРЕ
-	local function stealPlayerSkin(onlyPlr)
-		local char = player.Character
-		if not char then return end
-		local targetPlr = onlyPlr
-		if not targetPlr then
-			local others = {}
-			for _, plr in ipairs(Players:GetPlayers()) do
-				if plr ~= player and plr.Character then
-					table.insert(others, plr)
-				end
-			end
-			if #others == 0 then
-				showToast("Нет других игроков на сервере", false)
-				return
-			end
-			targetPlr = others[math.random(1, #others)]
-		end
-		local tChar = targetPlr.Character
-		if not tChar then
-			showToast("У игрока нет персонажа", false)
+	_G.ClearSightStealSkinFrom = function(plr)
+		if plr == player then
+			CFG.StealSkinBtn = false
+			refreshAllCards()
 			return
 		end
-
-		for _, ch in ipairs(char:GetChildren()) do
-			if ch:IsA("Shirt") or ch:IsA("Pants") or ch:IsA("ShirtGraphic") or ch:IsA("BodyColors") or ch:IsA("CharacterMesh") then
-				ch:Destroy()
-			end
+		if not stealPlayerSkin(plr) then
+			CFG.StealSkinBtn = false
+			refreshAllCards()
 		end
-
-		for _, ch in ipairs(tChar:GetChildren()) do
-			if ch:IsA("Shirt") or ch:IsA("Pants") or ch:IsA("ShirtGraphic") or ch:IsA("BodyColors") or ch:IsA("CharacterMesh") then
-				ch:Clone().Parent = char
-			end
-		end
-		showToast("Скопирован скин: " .. targetPlr.DisplayName, true)
 	end
-	_G.ClearSightStealSkinFrom = function(plr)
-		if plr and plr ~= player and plr.Character then stealPlayerSkin(plr) end
+	_G.ClearSightRestoreSkin = function()
+		restorePlayerSkin(false)
 	end
 
 	-- Добавление карточек во вкладку «Персонаж»
@@ -6701,9 +6819,13 @@ local function ClearSightPart2Build()
 	CFG.StealSkinBtn = false
 	addCard(tabChar, "Украсть скин игрока", "Копирует одежду и цвета случайного игрока на сервере.", "StealSkinBtn", function(on)
 		if on then
-			stealPlayerSkin()
-			CFG.StealSkinBtn = false
-			refreshAllCards()
+			if not stealPlayerSkin() then
+				CFG.StealSkinBtn = false
+				refreshAllCards()
+				saveConfig()
+			end
+		else
+			restorePlayerSkin(false)
 		end
 	end)
 
@@ -6902,6 +7024,12 @@ local function ClearSightPart2Build()
 	end)
 
 	bind(player.CharacterAdded, function()
+		clearSavedSkin()
+		if CFG.StealSkinBtn then
+			CFG.StealSkinBtn = false
+			refreshAllCards()
+			saveConfig()
+		end
 		task.wait(0.5)
 		rebuildPart2Char()
 	end)
@@ -6944,6 +7072,8 @@ local function ClearSightPart2Build()
 		task.delay(0.3, restoreBatPhysics)
 		table.clear(batRig)
 		table.clear(batParts)
+		restorePlayerSkin(true)
+		clearSavedSkin()
 
 		for obj, st in pairs(savedLimbState) do
 			if obj and obj.Parent then obj.Transparency = st end
@@ -7254,7 +7384,7 @@ local function ClearSightPart3Build()
 		end
 
 		-- «Поток» (Линии от рук и ног)
-		if CFG.LimbFlow then
+		if CFG.LimbFlow and CFG.LimbFlowType ~= "Браслеты" then
 			local limbNames = {
 				"LeftHand", "RightHand", "LeftFoot", "RightFoot",
 				"Left Arm", "Right Arm", "Left Leg", "Right Leg",
@@ -7484,7 +7614,10 @@ local function ClearSightPart3Build()
 
 	-- Добавление карточек в меню
 	addCard(tabChar, "Аура", "Flame Aura, Ореон, кристаллы, энергосфера, орбы, Saiyan, Last Stand, Cold Era или Щит — тип выбирается в настройках.", "Aura", rebuildCharP3FX)
-	addCard(tabChar, "Поток", "Энергетические линии, идущие от рук и ног.", "LimbFlow", rebuildCharP3FX)
+	addCard(tabChar, "Поток", "Энергетические линии, идущие от рук и ног.", "LimbFlow", function()
+		rebuildCharP3FX()
+		if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
+	end)
 	addCard(tabChar, "Эффекты под ногами", "Кольцо, пульс земли, снежинка, Ambient-вихрь или Воронка пустоты — тип выбирается в настройках.", "BottomCircle")
 
 	-- Цикл рендера Части 3 (с защитой от лишних записей при выключенных модулях)
@@ -8219,7 +8352,7 @@ local function ClearSightPart4Build()
 					watchedHumanoids[hum] = bind(hum.HealthChanged, function(newHp)
 						local dmg = prevHp - newHp
 						prevHp = newHp
-						if dmg > 0 and (CFG.HitEffectMyHits or CFG.Hitmarker) then
+						if dmg > 0 and CFG.HitEffectMyHits then
 							local creator = hum:FindFirstChild("creator")
 							local taggedByMe = creator and creator:IsA("ObjectValue") and creator.Value == player
 							local myRecentClick = (os.clock() - lastMyAttackClock) < 0.85
@@ -8229,7 +8362,7 @@ local function ClearSightPart4Build()
 							local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 							local closeEnough = myRoot and ((root.Position - myRoot.Position).Magnitude < 45)
 							if taggedByMe or (myRecentClick and (closeEnough or m == lockedModel)) then
-								if CFG.HitEffectMyHits then spawnHitEffectOnTarget(m, dmg) end
+								spawnHitEffectOnTarget(m, dmg)
 								if CFG.Hitmarker and _G.ClearSightTriggerHitmarker then _G.ClearSightTriggerHitmarker() end
 							end
 						end
@@ -8553,6 +8686,7 @@ local function ClearSightPart5Build()
 		local stepDist = math.min(dist - stopDist, speed * math.min(dt or 0, 0.1))
 		if stepDist > 0 then
 			myRoot.CFrame = myRoot.CFrame + delta.Unit * stepDist
+			myRoot.AssemblyLinearVelocity = Vector3.zero
 		end
 	end)
 
@@ -9761,6 +9895,7 @@ local function ClearSightPart6Build()
 	local function syncBuildHead(holder, head, st, col)
 		if not st.head then return end
 		local t = st.headType
+		if t == 0 or t == "Нет" then return end
 		if t == 1 then
 			-- Нимб: тонкое белое кольцо из сегментов и мягкий цветной ореол.
 			local core = syncPart(holder, head, Vector3.new(0.2, 0.2, 0.2), col, CFrame.new(0, 1.5, 0) * CFrame.Angles(math.rad(13), 0, 0), nil, 1)
@@ -9825,6 +9960,7 @@ local function ClearSightPart6Build()
 	local function syncBuildWings(holder, torso, st, col)
 		if not st.wings then return end
 		local t = st.wingType
+		if t == 0 or t == "Нет" then return end
 		if t == 1 then
 			for _, side in ipairs({-1, 1}) do
 				for i = 1, 6 do
@@ -10314,8 +10450,10 @@ local function ClearSightPart6Build()
 		p.headless = p.headless == true
 		p.model = p.model == true
 		p.graffiti = p.graffiti == true
-		p.headType = listIndex(HEAD_LIST, p.headType)
-		p.wingType = listIndex(WING_LIST, p.wingType)
+		local ht = p.headType
+		if ht == "Нет" or ht == "0" or ht == 0 then p.headType = 0 else p.headType = listIndex(HEAD_LIST, ht) end
+		local wt = p.wingType
+		if wt == "Нет" or wt == "0" or wt == 0 then p.wingType = 0 else p.wingType = listIndex(WING_LIST, wt) end
 		p.trailType = listIndex(TRAIL_LIST, p.trailType)
 		p.petType = listIndex(PET_LIST, p.petType)
 		p.auraType = listIndex(AURA_LIST, p.auraType)
@@ -11412,7 +11550,7 @@ local function ClearSightPart9Particles()
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local anchor = (CFG.ParticleFollow == "Камера" or not root) and camera.CFrame.Position or root.Position
-			local areaPos, areaRadius = ClearSight.getAreaBounds(anchor, CFG.ParticlesFullMap, CFG.ParticleRange, 3000)
+			local areaPos, areaRadius = ClearSight.getAreaBounds(anchor, CFG.ParticlesFullMap, CFG.ParticleRange, 500)
 			mainPart.CFrame = CFrame.new(areaPos)
 			mainPart.Size = Vector3.new(areaRadius * 2, math.max(areaRadius * 1.2, 12), areaRadius * 2)
 			mainEmitter.Color = ColorSequence.new(pcol)
@@ -11420,7 +11558,7 @@ local function ClearSightPart9Particles()
 
 		worldEmitter.Enabled = CFG.Particles and CFG.WorldParticles
 		if worldEmitter.Enabled then
-			local areaPos, areaRadius = ClearSight.getAreaBounds(camera.CFrame.Position, CFG.SparklesFullMap, CFG.SparklesRadius, 3000)
+			local areaPos, areaRadius = ClearSight.getAreaBounds(camera.CFrame.Position, CFG.SparklesFullMap, CFG.SparklesRadius, 500)
 			worldPart.CFrame = CFrame.new(areaPos)
 			worldPart.Size = Vector3.new(areaRadius * 2, math.max(areaRadius * 1.2, 12), areaRadius * 2)
 			worldEmitter.Color = ColorSequence.new(pcol, Color3.new(1, 1, 1))
@@ -12607,6 +12745,1032 @@ end
 ClearSightPart13CombatHud()
 
 -- ==========================================
+-- 14. FPV-ДРОН
+-- ==========================================
+function ClearSightPart14Drone()
+	local S = {
+		active = false,
+		detonating = false,
+		token = 0,
+		drone = nil,
+		hud = nil,
+		sound = nil,
+	}
+	local savedState = nil
+	local spawnChar = nil
+	local spawnCF = nil
+	local pos = Vector3.zero
+	local vel = Vector3.zero
+	local yaw, pitch = 0, 0
+	local bodyPitch, bodyRoll = 0, 0
+	local rotorAngle = 0
+	local rearView = false
+	local lmbQueued = false
+	local hitDelayUntil = 0
+	local mouseLocked = false
+	local droneFolder = nil
+	local camAnchor = nil
+	local trailObj = nil
+	local hudLabel = nil
+	local blastAnchor = nil
+	local flingTargets = {}
+	local droneParts = {}
+	local neonParts = {}
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+	local function getLiveCam()
+		return workspace.CurrentCamera or camera
+	end
+
+	local function isKeyDown(keyCode)
+		local ok, res = pcall(function()
+			return UIS:IsKeyDown(keyCode)
+		end)
+		return ok and res == true
+	end
+
+	local function zeroCharVelocity(char)
+		if not char then return end
+		for _, obj in ipairs(char:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				obj.AssemblyLinearVelocity = Vector3.zero
+				obj.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+	end
+
+	local function makeDronePart(parent, name, size, color, material, shape, transparency)
+		local p = Instance.new("Part", parent)
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = material or Enum.Material.Metal
+		if shape then p.Shape = shape end
+		if transparency ~= nil then p.Transparency = transparency end
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.CastShadow = false
+		return p
+	end
+
+	local function destroyDroneModel()
+		if droneFolder and droneFolder.Parent then droneFolder:Destroy() end
+		local old = vFolder:FindFirstChild("ClearSightFpvDrone")
+		if old and old ~= droneFolder then old:Destroy() end
+		droneFolder = nil
+		S.drone = nil
+		camAnchor = nil
+		trailObj = nil
+		table.clear(droneParts)
+		table.clear(neonParts)
+	end
+
+	local function destroyHud()
+		if S.hud and S.hud.Parent then S.hud:Destroy() end
+		local old = gui:FindFirstChild("ClearSightFpvDroneHud")
+		if old and old ~= S.hud then old:Destroy() end
+		S.hud = nil
+		hudLabel = nil
+	end
+
+	local function createHud()
+		destroyHud()
+		local frame = Instance.new("Frame", gui)
+		frame.Name = "ClearSightFpvDroneHud"
+		frame.AnchorPoint = Vector2.new(0.5, 1)
+		frame.Position = UDim2.new(0.5, 0, 1, -26)
+		frame.Size = UDim2.fromOffset(470, 30)
+		frame.BackgroundTransparency = 0.25
+		themeBg(frame, "bgBottom")
+		corner(frame, 8)
+		stroke(frame, THEME.stroke, 0.25, 1)
+		local lbl = Instance.new("TextLabel", frame)
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamMedium
+		lbl.TextSize = 12
+		lbl.TextXAlignment = Enum.TextXAlignment.Center
+		themeText(lbl, "text")
+		lbl.Text = "FPV-ДРОН · скорость 0 · высота 0 · [ЛКМ] подрыв · [X] выход"
+		S.hud = frame
+		hudLabel = lbl
+	end
+
+	local function cleanupResources(destroyBlast)
+		destroyDroneModel()
+		destroyHud()
+		if destroyBlast then
+			if S.sound then
+				pcall(function() S.sound:Stop() end)
+				if S.sound.Parent then S.sound:Destroy() end
+				S.sound = nil
+			end
+			local oldSound = SoundService:FindFirstChild("ClearSightFpvDroneSound")
+			if oldSound then
+				pcall(function() oldSound:Stop() end)
+				if oldSound.Parent then oldSound:Destroy() end
+			end
+			local blast = vFolder:FindFirstChild("ClearSightFpvBlast")
+			if blast then blast:Destroy() end
+			if blastAnchor and blastAnchor.Parent then blastAnchor:Destroy() end
+		end
+		blastAnchor = nil
+		table.clear(flingTargets)
+		pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
+		mouseLocked = false
+	end
+
+	local function captureCameraState()
+		local cam = getLiveCam()
+		return {
+			subject = cam and cam.CameraSubject or nil,
+			camType = cam and cam.CameraType or nil,
+			maxZoom = player.CameraMaxZoomDistance,
+			camMode = player.CameraMode,
+			mouseBehavior = UIS.MouseBehavior,
+			mouseIcon = UIS.MouseIconEnabled,
+			hrpAnchored = false,
+		}
+	end
+
+	local function restoreCameraState(hum)
+		local st = savedState
+		local cam = getLiveCam()
+		if cam then
+			local subject = hum or (st and st.subject) or nil
+			if subject then
+				pcall(function() cam.CameraSubject = subject end)
+			end
+			if st and st.camType ~= nil then
+				pcall(function() cam.CameraType = st.camType end)
+			end
+		end
+		if st then
+			if st.maxZoom ~= nil then
+				pcall(function() player.CameraMaxZoomDistance = st.maxZoom end)
+			end
+			if st.camMode ~= nil then
+				pcall(function() player.CameraMode = st.camMode end)
+			end
+			if st.mouseIcon ~= nil then
+				pcall(function() UIS.MouseIconEnabled = st.mouseIcon end)
+			end
+			if st.mouseBehavior ~= nil then
+				pcall(function() UIS.MouseBehavior = st.mouseBehavior end)
+			else
+				pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
+			end
+		else
+			pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
+		end
+	end
+
+	local function restoreCharacter(useSpawnCF)
+		local char = player.Character
+		if not char then return end
+		zeroCharVelocity(char)
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			if useSpawnCF and spawnCF and char == spawnChar then
+				pcall(function() hrp.CFrame = spawnCF end)
+			end
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.Anchored = false
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			pcall(function() hum.PlatformStand = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+		end
+	end
+
+	local function setCardOff()
+		if CFG.FpvDrone then
+			CFG.FpvDrone = false
+		end
+		refreshAllCards()
+		saveConfig()
+	end
+
+	local function updateDroneRig(droneCF, neon)
+		for _, e in ipairs(droneParts) do
+			local cf = e.localCF
+			if e.spin then
+				cf = cf * CFrame.Angles(0, rotorAngle, 0) * CFrame.Angles(0, 0, math.rad(90))
+			end
+			e.part.CFrame = droneCF * cf
+		end
+		for _, p in ipairs(neonParts) do
+			p.Color = neon
+		end
+		if trailObj then
+			trailObj.Color = ColorSequence.new(neon)
+		end
+	end
+
+	local function placeCamera(origin, look)
+		local cam = getLiveCam()
+		if not cam then return end
+		local camPos
+		if rearView then
+			camPos = origin - look * 6.5 + Vector3.new(0, 2.2, 0)
+		else
+			camPos = origin + look * 0.25 + Vector3.new(0, 0.18, 0)
+		end
+		cam.CFrame = CFrame.lookAt(camPos, camPos + look)
+		if cam.CameraType ~= Enum.CameraType.Scriptable then
+			pcall(function() cam.CameraType = Enum.CameraType.Scriptable end)
+		end
+		if camAnchor and cam.CameraSubject ~= camAnchor then
+			pcall(function() cam.CameraSubject = camAnchor end)
+		end
+	end
+
+	local function isTriggerHit(hit, char)
+		local inst = hit and hit.Instance
+		if not inst then return false end
+		if inst:IsDescendantOf(vFolder) then return false end
+		if char and (inst == char or inst:IsDescendantOf(char)) then return false end
+		local node = inst
+		while node and node ~= workspace do
+			local hum = node:FindFirstChildOfClass("Humanoid")
+			if hum then
+				return hum.Health > 0
+			end
+			node = node.Parent
+		end
+		if inst.ClassName == "Terrain" then return true end
+		if inst:IsA("BasePart") then
+			return inst.CanCollide == true
+		end
+		return false
+	end
+
+	local function getHumanoidModel(part)
+		local node = part
+		while node and node ~= workspace do
+			local hum = node:FindFirstChildOfClass("Humanoid")
+			if hum then return node, hum end
+			node = node.Parent
+		end
+		return nil, nil
+	end
+
+	local function impulsePart(root, dir, power)
+		if not root or not root.Parent then return end
+		if root.Anchored then return end
+		local d = dir
+		if not d or d.Magnitude < 0.001 then
+			d = Vector3.new(0, 1, 0)
+		else
+			d = d.Unit
+		end
+		local impulse = d * power + Vector3.new(0, power * 0.75, 0)
+		local mass = 1
+		pcall(function()
+			local m = tonumber(root.AssemblyMass)
+			if m and m > 0 then mass = m end
+		end)
+		root.AssemblyLinearVelocity = impulse
+		root.AssemblyAngularVelocity = Vector3.new(
+			math.random(-18, 18),
+			math.random(-24, 24),
+			math.random(-18, 18)
+		)
+		pcall(function()
+			root:ApplyImpulse(impulse * mass)
+		end)
+	end
+
+	local function applyBlast(center, radius, power)
+		local targets = {}
+		local ownChar = player.Character
+		local seenParts = {}
+		local seenModels = {}
+		local okQuery, candidates = pcall(function()
+			local op = OverlapParams.new()
+			op.FilterType = Enum.RaycastFilterType.Exclude
+			local filter = {vFolder}
+			if ownChar then filter[#filter + 1] = ownChar end
+			op.FilterDescendantsInstances = filter
+			return workspace:GetPartBoundsInRadius(center, radius, op)
+		end)
+		if not okQuery or type(candidates) ~= "table" then
+			local okScan, list = pcall(function()
+				return workspace:GetDescendants()
+			end)
+			candidates = (okScan and type(list) == "table") and list or {}
+		end
+		for _, obj in ipairs(candidates) do
+			if typeof(obj) == "Instance" and obj:IsA("BasePart") and not seenParts[obj] then
+				seenParts[obj] = true
+				if not obj:IsDescendantOf(vFolder)
+					and not (ownChar and (obj == ownChar or obj:IsDescendantOf(ownChar))) then
+					local model, hum = getHumanoidModel(obj)
+					if hum and model then
+						if not seenModels[model] then
+							seenModels[model] = true
+							local ignored = false
+							if IGNORE and IGNORE.check then
+								local okI, res = pcall(IGNORE.check, model)
+								ignored = okI and res == true
+							end
+							if not ignored and hum.Health > 0 and model ~= ownChar then
+								local root = model:FindFirstChild("HumanoidRootPart")
+								if not root and obj:IsA("BasePart") then root = obj end
+								if root and root:IsA("BasePart") and not root.Anchored then
+									if (root.Position - center).Magnitude <= radius then
+										impulsePart(root, root.Position - center, power)
+										targets[#targets + 1] = root
+									end
+								end
+							end
+						end
+					elseif not obj.Anchored then
+						if (obj.Position - center).Magnitude <= radius then
+							impulsePart(obj, obj.Position - center, power)
+						end
+					end
+				end
+			end
+		end
+		return targets
+	end
+
+	local function spawnExplosionFX(folder, center, radius, neon)
+		local flash = Instance.new("Part", folder)
+		flash.Name = "Flash"
+		flash.Shape = Enum.PartType.Ball
+		flash.Size = Vector3.new(3, 3, 3)
+		flash.Color = neon
+		flash.Material = Enum.Material.Neon
+		flash.Transparency = 0.05
+		flash.Anchored = true
+		flash.CanCollide = false
+		flash.CanQuery = false
+		flash.CanTouch = false
+		flash.Massless = true
+		flash.CastShadow = false
+		flash.CFrame = CFrame.new(center)
+		local light = Instance.new("PointLight", flash)
+		light.Color = neon
+		light.Brightness = 9
+		light.Range = math.clamp(radius * 1.6 + 12, 24, 170)
+		light.Shadows = false
+		pcall(function()
+			TweenService:Create(flash, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = Vector3.new(radius * 0.9, radius * 0.9, radius * 0.9),
+				Transparency = 1,
+			}):Play()
+		end)
+		Debris:AddItem(flash, 0.5)
+
+		local ring = Instance.new("Part", folder)
+		ring.Name = "Shockwave"
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Size = Vector3.new(0.18, 3, 3)
+		ring.Color = neon
+		ring.Material = Enum.Material.Neon
+		ring.Transparency = 0.15
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.Massless = true
+		ring.CastShadow = false
+		ring.CFrame = CFrame.new(center - Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		local finalDiameter = math.max(8, radius * 2)
+		pcall(function()
+			TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = Vector3.new(0.08, finalDiameter, finalDiameter),
+				Transparency = 1,
+			}):Play()
+		end)
+		Debris:AddItem(ring, 0.65)
+
+		local shardCount = math.random(12, 16)
+		for i = 1, shardCount do
+			local shard = Instance.new("Part", folder)
+			shard.Name = "Shard" .. tostring(i)
+			shard.Size = Vector3.new(
+				math.random(18, 42) / 100,
+				math.random(18, 42) / 100,
+				math.random(30, 65) / 100
+			)
+			shard.Color = neon
+			shard.Material = Enum.Material.Neon
+			shard.Anchored = true
+			shard.CanCollide = false
+			shard.CanQuery = false
+			shard.CanTouch = false
+			shard.Massless = true
+			shard.CastShadow = false
+			local theta = math.random() * math.pi * 2
+			local elev = (math.random() * 70 - 15) * math.pi / 180
+			local dir = Vector3.new(
+				math.cos(theta) * math.cos(elev),
+				math.sin(elev) + 0.35,
+				math.sin(theta) * math.cos(elev)
+			)
+			if dir.Magnitude < 0.01 then
+				dir = Vector3.new(0, 1, 0)
+			else
+				dir = dir.Unit
+			end
+			local startPos = center + dir * 0.8
+			local endPos = center + dir * (radius * (0.55 + math.random() * 0.45)) + Vector3.new(0, 1.5, 0)
+			shard.CFrame = CFrame.new(startPos) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+			pcall(function()
+				TweenService:Create(shard, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					CFrame = CFrame.new(endPos) * CFrame.Angles(math.random() * 12, math.random() * 12, math.random() * 12),
+					Transparency = 1,
+				}):Play()
+			end)
+			Debris:AddItem(shard, 0.7)
+		end
+
+		local fxAnchor = Instance.new("Part", folder)
+		fxAnchor.Name = "FxAnchor"
+		fxAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+		fxAnchor.Transparency = 1
+		fxAnchor.Anchored = true
+		fxAnchor.CanCollide = false
+		fxAnchor.CanQuery = false
+		fxAnchor.CanTouch = false
+		fxAnchor.Massless = true
+		fxAnchor.CFrame = CFrame.new(center)
+		Debris:AddItem(fxAnchor, 1.4)
+
+		local fire = Instance.new("ParticleEmitter", fxAnchor)
+		fire.Name = "Fire"
+		fire.Color = ColorSequence.new(neon)
+		fire.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 2.6),
+			NumberSequenceKeypoint.new(1, 0.2),
+		})
+		fire.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		fire.Lifetime = NumberRange.new(0.25, 0.55)
+		fire.Speed = NumberRange.new(10, 26)
+		fire.SpreadAngle = Vector2.new(180, 180)
+		fire.Rate = 0
+		fire.Drag = 4
+		fire.LightEmission = 1
+		fire.Acceleration = Vector3.new(0, 8, 0)
+		pcall(function() fire:Emit(58) end)
+
+		local sparks = Instance.new("ParticleEmitter", fxAnchor)
+		sparks.Name = "Sparks"
+		sparks.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+		sparks.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.45),
+			NumberSequenceKeypoint.new(1, 0.05),
+		})
+		sparks.Transparency = NumberSequence.new(0.05, 1)
+		sparks.Lifetime = NumberRange.new(0.2, 0.6)
+		sparks.Speed = NumberRange.new(24, 52)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Rate = 0
+		sparks.LightEmission = 1
+		pcall(function() sparks:Emit(95) end)
+
+		local oldSound = SoundService:FindFirstChild("ClearSightFpvDroneSound")
+		if oldSound then oldSound:Destroy() end
+		local sound = Instance.new("Sound", SoundService)
+		sound.Name = "ClearSightFpvDroneSound"
+		sound.SoundId = "rbxassetid://9066432626"
+		sound.Volume = 1
+		sound.PlaybackSpeed = 1
+		pcall(function() sound:Play() end)
+		Debris:AddItem(sound, 3)
+		S.sound = sound
+		Debris:AddItem(folder, 2.6)
+	end
+
+	local function startFling(token, blastCenter)
+		if not CFG.DroneFling then return end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not char or not hrp or not hum then return end
+		_G.ClearSightImpactLock = true
+		local savedCF = spawnCF or hrp.CFrame
+		local savedCollide = hrp.CanCollide
+		local savedAutoRotate = hum.AutoRotate
+		local targets = flingTargets
+		local initialDir = Vector3.new(0, 0.35, 0)
+		if #targets > 0 and targets[1] and targets[1].Parent then
+			local d = targets[1].Position - blastCenter
+			if d.Magnitude > 0.1 then initialDir = d.Unit end
+		else
+			local d = hrp.Position - blastCenter
+			if d.Magnitude > 0.1 then
+				initialDir = Vector3.new(d.X, 0.25, d.Z).Unit
+			end
+		end
+		task.spawn(function()
+			if not isAlive or token ~= S.token or not hrp.Parent or not hum.Parent then
+				_G.ClearSightImpactLock = false
+				return
+			end
+			pcall(function()
+				hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+				hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+			end)
+			hum.AutoRotate = false
+			if blastAnchor and blastAnchor.Parent then
+				local cam = getLiveCam()
+				if cam then
+					pcall(function() cam.CameraSubject = blastAnchor end)
+				end
+			end
+			hrp.Anchored = false
+			hrp.CanCollide = true
+
+			local startT = os.clock()
+			local iter = 0
+			local dir = initialDir
+			while isAlive and token == S.token and (os.clock() - startT) < 0.18 and iter < 60 do
+				iter += 1
+				local targetRoot = nil
+				local bestDist = 1e9
+				for _, tr in ipairs(targets) do
+					if tr and tr.Parent and not tr.Anchored then
+						local d = (tr.Position - hrp.Position).Magnitude
+						if d < bestDist then
+							bestDist = d
+							targetRoot = tr
+						end
+					end
+				end
+				if targetRoot then
+					local flat = targetRoot.Position - blastCenter
+					if flat.Magnitude > 0.1 then
+						dir = flat.Unit
+					else
+						dir = initialDir
+					end
+					local predicted = targetRoot.Position + targetRoot.AssemblyLinearVelocity * 0.04
+					local hitPos2 = predicted - dir * 0.45
+					hrp.CFrame = CFrame.lookAt(hitPos2, hitPos2 + dir)
+					hrp.AssemblyLinearVelocity = dir * 420 + Vector3.new(0, 165, 0)
+					targetRoot.AssemblyAngularVelocity = Vector3.new(48, 72, 48)
+					targetRoot.AssemblyLinearVelocity = targetRoot.AssemblyLinearVelocity + Vector3.new(0, 12, 0)
+				else
+					local travel = 8 + iter * 5
+					local p = blastCenter + dir * (travel % 40)
+					hrp.CFrame = CFrame.lookAt(p, p + dir)
+					hrp.AssemblyLinearVelocity = dir * 360 + Vector3.new(0, 140, 0)
+				end
+				hrp.AssemblyAngularVelocity = Vector3.new(70, 140, 70)
+				RunService.Heartbeat:Wait()
+			end
+
+			if hrp.Parent then
+				hrp.Anchored = true
+				hrp.CanCollide = savedCollide
+				zeroCharVelocity(char)
+				hrp.CFrame = savedCF
+				RunService.Heartbeat:Wait()
+				zeroCharVelocity(char)
+				hrp.CFrame = savedCF
+				hrp.Anchored = false
+			end
+			if hum and hum.Parent then
+				hum.PlatformStand = false
+				hum.AutoRotate = savedAutoRotate
+				pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+			end
+			_G.ClearSightImpactLock = false
+		end)
+	end
+
+	local function startDrone()
+		if S.active then return true end
+		if S.detonating then return false end
+		if not isAlive then return false end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not char or not hrp or not hum or hum.Health <= 0 then return false end
+		local cam = getLiveCam()
+		if not cam then return false end
+
+		S.token += 1
+		spawnChar = char
+		spawnCF = hrp.CFrame
+		savedState = captureCameraState()
+		savedState.hrpAnchored = hrp.Anchored
+
+		pos = (hrp.CFrame * CFrame.new(0, 2, -4)).Position
+		local look = cam.CFrame.LookVector
+		if look and look.Magnitude > 0.01 then
+			yaw = math.atan2(-look.X, -look.Z)
+			pitch = math.asin(math.clamp(look.Y / look.Magnitude, -1, 1))
+		else
+			yaw = 0
+			pitch = 0
+		end
+		vel = Vector3.zero
+		bodyPitch, bodyRoll = 0, 0
+		rotorAngle = 0
+		rearView = false
+		lmbQueued = false
+		hitDelayUntil = os.clock() + 0.35
+		mouseLocked = false
+
+		hrp.Anchored = true
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+
+		destroyDroneModel()
+		droneFolder = Instance.new("Folder", vFolder)
+		droneFolder.Name = "ClearSightFpvDrone"
+		S.drone = droneFolder
+
+		local darkMetal = Color3.fromRGB(28, 31, 38)
+		local neon = getVisualColor(0, "DroneColor")
+
+		local centerPart = makeDronePart(droneFolder, "Center", Vector3.new(0.95, 0.3, 0.95), darkMetal, Enum.Material.Metal)
+		droneParts[#droneParts + 1] = {part = centerPart, localCF = CFrame.new(0, 0, 0), spin = false}
+
+		for _, corner in ipairs({{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) do
+			local dx, dz = corner[1], corner[2]
+			local arm = makeDronePart(droneFolder, "Arm", Vector3.new(0.14, 0.12, 1.5), darkMetal, Enum.Material.Metal)
+			local armCF = CFrame.new(dx * 0.56, 0.02, dz * 0.56) * CFrame.Angles(0, math.atan2(dx, dz), 0)
+			droneParts[#droneParts + 1] = {part = arm, localCF = armCF, spin = false}
+			local rotor = makeDronePart(droneFolder, "Rotor", Vector3.new(0.06, 1.15, 1.15), neon, Enum.Material.Neon, Enum.PartType.Cylinder, 0.25)
+			droneParts[#droneParts + 1] = {part = rotor, localCF = CFrame.new(dx * 0.92, 0.16, dz * 0.92), spin = true}
+			neonParts[#neonParts + 1] = rotor
+		end
+
+		local lens = makeDronePart(droneFolder, "CameraLens", Vector3.new(0.24, 0.24, 0.24), neon, Enum.Material.Neon, Enum.PartType.Ball)
+		droneParts[#droneParts + 1] = {part = lens, localCF = CFrame.new(0, -0.02, -0.58), spin = false}
+		neonParts[#neonParts + 1] = lens
+
+		local rear = makeDronePart(droneFolder, "Rear", Vector3.new(0.2, 0.16, 0.22), neon, Enum.Material.Neon)
+		droneParts[#droneParts + 1] = {part = rear, localCF = CFrame.new(0, 0, 0.62), spin = false}
+		neonParts[#neonParts + 1] = rear
+		local att0 = Instance.new("Attachment", rear)
+		att0.Position = Vector3.new(0, 0.12, 0)
+		local att1 = Instance.new("Attachment", rear)
+		att1.Position = Vector3.new(0, -0.12, 0)
+		local trail = Instance.new("Trail", rear)
+		trail.Attachment0 = att0
+		trail.Attachment1 = att1
+		trail.Lifetime = 0.22
+		trail.MinLength = 0.1
+		trail.FaceCamera = true
+		trail.LightEmission = 1
+		trail.Transparency = NumberSequence.new(0.05, 1)
+		trail.WidthScale = NumberSequence.new(1, 0)
+		trail.Color = ColorSequence.new(neon)
+		trailObj = trail
+
+		camAnchor = makeDronePart(droneFolder, "camAnchor", Vector3.new(0.2, 0.2, 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, nil, 1)
+		droneParts[#droneParts + 1] = {part = camAnchor, localCF = CFrame.new(0, 0.22, -0.72), spin = false}
+
+		createHud()
+
+		local yawCF = CFrame.Angles(0, yaw, 0)
+		local droneCF = CFrame.new(pos) * yawCF * CFrame.Angles(bodyPitch, 0, bodyRoll)
+		updateDroneRig(droneCF, neon)
+
+		local cp = math.cos(pitch)
+		local lookDir = Vector3.new(-math.sin(yaw) * cp, math.sin(pitch), -math.cos(yaw) * cp)
+		pcall(function()
+			cam.CameraSubject = camAnchor
+			player.CameraMode = Enum.CameraMode.Classic
+			cam.CameraType = Enum.CameraType.Scriptable
+		end)
+		placeCamera(pos, lookDir)
+
+		_G.ClearSightDroneActive = true
+		_G.ClearSightImpactLock = false
+		S.active = true
+		pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
+		return true
+	end
+
+	local function detonateDrone(hitPos)
+		if not S.active or S.detonating then return end
+		local token = S.token
+		S.active = false
+		S.detonating = true
+		lmbQueued = false
+		hitPos = hitPos or pos
+		local radius = math.clamp(tonumber(CFG.DroneRadius) or 26, 10, 60)
+		local power = math.clamp(tonumber(CFG.DronePower) or 140, 60, 300)
+		local neon = getVisualColor(0, "DroneColor")
+		if S.hud then S.hud.Visible = false end
+
+		local oldBlast = vFolder:FindFirstChild("ClearSightFpvBlast")
+		if oldBlast then oldBlast:Destroy() end
+		local blastFolder = Instance.new("Folder", vFolder)
+		blastFolder.Name = "ClearSightFpvBlast"
+
+		blastAnchor = Instance.new("Part", blastFolder)
+		blastAnchor.Name = "BlastAnchor"
+		blastAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+		blastAnchor.Transparency = 1
+		blastAnchor.Anchored = true
+		blastAnchor.CanCollide = false
+		blastAnchor.CanQuery = false
+		blastAnchor.CanTouch = false
+		blastAnchor.Massless = true
+		blastAnchor.CFrame = CFrame.new(hitPos + Vector3.new(0, 1.5, 0))
+
+		local cam = getLiveCam()
+		if cam then
+			pcall(function()
+				cam.CameraType = Enum.CameraType.Scriptable
+				cam.CameraSubject = blastAnchor
+			end)
+		end
+
+		flingTargets = applyBlast(hitPos, radius, power)
+		spawnExplosionFX(blastFolder, hitPos, radius, neon)
+		startFling(token, hitPos)
+
+		task.spawn(function()
+			task.wait(0.35)
+			if token ~= S.token then return end
+			S.detonating = false
+			destroyDroneModel()
+			destroyHud()
+			restoreCharacter(true)
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			restoreCameraState(hum)
+			_G.ClearSightDroneActive = false
+			_G.ClearSightImpactLock = false
+			savedState = nil
+			spawnCF = nil
+			spawnChar = nil
+			blastAnchor = nil
+			table.clear(flingTargets)
+			vel = Vector3.zero
+			S.token += 1
+			setCardOff()
+		end)
+	end
+
+	local function stopDrone()
+		S.token += 1
+		S.active = false
+		S.detonating = false
+		lmbQueued = false
+		cleanupResources(true)
+		_G.ClearSightDroneActive = false
+		_G.ClearSightImpactLock = false
+		restoreCharacter(true)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		restoreCameraState(hum)
+		savedState = nil
+		spawnCF = nil
+		spawnChar = nil
+		vel = Vector3.zero
+		setCardOff()
+	end
+
+	_G.ClearSightFpvDroneStart = startDrone
+	_G.ClearSightFpvDroneStop = stopDrone
+	_G.ClearSightPart14Unload = function()
+		S.token += 1
+		S.active = false
+		S.detonating = false
+		lmbQueued = false
+		cleanupResources(true)
+		_G.ClearSightDroneActive = false
+		_G.ClearSightImpactLock = false
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			zeroCharVelocity(char)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.Anchored = false
+		end
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local cam = getLiveCam()
+		if cam and hum then
+			pcall(function() cam.CameraSubject = hum end)
+		end
+		restoreCameraState(hum)
+		savedState = nil
+		spawnCF = nil
+		spawnChar = nil
+		vel = Vector3.zero
+	end
+
+	bind(player.CharacterAdded, function(newChar)
+		if not (S.active or S.detonating or S.drone or S.hud or _G.ClearSightDroneActive) then return end
+		S.token += 1
+		S.active = false
+		S.detonating = false
+		lmbQueued = false
+		cleanupResources(true)
+		_G.ClearSightDroneActive = false
+		_G.ClearSightImpactLock = false
+		local char = player.Character or newChar
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.Anchored = false
+		end
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local cam = getLiveCam()
+		if cam and hum then
+			pcall(function() cam.CameraSubject = hum end)
+		end
+		restoreCameraState(hum)
+		savedState = nil
+		spawnCF = nil
+		spawnChar = nil
+		vel = Vector3.zero
+		setCardOff()
+	end)
+
+	bind(UIS.InputChanged, function(input)
+		if not S.active then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+		local focused = false
+		pcall(function() focused = UIS:GetFocusedTextBox() ~= nil end)
+		if menuOpen or focused then return end
+		rearView = not rearView
+	end)
+
+	bind(UIS.InputBegan, function(input, gpe)
+		if not S.active then return end
+		local focused = false
+		pcall(function() focused = UIS:GetFocusedTextBox() ~= nil end)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if not menuOpen and not focused then
+				lmbQueued = true
+			end
+		elseif input.KeyCode == Enum.KeyCode.X then
+			if not gpe and not focused then
+				if type(_G.ClearSightFpvDroneStop) == "function" then
+					pcall(_G.ClearSightFpvDroneStop)
+				end
+			end
+		end
+	end)
+
+	ClearSight.tick(function(dt)
+		if not S.active then return end
+		if not isAlive then
+			stopDrone()
+			return
+		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not char or not hrp or not hum or hum.Health <= 0 then
+			stopDrone()
+			return
+		end
+		local cam = getLiveCam()
+		if not cam then
+			stopDrone()
+			return
+		end
+
+		local focused = false
+		pcall(function() focused = UIS:GetFocusedTextBox() ~= nil end)
+		local controlsOn = not menuOpen and not focused
+		if controlsOn then
+			if not mouseLocked then
+				pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.LockCenter end)
+				mouseLocked = true
+			end
+			local okMD, md = pcall(function()
+				return UIS:GetMouseDelta()
+			end)
+			if okMD and md then
+				local mdx = tonumber(md.X) or 0
+				local mdy = tonumber(md.Y) or 0
+				yaw -= mdx * 0.0045
+				pitch = math.clamp(pitch - mdy * 0.0045, -1.35, 1.35)
+			end
+		elseif mouseLocked then
+			pcall(function() UIS.MouseBehavior = Enum.MouseBehavior.Default end)
+			mouseLocked = false
+		end
+
+		local cp = math.cos(pitch)
+		local lookDir = Vector3.new(-math.sin(yaw) * cp, math.sin(pitch), -math.cos(yaw) * cp)
+		placeCamera(pos, lookDir)
+
+		local camCF = cam.CFrame
+		local forwardAxis = camCF.LookVector
+		local rightAxis = camCF.RightVector
+		local fwd, strafe, vertical = 0, 0, 0
+		if controlsOn then
+			if isKeyDown(Enum.KeyCode.W) then fwd += 1 end
+			if isKeyDown(Enum.KeyCode.S) then fwd -= 1 end
+			if isKeyDown(Enum.KeyCode.D) then strafe += 1 end
+			if isKeyDown(Enum.KeyCode.A) then strafe -= 1 end
+			if isKeyDown(Enum.KeyCode.Space) then vertical += 1 end
+			if isKeyDown(Enum.KeyCode.LeftShift) then vertical -= 1 end
+		end
+		local speed = math.clamp(tonumber(CFG.DroneSpeed) or 75, 30, 180)
+		local moveVec = forwardAxis * fwd + rightAxis * strafe + Vector3.new(0, vertical, 0)
+		if moveVec.Magnitude > 0.001 then
+			moveVec = moveVec.Unit
+		end
+		local desiredVel = moveVec * speed
+		vel = vel + (desiredVel - vel) * math.clamp(dt * 6, 0, 1)
+
+		local targetBP = -fwd * 0.22 + vertical * 0.08
+		local targetBR = -strafe * 0.3
+		local tiltBlend = math.clamp(dt * 8, 0, 1)
+		bodyPitch += (targetBP - bodyPitch) * tiltBlend
+		bodyRoll += (targetBR - bodyRoll) * tiltBlend
+
+		local oldPos = pos
+		pos = pos + vel * dt
+		local moveDelta = pos - oldPos
+		rotorAngle = (rotorAngle + dt * (20 + speed * 0.25)) % (math.pi * 2)
+
+		local neon = getVisualColor(0, "DroneColor")
+		local yawCF = CFrame.Angles(0, yaw, 0)
+		local droneCF = CFrame.new(pos) * yawCF * CFrame.Angles(bodyPitch, 0, bodyRoll)
+		updateDroneRig(droneCF, neon)
+		placeCamera(pos, lookDir)
+
+		if hudLabel then
+			hudLabel.Text = string.format(
+				"FPV-ДРОН · скорость %d · высота %d · [ЛКМ] подрыв · [X] выход",
+				math.floor(vel.Magnitude + 0.5),
+				math.floor(pos.Y + 0.5)
+			)
+		end
+
+		if lmbQueued then
+			lmbQueued = false
+			if controlsOn then
+				detonateDrone(pos)
+				return
+			end
+		end
+
+		if os.clock() >= hitDelayUntil then
+			rayParams.FilterDescendantsInstances = {char, vFolder}
+			local hitPos = nil
+			local dMag = moveDelta.Magnitude
+			local fwdDir = dMag > 0.001 and moveDelta.Unit or lookDir
+			local fwdHit = workspace:Raycast(pos, fwdDir * (dMag + 1.4), rayParams)
+			if fwdHit and isTriggerHit(fwdHit, char) then
+				hitPos = fwdHit.Position or (fwdHit.Instance and fwdHit.Instance.Position) or pos
+			end
+			if not hitPos then
+				local downHit = workspace:Raycast(pos, Vector3.new(0, -1.1, 0), rayParams)
+				if downHit and isTriggerHit(downHit, char) then
+					hitPos = downHit.Position or (downHit.Instance and downHit.Instance.Position) or pos
+				end
+			end
+			if hitPos then
+				detonateDrone(hitPos)
+				return
+			end
+		end
+	end)
+
+	local tabMisc = tabs["Разное"] or createTab("Разное", "")
+	addCard(tabMisc, "FPV-дрон", "Спавнит управляемый дрон с видом от его камеры. При ударе о землю или цель взрывается и раскидывает игроков вокруг.", "FpvDrone", function(on)
+		if on then
+			local okStart = false
+			if type(_G.ClearSightFpvDroneStart) == "function" then
+				local sOk, res = pcall(_G.ClearSightFpvDroneStart)
+				okStart = sOk and res == true
+			end
+			if not okStart then
+				CFG.FpvDrone = false
+				refreshAllCards()
+				saveConfig()
+				showToast("FPV-дрон: нет персонажа", false)
+			end
+		else
+			if type(_G.ClearSightFpvDroneStop) == "function" then
+				pcall(_G.ClearSightFpvDroneStop)
+			end
+		end
+	end)
+end
+ClearSightPart14Drone()
+
+-- ==========================================
 -- 12. ДОПОЛНИТЕЛЬНЫЕ ВИЗУАЛЫ ПЕРСОНАЖА
 -- Оружие за спиной, веер клинков, глаза, маска и рунические браслеты.
 -- ==========================================
@@ -13628,6 +14792,13 @@ local function ClearSightSettingsBuild()
 			{t = "slider", n = "Максимальная скорость", f = "BhopMax", min = 20, max = 200, step = 1},
 			{t = "slider", n = "Разгон за прыжок", f = "BhopBoost", min = 0.5, max = 20, step = 0.5},
 		},
+		FpvDrone = {
+			{t = "slider", n = "Скорость дрона", f = "DroneSpeed", min = 30, max = 180, step = 5},
+			{t = "slider", n = "Радиус взрыва", f = "DroneRadius", min = 10, max = 60, step = 2},
+			{t = "slider", n = "Сила взрыва", f = "DronePower", min = 60, max = 300, step = 10},
+			{t = "toggle", n = "Флинг игроков", f = "DroneFling"},
+			{t = "color", n = "Цвет дрона", f = "DroneColor"},
+		},
 		Fly = {
 			{t = "slider", n = "Скорость полёта", f = "FlySpeed", min = 10, max = 300, step = 5},
 		},
@@ -13776,7 +14947,10 @@ local function ClearSightSettingsBuild()
 			{t = "color", n = "Цвет орбит", f = "OrbitColor"},
 		},
 		LimbFlow = {
-			{t = "choice", n = "Тип эффекта", f = "LimbFlowType", opts = {"Линии", "Браслеты", "Оба"}},
+			{t = "choice", n = "Тип эффекта", f = "LimbFlowType", opts = {"Линии", "Браслеты", "Оба"}, cb = function()
+				if _G.ClearSightRebuildP3FX then _G.ClearSightRebuildP3FX() end
+				if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
+			end},
 			{t = "color", n = "Цвет лент", f = "RibbonColor"},
 			{t = "color", n = "Цвет браслетов", f = "BraceletsColor"},
 		},
@@ -13939,6 +15113,12 @@ local function ClearSightSettingsBuild()
 			end},
 		},
 		StealSkinBtn = {
+			{t = "action", n = "Вернуть свой скин", b = "Вернуть", run = function()
+				if _G.ClearSightRestoreSkin then _G.ClearSightRestoreSkin() end
+			end},
+			{t = "action", n = "Украсть у случайного", b = "Украсть", run = function()
+				if _G.ClearSightStealSkinFrom then _G.ClearSightStealSkinFrom(nil) end
+			end},
 			{t = "players", n = "Украсть скин игрока", b = "Украсть", run = function(plr)
 				if _G.ClearSightStealSkinFrom then _G.ClearSightStealSkinFrom(plr) end
 			end},
@@ -14302,7 +15482,7 @@ local function ClearSightConfigsBuild()
 			"FloatingCubes", "NeonRain", "MagicCircle", "HyperFOV", "Stand",
 			"BottomCircle", "JumpCircle", "GroundCards", "LimbFlow", "UiVisuals",
 			"AntiAfk", "Spectate", "PlayerTeleport", "MenuScale", "Emotes",
-			"ScreenStretch", "MenuSounds", "MenuMusic", "Music",
+			"ScreenStretch", "MenuSounds", "MenuMusic", "Music", "FpvDrone",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
