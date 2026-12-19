@@ -61,7 +61,7 @@ local ClearSight = {
 	unloadNames = {
 		"ClearSightPart2Unload", "ClearSightPart3Unload", "ClearSightPart4Unload",
 		"ClearSightPart5Unload", "ClearSightPart6Unload",
-		"ClearSightPart12Unload", "ClearSightPart13Unload", "ClearSightPart14Unload",
+		"ClearSightPart12Unload", "ClearSightPart13Unload", "ClearSightPart14Unload", "ClearSightPart15Unload", "ClearSightPart16Unload",
 		"ClearSightAntiCheatUnload", "ClearSightFlyStop", "ClearSightAntiflingRestore",
 	},
 	serviceKeys = {
@@ -82,6 +82,9 @@ local ClearSight = {
 		MusicId = true, MusicVol = true, MusicX = true, MusicY = true,
 		MusicLyrics = true, MusicLyricsText = true, MusicLyricsStep = true,
 		BatSantaHat = true,
+		WinterMenu = true, WinterMenuHat = true, WinterMenuBgSnow = true, WinterSnowRegrow = true,
+		WingsHDStyle = true, WingsHDScale = true, WingsHDColor = true, WingsHDTrails = true,
+		KaguneCount = true, KaguneStyle = true, KaguneScale = true, KaguneFX = true,
 		ChatNickR = true, ChatNickG = true, ChatNickB = true,
 		-- Поднастройки модулей: true по умолчанию, но модуль выключен —
 		-- в ArrayList им не место.
@@ -427,6 +430,20 @@ local DEFAULT_CFG = {
 	MusicLyricsStep = 3.2,
 	MusicX = -99999, MusicY = -99999,
 	BatSantaHat = true,
+	WinterMenu = true,
+	WinterMenuHat = true,
+	WinterMenuBgSnow = true,
+	WinterSnowRegrow = true,
+	WingsHD = false,
+	WingsHDStyle = "Ледяной серафим",
+	WingsHDScale = 100,
+	WingsHDColor = "",
+	WingsHDTrails = true,
+	Kagune = false,
+	KaguneCount = "4 (Классика)",
+	KaguneStyle = "Ринкаку (Классика)",
+	KaguneScale = 100,
+	KaguneFX = true,
 	SpinSpeed = 180,
 	SpinCam = "Вперёд",
 	-- Вотермарка (карточка «Ватермарка»)
@@ -1903,6 +1920,9 @@ local function ClearSightSearchBuild()
 	StealSkinBtn = "skin steal",
 	SpinChar = "spin крутилка крутится вращение rotate поворот",
 	MenuSounds = "sound звук меню click клик щелчок",
+	WinterMenu = "winter snow menu santa hat зима снег шапка меню сугроб новогоднее",
+	WingsHD = "wings hd seraph angel phoenix cyber крылья ангел серафим феникс перья",
+	Kagune = "kagune kaneki ken tokyo ghoul rinkaku tentacles кагуне канеки гуль щупальца ринкаку",
 	Music = "music музыка трек song фоновая текст lyrics слова песни",
 	Optimize = "optimization optimize fps boost performance lag shadows",
 	ACBypass = "anticheat anti cheat bypass protection kick reports",
@@ -3745,6 +3765,12 @@ local function ClearSightTabsCardsBuild()
 		rebuildCharacterVisuals()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 		if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
+	end)
+	addCard(tabChar, "Крылья (HD)", "Детализированные 3D-крылья с 3 ярусами перьев, плавной анимацией взмахов, шлейфами и искрами.", "WingsHD", function()
+		if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
+	end)
+	addCard(tabChar, "Кагуне Канеки", "Ринкаку Кена Канеки: живые ало-обсидиановые щупальца с ядром, когтями и аурой RC-клеток.", "Kagune", function()
+		if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
 	end)
 	addCard(tabChar, "Головное", "Нимб, шляпа, корона, рога, ореол, новогодняя шапка или без головного; глаза и маска — в настройках.", "Headgear", function(on)
 		rebuildCharacterVisuals()
@@ -9281,6 +9307,10 @@ addCard(tabMisc, "HP Counter", "Счётчик здоровья рядом со 
 		if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm(true) end
 	end)
 
+	addCard(tabMisc, "Зимнее меню", "Снежная шапка и новогодний колпак сверху меню — при перетаскивании окна снег осыпается вниз.", "WinterMenu", function()
+		if ClearSight.applyWinterMenu then ClearSight.applyWinterMenu() end
+	end)
+
 	addCard(tabMisc, "Музыка", "Фоновый трек или плейлист (через запятую). Плеер на экране перетаскивается, текст песни выводится снизу — строки, интервал и включение в настройках (···).", "Music", function()
 		if ClearSight.applyMusic then ClearSight.applyMusic() end
 	end)
@@ -13925,6 +13955,1035 @@ end
 ClearSightPart14Drone()
 
 -- ==========================================
+-- 15. ЗИМНЕЕ ОФОРМЛЕНИЕ МЕНЮ: сугробы, шапка Санты, осыпание и снегопад
+-- Вынесено в отдельную функцию, чтобы не тратить лимит 200 локалов главного чанка.
+-- ==========================================
+function ClearSightPart15WinterUI()
+	local FALL_POOL_SIZE = 64
+	local BG_SNOW_COUNT = 50
+	local MOUND_COUNT = 28
+	local BASE_HAT_ROT = -15
+
+	-- Три лёгких контейнера прямо в gui (не внутри UI.window с ClipsDescendants).
+	local winterBgSnow = Instance.new("Frame", gui)
+	winterBgSnow.Name = "ClearSightWinterBgSnow"
+	winterBgSnow.BackgroundTransparency = 1
+	winterBgSnow.BorderSizePixel = 0
+	winterBgSnow.Active = false
+	winterBgSnow.Selectable = false
+	winterBgSnow.ClipsDescendants = true
+	winterBgSnow.Size = UDim2.fromScale(1, 1)
+	winterBgSnow.ZIndex = 0
+	winterBgSnow.Visible = false
+
+	local winterCapLayer = Instance.new("Frame", gui)
+	winterCapLayer.Name = "ClearSightWinterCapLayer"
+	winterCapLayer.BackgroundTransparency = 1
+	winterCapLayer.BorderSizePixel = 0
+	winterCapLayer.Active = false
+	winterCapLayer.Selectable = false
+	winterCapLayer.ClipsDescendants = false
+	winterCapLayer.Size = UDim2.fromOffset(1080, 650)
+	winterCapLayer.ZIndex = 10 -- ниже ShardLayer (ZIndex = 50)
+	winterCapLayer.Visible = false
+
+	local winterFallLayer = Instance.new("Frame", gui)
+	winterFallLayer.Name = "ClearSightWinterFallLayer"
+	winterFallLayer.BackgroundTransparency = 1
+	winterFallLayer.BorderSizePixel = 0
+	winterFallLayer.Active = false
+	winterFallLayer.Selectable = false
+	winterFallLayer.ClipsDescendants = true
+	winterFallLayer.Size = UDim2.fromScale(1, 1)
+	winterFallLayer.ZIndex = 11
+	winterFallLayer.Visible = false
+
+	local function makeGuiBox(parent, zIndex, bgColor)
+		local f = Instance.new("Frame", parent)
+		f.BorderSizePixel = 0
+		f.Active = false
+		f.Selectable = false
+		f.ZIndex = zIndex
+		if bgColor then
+			f.BackgroundColor3 = bgColor
+		else
+			f.BackgroundTransparency = 1
+		end
+		return f
+	end
+
+	local function addCoolSnowGrad(frame, topCol, botCol, rot)
+		local g = Instance.new("UIGradient", frame)
+		g.Color = ColorSequence.new(topCol or Color3.fromHex("F4F8FF"), botCol or Color3.fromHex("DCE9FF"))
+		g.Rotation = rot or 90
+		return g
+	end
+
+	local snowColTop = Color3.fromHex("F4F8FF")
+	local snowColBot = Color3.fromHex("DCE9FF")
+
+	-- Сплошная мягкая подложка вдоль верхней границы окна, чтобы между сугробами не было швов.
+	local baseStrip = makeGuiBox(winterCapLayer, 10, snowColTop)
+	baseStrip.Name = "SnowBaseStrip"
+	baseStrip.AnchorPoint = Vector2.new(0, 0.72)
+	baseStrip.Position = UDim2.fromOffset(20, 0)
+	baseStrip.Size = UDim2.fromOffset(1040, 7)
+	Instance.new("UICorner", baseStrip).CornerRadius = UDim.new(1, 0)
+	addCoolSnowGrad(baseStrip, snowColTop, snowColBot, 90)
+
+	-- Пышный волнистый сугроб из 28 сильно перекрывающихся округлых холмиков.
+	local mounds = {}
+	local heightPattern = {10, 14, 19, 13, 18, 23, 12, 16, 21, 11, 15, 22, 14, 20, 12, 17, 24, 13, 18, 21, 11, 16, 20, 14, 18, 13, 15, 10}
+	local widthPattern =  {50, 66, 74, 58, 78, 84, 62, 70, 76, 56, 68, 82, 60, 78, 56, 72, 84, 64, 70, 76, 56, 68, 74, 60, 72, 58, 62, 48}
+
+	for i = 1, MOUND_COUNT do
+		local ratio = (i - 1) / (MOUND_COUNT - 1)
+		local baseW = widthPattern[i] or 64
+		local baseH = heightPattern[i] or 16
+		local f = makeGuiBox(winterCapLayer, 10, snowColTop)
+		f.AnchorPoint = Vector2.new(0.5, 0.78)
+		f.Size = UDim2.fromOffset(baseW, baseH)
+		f.Position = UDim2.fromOffset(20, 0)
+		Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		addCoolSnowGrad(f, snowColTop, snowColBot, 90)
+		mounds[i] = {
+			frame = f,
+			xRatio = ratio,
+			baseW = baseW,
+			baseH = baseH,
+			fill = 1.0,
+		}
+	end
+
+	-- Шапка Санты на левом верхнем углу окна (из примитивов GUI).
+	local hatHolder = makeGuiBox(winterCapLayer, 12, nil)
+	hatHolder.Name = "SantaHatHolder"
+	hatHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	hatHolder.Size = UDim2.fromOffset(66, 56)
+	hatHolder.Position = UDim2.fromOffset(12, 4)
+	hatHolder.Rotation = BASE_HAT_ROT
+
+	local hatRed = Color3.fromRGB(215, 38, 50)
+	local hatRedDark = Color3.fromRGB(162, 22, 34)
+
+	-- 3 наклонных сужающихся красных сегмента с изгибом.
+	local seg1 = makeGuiBox(hatHolder, 12, hatRed)
+	seg1.AnchorPoint = Vector2.new(0.5, 0.5)
+	seg1.Position = UDim2.fromOffset(35, 30)
+	seg1.Size = UDim2.fromOffset(42, 21)
+	seg1.Rotation = -4
+	Instance.new("UICorner", seg1).CornerRadius = UDim.new(0.45, 0)
+	addCoolSnowGrad(seg1, hatRed, hatRedDark, 95)
+
+	local seg2 = makeGuiBox(hatHolder, 12, hatRed)
+	seg2.AnchorPoint = Vector2.new(0.5, 0.5)
+	seg2.Position = UDim2.fromOffset(29, 20)
+	seg2.Size = UDim2.fromOffset(31, 16)
+	seg2.Rotation = -18
+	Instance.new("UICorner", seg2).CornerRadius = UDim.new(0.45, 0)
+	addCoolSnowGrad(seg2, hatRed, hatRedDark, 100)
+
+	local seg3 = makeGuiBox(hatHolder, 12, hatRed)
+	seg3.AnchorPoint = Vector2.new(0.5, 0.5)
+	seg3.Position = UDim2.fromOffset(16, 17)
+	seg3.Size = UDim2.fromOffset(22, 12)
+	seg3.Rotation = -38
+	Instance.new("UICorner", seg3).CornerRadius = UDim.new(0.45, 0)
+	addCoolSnowGrad(seg3, hatRed, hatRedDark, 110)
+
+	-- Белый круглый помпон на кончике.
+	local pom = makeGuiBox(hatHolder, 13, snowColTop)
+	pom.AnchorPoint = Vector2.new(0.5, 0.5)
+	pom.Position = UDim2.fromOffset(7, 25)
+	pom.Size = UDim2.fromOffset(14, 14)
+	Instance.new("UICorner", pom).CornerRadius = UDim.new(1, 0)
+	addCoolSnowGrad(pom, Color3.new(1, 1, 1), snowColBot, 115)
+
+	-- Белая пушистая опушка (капсула).
+	local brim = makeGuiBox(hatHolder, 13, snowColTop)
+	brim.AnchorPoint = Vector2.new(0.5, 0.5)
+	brim.Position = UDim2.fromOffset(35, 40)
+	brim.Size = UDim2.fromOffset(50, 14)
+	Instance.new("UICorner", brim).CornerRadius = UDim.new(0.5, 0)
+	addCoolSnowGrad(brim, Color3.new(1, 1, 1), snowColBot, 90)
+
+	-- Пул осыпающихся снежинок/комков (64 шт.).
+	local fallPool = {}
+	for i = 1, FALL_POOL_SIZE do
+		local f = makeGuiBox(winterFallLayer, 11, snowColTop)
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Visible = false
+		Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		fallPool[i] = {
+			frame = f,
+			active = false,
+			x = 0, y = 0,
+			vx = 0, vy = 0,
+			size = 5,
+			life = 1.8,
+			age = 0,
+			baseTrans = 0.06,
+			swayFreq = 2.6,
+			swayAmp = 22,
+			phase = 0,
+		}
+	end
+
+	-- Пул фонового снегопада (50 шт.).
+	local bgPool = {}
+	local rng = Random.new()
+	local initVp = (camera and camera.ViewportSize) or Vector2.new(1920, 1080)
+	for i = 1, BG_SNOW_COUNT do
+		local sz = rng:NextNumber(2, 5)
+		local bt = rng:NextNumber(0.15, 0.55)
+		local f = makeGuiBox(winterBgSnow, 0, snowColTop)
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Size = UDim2.fromOffset(sz, sz)
+		f.BackgroundTransparency = bt
+		Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		bgPool[i] = {
+			frame = f,
+			x = rng:NextNumber(0, math.max(300, initVp.X)),
+			y = rng:NextNumber(0, math.max(300, initVp.Y)),
+			vy = rng:NextNumber(28, 66),
+			vx = rng:NextNumber(-14, 14),
+			swayFreq = rng:NextNumber(0.9, 2.4),
+			swayAmp = rng:NextNumber(8, 22),
+			phase = rng:NextNumber(0, math.pi * 2),
+			baseTrans = bt,
+		}
+	end
+
+	local function refillMounds()
+		for i = 1, MOUND_COUNT do
+			mounds[i].fill = 1.0
+		end
+	end
+
+	local function clearFallPool()
+		for i = 1, FALL_POOL_SIZE do
+			local p = fallPool[i]
+			p.active = false
+			if p.frame and p.frame.Parent then p.frame.Visible = false end
+		end
+	end
+
+	local function spawnFallFlake(x, y, vx, vy, sz)
+		for i = 1, FALL_POOL_SIZE do
+			local p = fallPool[i]
+			if not p.active then
+				p.active = true
+				p.x = x
+				p.y = y
+				p.vx = vx
+				p.vy = vy
+				p.size = sz or rng:NextNumber(3, 9)
+				p.life = rng:NextNumber(1.5, 2.2)
+				p.age = 0
+				p.baseTrans = rng:NextNumber(0.02, 0.22)
+				p.swayFreq = rng:NextNumber(1.8, 3.6)
+				p.swayAmp = rng:NextNumber(12, 30)
+				p.phase = rng:NextNumber(0, math.pi * 2)
+				p.frame.Size = UDim2.fromOffset(p.size, p.size)
+				p.frame.Position = UDim2.fromOffset(p.x, p.y)
+				p.frame.BackgroundTransparency = p.baseTrans
+				p.frame.Visible = true
+				return true
+			end
+		end
+		return false
+	end
+
+	local function updateMoundLayout(absSize, scale)
+		local leftPad = 20 * scale
+		local span = math.max(40, absSize.X - leftPad * 2)
+		local fillSum = 0
+		for i = 1, MOUND_COUNT do
+			local m = mounds[i]
+			fillSum = fillSum + m.fill
+			if m.fill < 0.04 then
+				m.frame.Visible = false
+			else
+				m.frame.Visible = true
+				local h = math.max(4, m.baseH * scale * m.fill)
+				local w = m.baseW * scale * (0.78 + 0.22 * m.fill)
+				m.frame.Size = UDim2.fromOffset(w, h)
+				m.frame.Position = UDim2.fromOffset(leftPad + m.xRatio * span, 0)
+			end
+		end
+		local avgFill = fillSum / MOUND_COUNT
+		if avgFill < 0.08 then
+			baseStrip.Visible = false
+		else
+			baseStrip.Visible = true
+			baseStrip.Position = UDim2.fromOffset(leftPad, 0)
+			baseStrip.Size = UDim2.fromOffset(span, math.max(3, 7 * scale * avgFill))
+		end
+	end
+
+	local prevPos = nil
+	local lastRelPos = nil
+	local lastAbsSize = nil
+	local wasVisible = false
+	local hatRot = BASE_HAT_ROT
+	local hatVel = 0
+
+	local function shakeOffRoof(relPos, absSize, scale)
+		if not relPos or not absSize then return end
+		local leftPad = 20 * scale
+		local span = math.max(40, absSize.X - leftPad * 2)
+		local spawned = 0
+		for i = 1, MOUND_COUNT do
+			local m = mounds[i]
+			if m.fill > 0.05 then
+				local sx = relPos.X + leftPad + m.xRatio * span
+				local sy = relPos.Y
+				local count = (m.fill > 0.55) and 2 or 1
+				for _ = 1, count do
+					if spawned < 42 then
+						spawnFallFlake(
+							sx + rng:NextNumber(-10, 10),
+							sy + rng:NextNumber(-4, 4),
+							rng:NextNumber(-65, 65),
+							rng:NextNumber(-15, 55),
+							rng:NextNumber(3.5, 9) * math.clamp(scale, 0.75, 1.15)
+						)
+						spawned = spawned + 1
+					end
+				end
+				m.fill = 0
+				m.frame.Visible = false
+			end
+		end
+		baseStrip.Visible = false
+	end
+
+	local function applyWinterMenu()
+		local enabled = (CFG.WinterMenu ~= false)
+		hatHolder.Visible = enabled and (CFG.WinterMenuHat ~= false)
+		if not enabled then
+			winterCapLayer.Visible = false
+			winterBgSnow.Visible = false
+			clearFallPool()
+			winterFallLayer.Visible = false
+			prevPos = nil
+			wasVisible = false
+			hatRot = BASE_HAT_ROT
+			hatVel = 0
+			hatHolder.Rotation = BASE_HAT_ROT
+		else
+			if not (CFG.WinterMenuBgSnow ~= false) then
+				winterBgSnow.Visible = false
+			end
+			refillMounds()
+		end
+	end
+	ClearSight.applyWinterMenu = applyWinterMenu
+
+	local stopTick = ClearSight.tick(function(dt)
+		if not isAlive then return end
+		dt = math.clamp(dt or (1 / 60), 1 / 240, 0.08)
+
+		local vp = (camera and camera.ViewportSize) or Vector2.new(1920, 1080)
+		local winOk = UI.window and UI.window.Parent ~= nil
+		local curVis = winOk and (CFG.WinterMenu ~= false) and UI.window.Visible
+		local scale = (UI.uiScale and UI.uiScale.Scale) or 1
+
+		-- Осыпание оставшегося снега при закрытии меню.
+		if wasVisible and not curVis then
+			winterCapLayer.Visible = false
+			winterBgSnow.Visible = false
+			if (CFG.WinterMenu ~= false) and lastRelPos and lastAbsSize then
+				shakeOffRoof(lastRelPos, lastAbsSize, scale)
+			end
+			prevPos = nil
+			hatRot = BASE_HAT_ROT
+			hatVel = 0
+			hatHolder.Rotation = BASE_HAT_ROT
+		elseif (not wasVisible) and curVis then
+			-- При каждом открытии меню (включая завершение shatter-анимации)
+			-- гарантируем полную пышную снежную шапку и сбрасываем prevPos.
+			refillMounds()
+			prevPos = nil
+			hatRot = BASE_HAT_ROT
+			hatVel = 0
+			hatHolder.Rotation = BASE_HAT_ROT
+		end
+		wasVisible = curVis
+
+		local menuDist = 0
+		if curVis then
+			local guiOrigin = gui.AbsolutePosition
+			local absPos = UI.window.AbsolutePosition
+			local absSize = UI.window.AbsoluteSize
+			local relX = absPos.X - guiOrigin.X
+			local relY = absPos.Y - guiOrigin.Y
+			lastRelPos = Vector2.new(relX, relY)
+			lastAbsSize = absSize
+
+			-- Синхронизация слоя шапки и сугробов в локальных координатах gui (учёт IgnoreGuiInset / топбара).
+			winterCapLayer.Position = UDim2.fromOffset(relX, relY)
+			winterCapLayer.Size = UDim2.fromOffset(absSize.X, absSize.Y)
+			if not winterCapLayer.Visible then
+				winterCapLayer.Visible = true
+			end
+
+			hatHolder.Visible = (CFG.WinterMenuHat ~= false)
+			hatHolder.Position = UDim2.fromOffset(12 * scale, 4 * scale)
+			hatHolder.Size = UDim2.fromOffset(66 * scale, 56 * scale)
+
+			-- Отслеживание перемещения окна (игнорируем первый кадр и скачки layout/масштаба > 400 px).
+			local dx, dy = 0, 0
+			if prevPos then
+				local rawDx = relX - prevPos.X
+				local rawDy = relY - prevPos.Y
+				local rawDist = math.sqrt(rawDx * rawDx + rawDy * rawDy)
+				if rawDist <= 400 then
+					dx, dy = rawDx, rawDy
+					menuDist = rawDist
+				end
+			end
+			prevPos = Vector2.new(relX, relY)
+
+			-- Пружинная инерция шапки от горизонтального смещения.
+			local targetRot = BASE_HAT_ROT + math.clamp(-dx * 0.9, -24, 24)
+			local springForce = (targetRot - hatRot) * 140
+			hatVel = (hatVel + springForce * dt) * math.exp(-10 * dt)
+			hatRot = hatRot + hatVel * dt
+			hatHolder.Rotation = hatRot
+
+			-- Снег осыпается при перетаскивании (dist > 1.5 px).
+			if menuDist > 1.5 then
+				local leftPad = 20 * scale
+				local span = math.max(40, absSize.X - leftPad * 2)
+				local lossBase = math.clamp(menuDist * 0.0042, 0.003, 0.12)
+				local maxSpawns = math.clamp(math.floor(menuDist * 0.25) + 1, 1, 7)
+				local spawned = 0
+				for i = 1, MOUND_COUNT do
+					local m = mounds[i]
+					if m.fill > 0.05 then
+						local loss = lossBase * rng:NextNumber(0.45, 1.55)
+						m.fill = math.max(0, m.fill - loss)
+						if spawned < maxSpawns and rng:NextNumber() < 0.35 then
+							local sx = relX + leftPad + m.xRatio * span + rng:NextNumber(-10, 10)
+							local sy = relY + rng:NextNumber(-4, 4)
+							spawnFallFlake(
+								sx, sy,
+								-dx * 0.25 + math.random(-55, 55),
+								math.random(-20, 45) + math.max(0, dy * 0.25),
+								rng:NextNumber(3, 9) * math.clamp(scale, 0.75, 1.15)
+							)
+							spawned = spawned + 1
+						end
+					end
+				end
+			elseif (CFG.WinterSnowRegrow ~= false) then
+				-- Базовое медленное наметание снега в покое (~10-15 с до полной шапки).
+				for i = 1, MOUND_COUNT do
+					local m = mounds[i]
+					if m.fill < 1.0 then
+						m.fill = math.min(1.0, m.fill + dt * 0.04)
+					end
+				end
+			end
+
+			updateMoundLayout(absSize, scale)
+
+			-- Фоновый снегопад (пока меню открыто и включён WinterMenuBgSnow).
+			if (CFG.WinterMenuBgSnow ~= false) then
+				if not winterBgSnow.Visible then winterBgSnow.Visible = true end
+				local leftEdge = relX + 18 * scale
+				local rightEdge = relX + absSize.X - 18 * scale
+				local topEdge = relY
+				local roofSpan = math.max(20, rightEdge - leftEdge)
+				for i = 1, BG_SNOW_COUNT do
+					local b = bgPool[i]
+					local oldY = b.y
+					b.y = b.y + b.vy * dt
+					b.x = b.x + (b.vx + math.sin(os.clock() * b.swayFreq + b.phase) * b.swayAmp) * dt
+					if b.x < -8 then b.x = vp.X + 6 elseif b.x > vp.X + 8 then b.x = -6 end
+
+					-- Попадание снежинки на крышу меню в покое -> подрастает ближайший холмик.
+					if menuDist < 1.5 and oldY <= topEdge and b.y >= topEdge and b.x >= leftEdge and b.x <= rightEdge then
+						if (CFG.WinterSnowRegrow ~= false) then
+							local ratio = (b.x - leftEdge) / roofSpan
+							local idx = math.clamp(math.floor(ratio * (MOUND_COUNT - 1) + 0.5) + 1, 1, MOUND_COUNT)
+							local m = mounds[idx]
+							if m and m.fill < 1.0 then
+								m.fill = math.min(1.0, m.fill + 0.08)
+							end
+						end
+						b.y = rng:NextNumber(-18, -4)
+						b.x = rng:NextNumber(0, vp.X)
+					elseif b.y > vp.Y + 12 then
+						b.y = rng:NextNumber(-18, -4)
+						b.x = rng:NextNumber(0, vp.X)
+					end
+					b.frame.Position = UDim2.fromOffset(b.x, b.y)
+				end
+			else
+				if winterBgSnow.Visible then winterBgSnow.Visible = false end
+			end
+		end
+
+		-- Обновление физики всех активных осыпающихся снежинок.
+		local anyActive = false
+		for i = 1, FALL_POOL_SIZE do
+			local p = fallPool[i]
+			if p.active then
+				p.age = p.age + dt
+				if p.age >= p.life or p.y > vp.Y + 24 then
+					p.active = false
+					p.frame.Visible = false
+				else
+					anyActive = true
+					p.vy = p.vy + 520 * dt
+					p.x = p.x + (p.vx + math.sin(p.age * p.swayFreq + p.phase) * p.swayAmp) * dt
+					p.y = p.y + p.vy * dt
+					local t = p.age / p.life
+					p.frame.Position = UDim2.fromOffset(p.x, p.y)
+					p.frame.BackgroundTransparency = math.clamp(p.baseTrans + (1 - p.baseTrans) * t, 0, 1)
+				end
+			end
+		end
+		if winterFallLayer.Visible ~= anyActive then
+			winterFallLayer.Visible = anyActive
+		end
+	end)
+
+	_G.ClearSightPart15Unload = function()
+		if stopTick then stopTick(); stopTick = nil end
+		clearFallPool()
+		table.clear(fallPool)
+		table.clear(bgPool)
+		table.clear(mounds)
+		if winterBgSnow and winterBgSnow.Parent then winterBgSnow:Destroy() end
+		if winterCapLayer and winterCapLayer.Parent then winterCapLayer:Destroy() end
+		if winterFallLayer and winterFallLayer.Parent then winterFallLayer:Destroy() end
+		ClearSight.applyWinterMenu = nil
+		prevPos = nil
+		lastRelPos = nil
+		lastAbsSize = nil
+		wasVisible = false
+	end
+
+	applyWinterMenu()
+end
+ClearSightPart15WinterUI()
+
+-- ==========================================
+-- 16. ДЕТАЛИЗИРОВАННЫЕ 3D-КРЫЛЬЯ (HD) И КАГУНЕ КЕНА КАНЕКИ (RINKAKU)
+-- Вынесено в отдельную глобальную функцию (0 новых локалов в главном чанке).
+-- ==========================================
+function ClearSightPart16WingsKagune()
+	local fxRoot = Instance.new("Folder", workspace)
+	fxRoot.Name = "ClearSightWingsKaguneFX"
+
+	local function makePart(parent, className, size, color, material, trans, refl)
+		local p = Instance.new(className or "Part")
+		p.Size = size
+		p.Color = color
+		p.Material = material or Enum.Material.SmoothPlastic
+		p.Transparency = trans or 0
+		p.Reflectance = refl or 0
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Massless = true
+		p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = parent
+		return p
+	end
+
+	local function parseHexOpt(raw)
+		if type(raw) ~= "string" or raw == "" then return nil end
+		local ok, col = pcall(function() return Color3.fromHex(raw) end)
+		if ok and typeof(col) == "Color3" then return col end
+		return nil
+	end
+
+	local function getWingPalette()
+		local style = CFG.WingsHDStyle or "Ледяной серафим"
+		local custom = parseHexOpt(CFG.WingsHDColor)
+		if style == "Золотой ангел" then
+			return custom or Color3.fromRGB(255, 248, 225), Color3.fromRGB(255, 198, 72), Color3.fromRGB(235, 170, 50)
+		elseif style == "Тёмный феникс" then
+			return custom or Color3.fromRGB(28, 12, 16), Color3.fromRGB(255, 62, 38), Color3.fromRGB(190, 20, 40)
+		elseif style == "Кибер-неон" then
+			return custom or Color3.fromRGB(24, 28, 42), Color3.fromRGB(0, 238, 255), Color3.fromRGB(170, 75, 255)
+		else -- "Ледяной серафим"
+			return custom or Color3.fromRGB(240, 248, 255), Color3.fromRGB(125, 222, 255), Color3.fromRGB(196, 232, 255)
+		end
+	end
+
+	local function getKagunePalette()
+		local style = CFG.KaguneStyle or "Ринкаку (Классика)"
+		if style == "Чёрный жнец" then
+			return Color3.fromRGB(14, 10, 14), Color3.fromRGB(196, 12, 32), Color3.fromRGB(255, 34, 58)
+		elseif style == "Кровавый неон" then
+			return Color3.fromRGB(36, 6, 12), Color3.fromRGB(255, 22, 52), Color3.fromRGB(255, 110, 125)
+		else -- "Ринкаку (Классика)"
+			return Color3.fromRGB(18, 8, 10), Color3.fromRGB(225, 14, 38), Color3.fromRGB(255, 30, 60)
+		end
+	end
+
+	local wingData = nil
+	local kaguneData = nil
+
+	local function clearWings()
+		if wingData then
+			if wingData.folder and wingData.folder.Parent then
+				wingData.folder:Destroy()
+			end
+			wingData = nil
+		end
+	end
+
+	local function clearKagune()
+		if kaguneData then
+			if kaguneData.folder and kaguneData.folder.Parent then
+				kaguneData.folder:Destroy()
+			end
+			kaguneData = nil
+		end
+	end
+
+	local function buildWings()
+		clearWings()
+		if not CFG.WingsHD or not isAlive then return end
+		local folder = Instance.new("Folder", fxRoot)
+		folder.Name = "WingsHD"
+		local bodyCol, glowCol, accentCol = getWingPalette()
+		local sc = math.clamp((tonumber(CFG.WingsHDScale) or 100) / 100, 0.6, 1.6)
+		local wantFX = (CFG.WingsHDTrails ~= false)
+
+		local data = {
+			folder = folder,
+			socket = nil,
+			sides = {},
+			sc = sc,
+			style = CFG.WingsHDStyle or "Ледяной серафим",
+			colorKey = tostring(CFG.WingsHDColor or ""),
+			fx = wantFX,
+		}
+
+		-- Центральная застёжка/эмблема на спине.
+		local socket = makePart(folder, "Part", Vector3.new(0.45, 0.52, 0.24) * sc, accentCol, Enum.Material.Neon, 0.15, 0.1)
+		socket.Shape = Enum.PartType.Ball
+		data.socket = socket
+
+		-- 3 яруса перьев (6 длинных маховых, 4 средних, 4 коротких кроющих = 14 перьев на крыло).
+		for _, side in ipairs({-1, 1}) do
+			local bones = {}
+			local boneSpecs = {
+				{len = 1.65, rad = 0.13},
+				{len = 1.95, rad = 0.10},
+				{len = 1.55, rad = 0.075},
+			}
+			for b = 1, 3 do
+				local bp = makePart(folder, "Part", Vector3.new(boneSpecs[b].rad * 2, boneSpecs[b].rad * 2, boneSpecs[b].len) * sc, bodyCol, Enum.Material.SmoothPlastic, 0.05, 0.28)
+				bones[b] = {part = bp, len = boneSpecs[b].len * sc}
+			end
+
+			local feathers = {}
+			-- Tier 1: Primary outer flight feathers (long swept blades)
+			for i = 1, 6 do
+				local t = (i - 1) / 5
+				local len = (2.25 + (1 - math.abs(t - 0.35) * 0.9) * 1.15) * sc
+				local wid = (0.34 - t * 0.07) * sc
+				local core = makePart(folder, "Part", Vector3.new(0.06 * sc, wid, len), bodyCol, Enum.Material.Glass, 0.14, 0.22)
+				local tip = makePart(folder, "Part", Vector3.new(0.045 * sc, wid * 0.52, len * 0.62), glowCol, Enum.Material.Neon, 0.28, 0)
+				if wantFX and (i == 1 or i == 3) then
+					local a0 = Instance.new("Attachment", tip)
+					a0.Position = Vector3.new(0, wid * 0.22, len * 0.3)
+					local a1 = Instance.new("Attachment", tip)
+					a1.Position = Vector3.new(0, -wid * 0.22, len * 0.3)
+					local trail = Instance.new("Trail", tip)
+					trail.Attachment0 = a0
+					trail.Attachment1 = a1
+					trail.Color = ColorSequence.new(glowCol, accentCol)
+					trail.Transparency = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0.35),
+						NumberSequenceKeypoint.new(1, 1),
+					})
+					trail.Lifetime = 0.42
+					trail.LightEmission = 0.9
+					trail.WidthScale = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 1),
+						NumberSequenceKeypoint.new(1, 0),
+					})
+				end
+				table.insert(feathers, {
+					tier = 1, idx = i, t = t,
+					core = core, tip = tip, len = len,
+				})
+			end
+			-- Tier 2: Secondary mid feathers
+			for i = 1, 4 do
+				local t = (i - 1) / 3
+				local len = (1.65 + (1 - t) * 0.55) * sc
+				local wid = 0.36 * sc
+				local core = makePart(folder, "Part", Vector3.new(0.07 * sc, wid, len), bodyCol, Enum.Material.SmoothPlastic, 0.12, 0.2)
+				local tip = makePart(folder, "Part", Vector3.new(0.05 * sc, wid * 0.42, len * 0.5), accentCol, Enum.Material.Neon, 0.4, 0)
+				table.insert(feathers, {
+					tier = 2, idx = i, t = t,
+					core = core, tip = tip, len = len,
+				})
+			end
+			-- Tier 3: Inner covert shoulder feathers
+			for i = 1, 4 do
+				local t = (i - 1) / 3
+				local len = (0.95 + (1 - t) * 0.4) * sc
+				local wid = 0.32 * sc
+				local core = makePart(folder, "Part", Vector3.new(0.08 * sc, wid, len), bodyCol, Enum.Material.SmoothPlastic, 0.08, 0.18)
+				local tip = makePart(folder, "Part", Vector3.new(0.055 * sc, wid * 0.35, len * 0.42), glowCol, Enum.Material.Neon, 0.48, 0)
+				table.insert(feathers, {
+					tier = 3, idx = i, t = t,
+					core = core, tip = tip, len = len,
+				})
+			end
+
+			local emitter = nil
+			if wantFX then
+				local att = Instance.new("Attachment", bones[2].part)
+				att.Position = Vector3.new(0, 0, -bones[2].len * 0.2)
+				emitter = Instance.new("ParticleEmitter", att)
+				emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+				emitter.Color = ColorSequence.new(glowCol, accentCol)
+				emitter.Size = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.22 * sc),
+					NumberSequenceKeypoint.new(1, 0),
+				})
+				emitter.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.25),
+					NumberSequenceKeypoint.new(1, 1),
+				})
+				emitter.Lifetime = NumberRange.new(0.8, 1.5)
+				emitter.Rate = 7
+				emitter.Speed = NumberRange.new(0.5, 1.6)
+				emitter.SpreadAngle = Vector2.new(70, 70)
+				emitter.LightEmission = 0.9
+			end
+
+			table.insert(data.sides, {side = side, bones = bones, feathers = feathers, emitter = emitter})
+		end
+
+		wingData = data
+	end
+
+	local function buildKagune()
+		clearKagune()
+		if not CFG.Kagune or not isAlive then return end
+		local folder = Instance.new("Folder", fxRoot)
+		folder.Name = "KanekiKagune"
+		local shellCol, veinCol, tipCol = getKagunePalette()
+		local sc = math.clamp((tonumber(CFG.KaguneScale) or 100) / 100, 0.6, 1.6)
+		local count = (tostring(CFG.KaguneCount or "") == "6 (Ярость)") and 6 or 4
+		local wantFX = (CFG.KaguneFX ~= false)
+		local segCount = 11
+
+		local data = {
+			folder = folder,
+			root = nil,
+			rootGlow = nil,
+			tentacles = {},
+			sc = sc,
+			count = count,
+			style = CFG.KaguneStyle or "Ринкаку (Классика)",
+			fx = wantFX,
+		}
+
+		-- Органическое ядро крепления на пояснице (чтобы щупальца выходили из тела, а не висели).
+		local root = makePart(folder, "Part", Vector3.new(0.95, 0.72, 0.62) * sc, shellCol, Enum.Material.SmoothPlastic, 0, 0.24)
+		root.Shape = Enum.PartType.Ball
+		local rootGlow = makePart(folder, "Part", Vector3.new(0.68, 0.48, 0.48) * sc, veinCol, Enum.Material.Neon, 0.2, 0)
+		rootGlow.Shape = Enum.PartType.Ball
+		data.root = root
+		data.rootGlow = rootGlow
+
+		if wantFX then
+			local att = Instance.new("Attachment", root)
+			local embers = Instance.new("ParticleEmitter", att)
+			embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			embers.Color = ColorSequence.new(tipCol, shellCol)
+			embers.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.24 * sc),
+				NumberSequenceKeypoint.new(0.6, 0.14 * sc),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+			embers.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.15),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			embers.Lifetime = NumberRange.new(0.7, 1.4)
+			embers.Rate = 12
+			embers.Speed = NumberRange.new(1.2, 3.2)
+			embers.Acceleration = Vector3.new(0, 2.2, 0)
+			embers.SpreadAngle = Vector2.new(85, 85)
+			embers.LightEmission = 0.85
+
+			local wisps = Instance.new("ParticleEmitter", att)
+			wisps.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			wisps.Color = ColorSequence.new(veinCol, Color3.fromRGB(16, 4, 8))
+			wisps.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.35 * sc),
+				NumberSequenceKeypoint.new(1, 0.95 * sc),
+			})
+			wisps.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.62),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			wisps.Lifetime = NumberRange.new(0.6, 1.1)
+			wisps.Rate = 7
+			wisps.Speed = NumberRange.new(0.6, 1.8)
+			wisps.Acceleration = Vector3.new(0, 1.5, 0)
+			wisps.SpreadAngle = Vector2.new(65, 65)
+		end
+
+		-- Схемы раскладки 4 (классика) или 6 (ярость) щупалец.
+		local layout = (count == 6) and {
+			{side = -1, yaw = -46, pitch = 58, arch = 1.0, phase = 0.0, scale = 1.06},
+			{side = -1, yaw = -24, pitch = 74, arch = 0.85, phase = 1.3, scale = 0.96},
+			{side = -1, yaw = -62, pitch = 28, arch = 1.15, phase = 2.6, scale = 0.86},
+			{side =  1, yaw =  46, pitch = 58, arch = 1.0, phase = 0.7, scale = 1.06},
+			{side =  1, yaw =  24, pitch = 74, arch = 0.85, phase = 2.0, scale = 0.96},
+			{side =  1, yaw =  62, pitch = 28, arch = 1.15, phase = 3.3, scale = 0.86},
+		} or {
+			{side = -1, yaw = -44, pitch = 60, arch = 1.0, phase = 0.0, scale = 1.05},
+			{side = -1, yaw = -22, pitch = 78, arch = 0.82, phase = 1.6, scale = 0.94},
+			{side =  1, yaw =  44, pitch = 60, arch = 1.0, phase = 0.8, scale = 1.05},
+			{side =  1, yaw =  22, pitch = 78, arch = 0.82, phase = 2.4, scale = 0.94},
+		}
+
+		for _, cfg in ipairs(layout) do
+			local segs = {}
+			local tSc = sc * cfg.scale
+			for s = 1, segCount do
+				local u = (s - 1) / (segCount - 1)
+				-- Толще у корня, плавно сужается к острию.
+				local radius = (0.28 * (1 - u * 0.72) + 0.055 * math.sin(u * math.pi)) * tSc
+				local segLen = (0.58 - u * 0.14) * tSc
+				local shell = makePart(folder, "Part", Vector3.new(radius * 2, radius * 2, segLen * 1.18), shellCol, Enum.Material.SmoothPlastic, 0, 0.22)
+				local joint = makePart(folder, "Part", Vector3.new(radius * 2.04, radius * 2.04, radius * 2.04), shellCol, Enum.Material.SmoothPlastic, 0, 0.22)
+				joint.Shape = Enum.PartType.Ball
+				local veinColCur = veinCol:Lerp(tipCol, u)
+				local vein = makePart(folder, "Part", Vector3.new(radius * 0.92, radius * 0.62, segLen * 1.1), veinColCur, Enum.Material.Neon, 0.14, 0)
+				segs[s] = {shell = shell, joint = joint, vein = vein, len = segLen, rad = radius, u = u}
+			end
+
+			-- Острый загнутый коготь-клинок на кончике.
+			local blade = makePart(folder, "WedgePart", Vector3.new(0.11 * tSc, 0.28 * tSc, 0.88 * tSc), tipCol, Enum.Material.Neon, 0.08, 0)
+			local bladeShell = makePart(folder, "WedgePart", Vector3.new(0.15 * tSc, 0.22 * tSc, 0.72 * tSc), shellCol, Enum.Material.SmoothPlastic, 0, 0.28)
+			if wantFX then
+				local a0 = Instance.new("Attachment", blade)
+				a0.Position = Vector3.new(0, 0.11 * tSc, 0.38 * tSc)
+				local a1 = Instance.new("Attachment", blade)
+				a1.Position = Vector3.new(0, -0.11 * tSc, 0.38 * tSc)
+				local tr = Instance.new("Trail", blade)
+				tr.Attachment0 = a0
+				tr.Attachment1 = a1
+				tr.Color = ColorSequence.new(tipCol, veinCol)
+				tr.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.2),
+					NumberSequenceKeypoint.new(1, 1),
+				})
+				tr.Lifetime = 0.34
+				tr.LightEmission = 1
+				tr.WidthScale = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(1, 0),
+				})
+			end
+
+			table.insert(data.tentacles, {cfg = cfg, segs = segs, blade = blade, bladeShell = bladeShell, tSc = tSc})
+		end
+
+		kaguneData = data
+	end
+
+	local function rebuildAll()
+		buildWings()
+		buildKagune()
+	end
+	ClearSight.rebuildWingsKagune = rebuildAll
+
+	local lastChar = player.Character
+	local charConn = player.CharacterAdded:Connect(function(ch)
+		lastChar = ch
+		task.delay(0.25, function()
+			if isAlive then rebuildAll() end
+		end)
+	end)
+
+	local stopTick = ClearSight.tick(function(dt)
+		if not isAlive then return end
+		local char = player.Character
+		if not char then
+			if wingData then clearWings() end
+			if kaguneData then clearKagune() end
+			return
+		end
+		if char ~= lastChar then
+			lastChar = char
+			rebuildAll()
+		end
+
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		local upperTorso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or hrp
+		local lowerTorso = char:FindFirstChild("LowerTorso") or char:FindFirstChild("Torso") or hrp
+		if not upperTorso or not lowerTorso or not hrp then return end
+
+		local vel = hrp.AssemblyLinearVelocity or hrp.Velocity or Vector3.new(0, 0, 0)
+		local horizSpd = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+		local vertSpd = vel.Y
+		local tNow = os.clock()
+
+		-- Пересборка при смене стиля/цвета/масштаба в настройках.
+		if CFG.WingsHD then
+			local sc = math.clamp((tonumber(CFG.WingsHDScale) or 100) / 100, 0.6, 1.6)
+			if (not wingData)
+				or wingData.sc ~= sc
+				or wingData.style ~= (CFG.WingsHDStyle or "Ледяной серафим")
+				or wingData.colorKey ~= tostring(CFG.WingsHDColor or "")
+				or wingData.fx ~= (CFG.WingsHDTrails ~= false)
+			then
+				buildWings()
+			end
+		elseif wingData then
+			clearWings()
+		end
+
+		if CFG.Kagune then
+			local sc = math.clamp((tonumber(CFG.KaguneScale) or 100) / 100, 0.6, 1.6)
+			local cnt = (tostring(CFG.KaguneCount or "") == "6 (Ярость)") and 6 or 4
+			if (not kaguneData)
+				or kaguneData.sc ~= sc
+				or kaguneData.count ~= cnt
+				or kaguneData.style ~= (CFG.KaguneStyle or "Ринкаку (Классика)")
+				or kaguneData.fx ~= (CFG.KaguneFX ~= false)
+			then
+				buildKagune()
+			end
+		elseif kaguneData then
+			clearKagune()
+		end
+
+		-- Анимация детализированных крыльев.
+		if wingData and wingData.socket and wingData.socket.Parent then
+			local sc = wingData.sc
+			local runBlend = math.clamp(horizSpd / 18, 0, 1)
+			local airBlend = math.clamp(math.abs(vertSpd) / 14, 0, 1)
+			local flapSpeed = 2.0 + runBlend * 1.4 + airBlend * 2.2
+			local flapAmp = 0.22 + airBlend * 0.26 - runBlend * 0.06
+			local breath = math.sin(tNow * flapSpeed) * flapAmp
+			local sweepBack = 0.34 + runBlend * 0.32 - airBlend * 0.14
+
+			local backBase = upperTorso.CFrame * CFrame.new(0, 0.32 * sc, 0.62 * sc)
+			wingData.socket.CFrame = backBase
+
+			for _, sd in ipairs(wingData.sides) do
+				local s = sd.side
+				local baseAngleY = s * sweepBack
+				local baseFlap = s * (0.28 + breath)
+				local curCF = backBase
+					* CFrame.new(s * 0.22 * sc, 0.08 * sc, 0)
+					* CFrame.Angles(math.rad(12), baseAngleY, baseFlap)
+
+				-- 3 суставных сегмента кости крыла.
+				local bAngles = {
+					CFrame.Angles(math.rad(38 + airBlend * 14), s * math.rad(28), s * (0.24 + breath * 0.5)),
+					CFrame.Angles(math.rad(-14 + math.sin(tNow * flapSpeed - 0.4) * 8), s * math.rad(18), s * (-0.34 + breath * 0.7)),
+					CFrame.Angles(math.rad(-32 + math.sin(tNow * flapSpeed - 0.85) * 11), s * math.rad(14), s * (-0.42 + breath * 0.9)),
+				}
+				local anchors = {}
+				for b = 1, 3 do
+					local bn = sd.bones[b]
+					curCF = curCF * bAngles[b]
+					local mid = curCF * CFrame.new(0, 0, bn.len * 0.5)
+					bn.part.CFrame = mid
+					anchors[b] = curCF
+					curCF = curCF * CFrame.new(0, 0, bn.len)
+				end
+
+				-- 3 яруса перьев с фазовой задержкой по кончикам.
+				for _, f in ipairs(sd.feathers) do
+					local wave = math.sin(tNow * flapSpeed - 0.35 - f.t * 0.95 - (f.tier - 1) * 0.2) * (0.09 + airBlend * 0.1)
+					local anchor = (f.tier == 1) and anchors[3] or ((f.tier == 2) and anchors[2] or anchors[1])
+					local slide = (f.tier == 1) and (f.t * 1.35 * sc) or ((f.tier == 2) and (f.t * 1.65 * sc) or (f.t * 1.25 * sc))
+					local fanPitch = (f.tier == 1) and math.rad(-26 - f.t * 48) or ((f.tier == 2) and math.rad(-42 - f.t * 36) or math.rad(-54 - f.t * 28))
+					local fanYaw = s * math.rad(12 + f.t * 14)
+					local fanRoll = s * (wave + ((f.tier == 1) and -0.14 or -0.06))
+					local fCF = anchor * CFrame.new(s * (f.tier - 1) * 0.04 * sc, -0.06 * sc * f.tier, slide) * CFrame.Angles(fanPitch, fanYaw, fanRoll)
+					f.core.CFrame = fCF * CFrame.new(0, -f.len * 0.5, 0) * CFrame.Angles(math.rad(90), 0, 0)
+					f.tip.CFrame = fCF * CFrame.new(s * 0.015 * sc, -f.len * 0.72, 0.02 * sc) * CFrame.Angles(math.rad(90), 0, 0)
+				end
+			end
+		end
+
+		-- Анимация Кагуне Кена Канеки (живая волна, когтевые кончики).
+		if kaguneData and kaguneData.root and kaguneData.root.Parent then
+			local sc = kaguneData.sc
+			local runBlend = math.clamp(horizSpd / 18, 0, 1)
+			local airBlend = math.clamp(math.abs(vertSpd) / 14, 0, 1)
+			local rootCF = lowerTorso.CFrame * CFrame.new(0, 0.05 * sc, 0.58 * sc)
+			kaguneData.root.CFrame = rootCF
+			kaguneData.rootGlow.CFrame = rootCF * CFrame.new(0, 0, 0.05 * sc)
+
+			local speed = 2.6 + runBlend * 2.1 + airBlend * 1.3
+			for _, tn in ipairs(kaguneData.tentacles) do
+				local cfg = tn.cfg
+				local s = cfg.side
+				local baseYaw = math.rad(cfg.yaw) * (1 - runBlend * 0.24 + airBlend * 0.16)
+				local basePitch = math.rad(cfg.pitch) + airBlend * 0.18 - runBlend * 0.26
+				local curCF = rootCF
+					* CFrame.new(s * 0.24 * sc, 0.08 * sc, 0.08 * sc)
+					* CFrame.Angles(basePitch, baseYaw, 0)
+
+				local segCount = #tn.segs
+				for i = 1, segCount do
+					local sg = tn.segs[i]
+					local u = sg.u
+					local w1 = math.sin(tNow * speed - i * 0.48 + cfg.phase)
+					local w2 = math.cos(tNow * (speed * 0.67) - i * 0.36 + cfg.phase * 1.3)
+					local amp = (0.08 + u * 0.17) * (1 + runBlend * 0.42 + airBlend * 0.28)
+					-- Характерная изогнутая дуга Ринкаку: сначала раскрывается назад-вверх, к концу загнуто вперёд.
+					local bendPitch = -0.17 * cfg.arch + (u > 0.55 and -0.14 or 0.05) + w1 * amp
+					local bendYaw = s * (0.08 - u * 0.24) + w2 * amp * 0.85
+					curCF = curCF * CFrame.Angles(bendPitch, bendYaw, 0)
+					sg.joint.CFrame = curCF
+					local mid = curCF * CFrame.new(0, 0, sg.len * 0.5)
+					sg.shell.CFrame = mid
+					sg.vein.CFrame = mid * CFrame.new(0, sg.rad * 0.72, 0)
+					curCF = curCF * CFrame.new(0, 0, sg.len)
+				end
+
+				-- Острый коготь на самом кончике.
+				local tipCF = curCF * CFrame.Angles(math.rad(-26), s * math.rad(-14), 0)
+				tn.blade.CFrame = tipCF * CFrame.new(0, 0.02 * tn.tSc, 0.44 * tn.tSc)
+				tn.bladeShell.CFrame = tipCF * CFrame.new(0, -0.06 * tn.tSc, 0.32 * tn.tSc)
+			end
+		end
+	end)
+
+	_G.ClearSightPart16Unload = function()
+		if stopTick then stopTick(); stopTick = nil end
+		if charConn then pcall(function() charConn:Disconnect() end); charConn = nil end
+		clearWings()
+		clearKagune()
+		if fxRoot and fxRoot.Parent then fxRoot:Destroy() end
+		ClearSight.rebuildWingsKagune = nil
+	end
+
+	rebuildAll()
+end
+ClearSightPart16WingsKagune()
+
+
+
+-- ==========================================
 -- 12. ДОПОЛНИТЕЛЬНЫЕ ВИЗУАЛЫ ПЕРСОНАЖА
 -- Оружие за спиной, веер клинков, глаза, маска и рунические браслеты.
 -- ==========================================
@@ -15309,6 +16368,39 @@ local function ClearSightSettingsBuild()
 				if ClearSight.applyMenuBgm then ClearSight.applyMenuBgm(true) end
 			end},
 		},
+		WinterMenu = {
+			{t = "toggle", n = "Новогодняя шапка на углу", f = "WinterMenuHat", cb = function()
+				if ClearSight.applyWinterMenu then ClearSight.applyWinterMenu() end
+			end},
+			{t = "toggle", n = "Снегопад на фоне меню", f = "WinterMenuBgSnow", cb = function()
+				if ClearSight.applyWinterMenu then ClearSight.applyWinterMenu() end
+			end},
+			{t = "toggle", n = "Снег снова наметает в покое", f = "WinterSnowRegrow", cb = function()
+				if ClearSight.applyWinterMenu then ClearSight.applyWinterMenu() end
+			end},
+		},
+		WingsHD = {
+			{t = "choice", n = "Стиль крыльев", f = "WingsHDStyle", opts = {"Ледяной серафим", "Золотой ангел", "Тёмный феникс", "Кибер-неон"}, cb = function()
+				if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
+			end},
+			{t = "slider", n = "Размер (%)", f = "WingsHDScale", min = 60, max = 160, step = 5},
+			{t = "color", n = "Свой цвет основы", f = "WingsHDColor"},
+			{t = "toggle", n = "Шлейфы и искры", f = "WingsHDTrails", cb = function()
+				if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
+			end},
+		},
+		Kagune = {
+			{t = "choice", n = "Число щупалец", f = "KaguneCount", opts = {"4 (Классика)", "6 (Ярость)"}, cb = function()
+				if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
+			end},
+			{t = "choice", n = "Стиль Ринкаку", f = "KaguneStyle", opts = {"Ринкаку (Классика)", "Чёрный жнец", "Кровавый неон"}, cb = function()
+				if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
+			end},
+			{t = "slider", n = "Размер (%)", f = "KaguneScale", min = 60, max = 160, step = 5},
+			{t = "toggle", n = "Аура RC-клеток и шлейфы", f = "KaguneFX", cb = function()
+				if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
+			end},
+		},
 		Music = {
 			{t = "text", n = "Треки (ID/путь, через запятую)", f = "MusicId", max = 900, cb = function()
 				ClearSight.musicIdx = 1
@@ -15636,7 +16728,7 @@ local function ClearSightConfigsBuild()
 			"FloatingCubes", "NeonRain", "MagicCircle", "HyperFOV", "Stand",
 			"BottomCircle", "JumpCircle", "GroundCards", "LimbFlow", "UiVisuals",
 			"AntiAfk", "Spectate", "PlayerTeleport", "MenuScale", "Emotes",
-			"ScreenStretch", "MenuSounds", "MenuMusic", "Music", "FpvDrone",
+			"ScreenStretch", "MenuSounds", "MenuMusic", "WinterMenu", "WingsHD", "Kagune", "Music", "FpvDrone",
 		}) do
 			local fn = changes[key]
 			if type(fn) == "function" then
@@ -15653,6 +16745,8 @@ local function ClearSightConfigsBuild()
 		if _G.ClearSightSetArtSize then pcall(_G.ClearSightSetArtSize, CFG.ArtSize or 145) end
 		if ClearSight.applyMenuSound then pcall(ClearSight.applyMenuSound) end
 		if ClearSight.applyMusic then pcall(ClearSight.applyMusic) end
+		if ClearSight.applyWinterMenu then pcall(ClearSight.applyWinterMenu) end
+		if ClearSight.rebuildWingsKagune then pcall(ClearSight.rebuildWingsKagune) end
 		-- Под-галочки оптимизации: мастер мог уже быть включён.
 		if CFG.Optimize and type(_G.ClearSightOptReapply) == "function" then
 			pcall(_G.ClearSightOptReapply)
