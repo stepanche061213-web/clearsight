@@ -3766,7 +3766,7 @@ local function ClearSightTabsCardsBuild()
 		if _G.ClearSightRebuildP2 then _G.ClearSightRebuildP2() end
 		if _G.ClearSightRebuildP12 then _G.ClearSightRebuildP12() end
 	end)
-	addCard(tabChar, "Крылья (HD)", "Детализированные 3D-крылья с 3 ярусами перьев, плавной анимацией взмахов, шлейфами и искрами.", "WingsHD", function()
+	addCard(tabChar, "Крылья (HD)", "Сияющие многослойные крылья из световых перьев: плавные взмахи, ореол-печать, шлейфы и искры.", "WingsHD", function()
 		if ClearSight.rebuildWingsKagune then ClearSight.rebuildWingsKagune() end
 	end)
 	addCard(tabChar, "Кагуне Канеки", "Ринкаку Кена Канеки: живые ало-обсидиановые щупальца с ядром, когтями и аурой RC-клеток.", "Kagune", function()
@@ -14551,6 +14551,134 @@ function ClearSightPart16WingsKagune()
 		end
 	end
 
+	local WING_ARM_PTS = {
+		{0.10, 0.05, 0.00},
+		{0.36, 0.40, 0.03},
+		{0.70, 0.76, 0.06},
+		{1.08, 1.08, 0.09},
+		{1.50, 1.26, 0.11},
+		{1.94, 1.25, 0.09},
+		{2.36, 0.96, 0.04},
+	}
+
+	local WING_FEATHERS = {
+		-- Tier 1: длинные маховые перья (3 сегмента = 4 сустава).
+		{tier = 1, t = 0.42, ang = 20, len = 2.20, w = 0.44, z = 0.02, segs = 3},
+		{tier = 1, t = 0.54, ang = 31, len = 2.66, w = 0.47, z = 0.04, segs = 3},
+		{tier = 1, t = 0.66, ang = 42, len = 2.92, w = 0.49, z = 0.06, segs = 3},
+		{tier = 1, t = 0.78, ang = 52, len = 2.94, w = 0.48, z = 0.08, segs = 3},
+		{tier = 1, t = 0.89, ang = 60, len = 2.64, w = 0.45, z = 0.10, segs = 3},
+		{tier = 1, t = 1.00, ang = 67, len = 2.12, w = 0.41, z = 0.12, segs = 3},
+		-- Tier 2: средние перья (2 сегмента = 3 сустава).
+		{tier = 2, t = 0.10, ang = 4, len = 1.48, w = 0.38, z = -0.03, segs = 2},
+		{tier = 2, t = 0.21, ang = 12, len = 1.80, w = 0.41, z = 0.00, segs = 2},
+		{tier = 2, t = 0.32, ang = 19, len = 2.02, w = 0.42, z = 0.02, segs = 2},
+		{tier = 2, t = 0.42, ang = 25, len = 2.04, w = 0.40, z = 0.03, segs = 2},
+		-- Tier 3: короткие кроющие перья (1 сегмент = 2 сустава).
+		{tier = 3, t = 0.14, ang = 38, len = 0.98, w = 0.33, z = -0.06, segs = 1},
+		{tier = 3, t = 0.31, ang = 50, len = 1.18, w = 0.35, z = -0.04, segs = 1},
+		{tier = 3, t = 0.49, ang = 60, len = 1.28, w = 0.35, z = -0.02, segs = 1},
+		{tier = 3, t = 0.67, ang = 69, len = 1.18, w = 0.33, z = 0.00, segs = 1},
+	}
+
+	local WING_DOWNS = {
+		{t = 0.05, ang = -22, len = 1.30, w = 0.58, z = -0.08},
+		{t = 0.16, ang = 4, len = 1.52, w = 0.62, z = -0.06},
+		{t = 0.28, ang = 26, len = 1.40, w = 0.54, z = -0.04},
+	}
+
+	local WING_WISPS = {
+		{
+			rootT = 0.84, phase = 0.0,
+			offsets = {
+				{0.00, 0.00, 0.00},
+				{0.56, 0.12, 0.14},
+				{1.12, 0.02, 0.26},
+				{1.62, -0.32, 0.36},
+			},
+		},
+		{
+			rootT = 0.58, phase = 1.9,
+			offsets = {
+				{0.00, 0.00, 0.00},
+				{0.36, -0.40, 0.12},
+				{0.78, -0.92, 0.24},
+				{1.08, -1.52, 0.34},
+			},
+		},
+	}
+
+	local function addJoint(rig, name)
+		local a = Instance.new("Attachment", rig)
+		a.Name = name or "WingJoint"
+		a.Visible = false
+		return a
+	end
+
+	local function addWingBeam(parent, a0, a1, w0, w1, c0, c1, t0, t1, bright, zoff, name)
+		local b = Instance.new("Beam", parent)
+		b.Name = name or "WingBeam"
+		b.Attachment0 = a0
+		b.Attachment1 = a1
+		b.Width0 = w0
+		b.Width1 = w1
+		b.Color = ColorSequence.new(c0, c1)
+		b.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, math.clamp(t0, 0, 1)),
+			NumberSequenceKeypoint.new(1, math.clamp(t1, 0, 1)),
+		})
+		b.LightEmission = 1
+		b.LightInfluence = 0
+		b.Brightness = bright or 1
+		b.ZOffset = zoff or 0
+		b.FaceCamera = true
+		b.Texture = ""
+		b.TextureSpeed = 0
+		b.CurveSize0 = 0
+		b.CurveSize1 = 0
+		b.Segments = 1
+		b.Enabled = true
+		return b
+	end
+
+	local function armSample(ctrl, t)
+		t = math.clamp(t, 0, 1)
+		local n = #ctrl
+		local f = t * (n - 1)
+		local i = math.floor(f) + 1
+		if i >= n then i = n - 1 end
+		local u = f - (i - 1)
+		local p0 = ctrl[math.max(1, i - 1)]
+		local p1 = ctrl[i]
+		local p2 = ctrl[i + 1]
+		local p3 = ctrl[math.min(n, i + 2)]
+		local u2 = u * u
+		local u3 = u2 * u
+		local x = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * u
+			+ (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2
+			+ (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * u3)
+		local y = 0.5 * ((2 * p1[2]) + (-p0[2] + p2[2]) * u
+			+ (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * u2
+			+ (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * u3)
+		local z = 0.5 * ((2 * p1[3]) + (-p0[3] + p2[3]) * u
+			+ (2 * p0[3] - 5 * p1[3] + 4 * p2[3] - p3[3]) * u2
+			+ (-p0[3] + 3 * p1[3] - 3 * p2[3] + p3[3]) * u3)
+		return x, y, z
+	end
+
+	local function wingPoint(pose, side, x, y, z)
+		local fx = x * pose.fc - y * pose.fs
+		local fy = x * pose.fs + y * pose.fc
+		local sx = fx * pose.wc - z * pose.ws
+		local sz = fx * pose.ws + z * pose.wc
+		local m = pose.sc
+		return CFrame.new(
+			pose.bx + pose.rx * (side * sx * m) + pose.ux * (fy * m) + pose.kx * (sz * m),
+			pose.by + pose.ry * (side * sx * m) + pose.uy * (fy * m) + pose.ky * (sz * m),
+			pose.bz + pose.rz * (side * sx * m) + pose.uz * (fy * m) + pose.kz * (sz * m)
+		)
+	end
+
 	local function buildWings()
 		clearWings()
 		if not CFG.WingsHD or not isAlive then return end
@@ -14559,10 +14687,13 @@ function ClearSightPart16WingsKagune()
 		local bodyCol, glowCol, accentCol = getWingPalette()
 		local sc = math.clamp((tonumber(CFG.WingsHDScale) or 100) / 100, 0.6, 1.6)
 		local wantFX = (CFG.WingsHDTrails ~= false)
+		local white = Color3.new(1, 1, 1)
 
 		local data = {
 			folder = folder,
 			socket = nil,
+			socketAura = nil,
+			halo = nil,
 			sides = {},
 			sc = sc,
 			style = CFG.WingsHDStyle or "Ледяной серафим",
@@ -14570,105 +14701,247 @@ function ClearSightPart16WingsKagune()
 			fx = wantFX,
 		}
 
-		-- Центральная застёжка/эмблема на спине.
-		local socket = makePart(folder, "Part", Vector3.new(0.45, 0.52, 0.24) * sc, accentCol, Enum.Material.Neon, 0.15, 0.1)
+		-- Невидимый якорь в начале координат: к нему крепятся Attachment'ы световых лент.
+		local rig = Instance.new("Part", folder)
+		rig.Name = "WingsHDRig"
+		rig.Size = Vector3.new(0.05, 0.05, 0.05)
+		rig.CFrame = CFrame.new(0, 0, 0)
+		rig.Anchored = true
+		rig.CanCollide = false
+		rig.CanTouch = false
+		rig.CanQuery = false
+		rig.Massless = true
+		rig.CastShadow = false
+		rig.Transparency = 1
+		rig.TopSurface = Enum.SurfaceType.Smooth
+		rig.BottomSurface = Enum.SurfaceType.Smooth
+		data.rig = rig
+
+		local function vaneColor(u)
+			return bodyCol:Lerp(accentCol, math.clamp(0.18 + u * 0.82, 0, 1))
+		end
+		local function vaneAlpha(u)
+			return 0.10 + 0.38 * (u ^ 1.2)
+		end
+		local function coreColor(u)
+			return glowCol:Lerp(white, math.clamp(0.18 + u * 0.38, 0, 1))
+		end
+		local function coreAlpha(u)
+			return 0.02 + 0.26 * (u ^ 1.4)
+		end
+
+		-- Центральный светящийся кристалл-эмблема на спине.
+		local socket = makePart(folder, "Part", Vector3.new(0.34, 0.34, 0.34) * sc, glowCol, Enum.Material.Neon, 0.04, 0)
+		socket.Name = "WingCore"
 		socket.Shape = Enum.PartType.Ball
+		socket.CFrame = CFrame.new(0, 50000, 0)
 		data.socket = socket
 
-		-- 3 яруса перьев (6 длинных маховых, 4 средних, 4 коротких кроющих = 14 перьев на крыло).
+		local aura = makePart(folder, "Part", Vector3.new(0.64, 0.64, 0.64) * sc, accentCol, Enum.Material.Glass, 0.58, 0.15)
+		aura.Name = "WingCoreAura"
+		aura.Shape = Enum.PartType.Ball
+		aura.CFrame = CFrame.new(0, 50000, 0)
+		data.socketAura = aura
+
+		if wantFX then
+			local light = Instance.new("PointLight", socket)
+			light.Name = "WingGlow"
+			light.Color = glowCol
+			light.Range = 10 * sc
+			light.Brightness = 1.6
+			light.Shadows = false
+		end
+
+		-- Световая печать-ореол за спиной.
+		local haloCount = 12
+		local haloAtts = {}
+		for i = 1, haloCount do
+			haloAtts[i] = addJoint(rig, "WingHaloJoint")
+		end
+		for i = 1, haloCount do
+			local j = (i % haloCount) + 1
+			addWingBeam(folder, haloAtts[i], haloAtts[j], 0.06 * sc, 0.06 * sc,
+				glowCol, accentCol, 0.28, 0.28, 1.15, 0.02, "WingHalo")
+		end
+		data.halo = { atts = haloAtts, count = haloCount }
+
+		local armVaneW = {0.12, 0.24, 0.28, 0.26, 0.22, 0.17, 0.10}
+		local armCoreW = {0.04, 0.075, 0.09, 0.085, 0.075, 0.06, 0.035}
+
 		for _, side in ipairs({-1, 1}) do
-			local bones = {}
-			local boneSpecs = {
-				{len = 1.65, rad = 0.13},
-				{len = 1.95, rad = 0.10},
-				{len = 1.55, rad = 0.075},
+			local sd = {
+				side = side,
+				armAtts = {},
+				feathers = {},
+				downs = {},
+				wisps = {},
+				trailFeather = nil,
+				trailPart = nil,
+				fxAtt = nil,
 			}
-			for b = 1, 3 do
-				local bp = makePart(folder, "Part", Vector3.new(boneSpecs[b].rad * 2, boneSpecs[b].rad * 2, boneSpecs[b].len) * sc, bodyCol, Enum.Material.SmoothPlastic, 0.05, 0.28)
-				bones[b] = {part = bp, len = boneSpecs[b].len * sc}
+
+			for i = 1, #WING_ARM_PTS do
+				sd.armAtts[i] = addJoint(rig, "WingArmJoint")
+			end
+			for seg = 1, #WING_ARM_PTS - 1 do
+				addWingBeam(folder, sd.armAtts[seg], sd.armAtts[seg + 1],
+					armVaneW[seg] * sc, armVaneW[seg + 1] * sc,
+					accentCol:Lerp(glowCol, 0.35), glowCol:Lerp(accentCol, 0.25),
+					0.42, 0.34, 0.9, 0.0, "WingArmGlow")
+				addWingBeam(folder, sd.armAtts[seg], sd.armAtts[seg + 1],
+					armCoreW[seg] * sc, armCoreW[seg + 1] * sc,
+					glowCol:Lerp(white, 0.35), glowCol:Lerp(white, 0.55),
+					0.04, 0.08, 1.3, 0.03 * sc, "WingArmCore")
 			end
 
-			local feathers = {}
-			-- Tier 1: Primary outer flight feathers (long swept blades)
-			for i = 1, 6 do
-				local t = (i - 1) / 5
-				local len = (2.25 + (1 - math.abs(t - 0.35) * 0.9) * 1.15) * sc
-				local wid = (0.34 - t * 0.07) * sc
-				local core = makePart(folder, "Part", Vector3.new(0.06 * sc, wid, len), bodyCol, Enum.Material.Glass, 0.14, 0.22)
-				local tip = makePart(folder, "Part", Vector3.new(0.045 * sc, wid * 0.52, len * 0.62), glowCol, Enum.Material.Neon, 0.28, 0)
-				if wantFX and (i == 1 or i == 3) then
-					local a0 = Instance.new("Attachment", tip)
-					a0.Position = Vector3.new(0, wid * 0.22, len * 0.3)
-					local a1 = Instance.new("Attachment", tip)
-					a1.Position = Vector3.new(0, -wid * 0.22, len * 0.3)
-					local trail = Instance.new("Trail", tip)
-					trail.Attachment0 = a0
-					trail.Attachment1 = a1
-					trail.Color = ColorSequence.new(glowCol, accentCol)
-					trail.Transparency = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, 0.35),
-						NumberSequenceKeypoint.new(1, 1),
-					})
-					trail.Lifetime = 0.42
-					trail.LightEmission = 0.9
-					trail.WidthScale = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, 1),
-						NumberSequenceKeypoint.new(1, 0),
-					})
+			for fi, spec in ipairs(WING_FEATHERS) do
+				local nJ = spec.segs + 1
+				local atts = {}
+				local vw, cw = {}, {}
+				for j = 1, nJ do
+					atts[j] = addJoint(rig, "WingFeatherJoint")
+					local u = (j - 1) / spec.segs
+					local prof
+					if nJ == 2 then
+						prof = (j == 1) and 0.82 or 0.0
+					else
+						prof = math.sin(math.pi * (0.10 + 0.90 * u))
+					end
+					local w = spec.w * sc * prof
+					if j == nJ then w = 0.012 * sc end
+					vw[j] = math.max(0.010 * sc, w)
+					local cp = math.sin(math.pi * (0.06 + 0.94 * u))
+					local cwj = spec.w * 0.30 * sc * cp
+					if j == nJ then cwj = 0.0 end
+					cw[j] = math.max(0.0, cwj)
 				end
-				table.insert(feathers, {
-					tier = 1, idx = i, t = t,
-					core = core, tip = tip, len = len,
-				})
-			end
-			-- Tier 2: Secondary mid feathers
-			for i = 1, 4 do
-				local t = (i - 1) / 3
-				local len = (1.65 + (1 - t) * 0.55) * sc
-				local wid = 0.36 * sc
-				local core = makePart(folder, "Part", Vector3.new(0.07 * sc, wid, len), bodyCol, Enum.Material.SmoothPlastic, 0.12, 0.2)
-				local tip = makePart(folder, "Part", Vector3.new(0.05 * sc, wid * 0.42, len * 0.5), accentCol, Enum.Material.Neon, 0.4, 0)
-				table.insert(feathers, {
-					tier = 2, idx = i, t = t,
-					core = core, tip = tip, len = len,
-				})
-			end
-			-- Tier 3: Inner covert shoulder feathers
-			for i = 1, 4 do
-				local t = (i - 1) / 3
-				local len = (0.95 + (1 - t) * 0.4) * sc
-				local wid = 0.32 * sc
-				local core = makePart(folder, "Part", Vector3.new(0.08 * sc, wid, len), bodyCol, Enum.Material.SmoothPlastic, 0.08, 0.18)
-				local tip = makePart(folder, "Part", Vector3.new(0.055 * sc, wid * 0.35, len * 0.42), glowCol, Enum.Material.Neon, 0.48, 0)
-				table.insert(feathers, {
-					tier = 3, idx = i, t = t,
-					core = core, tip = tip, len = len,
-				})
+				for seg = 1, spec.segs do
+					local u0 = (seg - 1) / spec.segs
+					local u1 = seg / spec.segs
+					addWingBeam(folder, atts[seg], atts[seg + 1], vw[seg], vw[seg + 1],
+						vaneColor(u0), vaneColor(u1), vaneAlpha(u0), vaneAlpha(u1),
+						0.85, 0.0, "WingFeatherVane")
+					addWingBeam(folder, atts[seg], atts[seg + 1], cw[seg], cw[seg + 1],
+						coreColor(u0), coreColor(u1), coreAlpha(u0), coreAlpha(u1),
+						1.25, 0.025 * sc, "WingFeatherCore")
+				end
+				local fe = {
+					spec = spec,
+					t = spec.t,
+					tier = spec.tier,
+					len = spec.len,
+					z = spec.z,
+					ang = math.rad(spec.ang),
+					atts = atts,
+					phase = (fi - 1) * 0.52 + (spec.tier - 1) * 0.37,
+				}
+				sd.feathers[#sd.feathers + 1] = fe
+				if spec.tier == 1 and spec.t >= 0.999 then
+					sd.trailFeather = fe
+				end
 			end
 
-			local emitter = nil
+			for di, spec in ipairs(WING_DOWNS) do
+				local atts = { addJoint(rig, "WingDownJoint"), addJoint(rig, "WingDownJoint") }
+				addWingBeam(folder, atts[1], atts[2], spec.w * sc, 0.06 * sc,
+					glowCol:Lerp(accentCol, 0.35), accentCol, 0.80, 0.97, 0.7, 0.0, "WingDown")
+				sd.downs[#sd.downs + 1] = {
+					spec = spec,
+					t = spec.t,
+					ang = math.rad(spec.ang),
+					atts = atts,
+					phase = di * 0.85,
+				}
+			end
+
 			if wantFX then
-				local att = Instance.new("Attachment", bones[2].part)
-				att.Position = Vector3.new(0, 0, -bones[2].len * 0.2)
-				emitter = Instance.new("ParticleEmitter", att)
+				for _, spec in ipairs(WING_WISPS) do
+					local n = #spec.offsets
+					local atts = {}
+					for j = 1, n do
+						atts[j] = addJoint(rig, "WingWispJoint")
+					end
+					for seg = 1, n - 1 do
+						local u0 = (seg - 1) / (n - 1)
+						local u1 = seg / (n - 1)
+						local wa = math.max(0.012 * sc, (0.15 - 0.125 * u0) * sc)
+						local wb = math.max(0.012 * sc, (0.15 - 0.125 * u1) * sc)
+						addWingBeam(folder, atts[seg], atts[seg + 1], wa, wb,
+							glowCol:Lerp(accentCol, u0), glowCol:Lerp(accentCol, u1),
+							0.20 + 0.60 * u0, 0.20 + 0.60 * u1, 1.05, 0.03 * sc, "WingWisp")
+					end
+					sd.wisps[#sd.wisps + 1] = { spec = spec, atts = atts, phase = spec.phase }
+				end
+
+				local fxAtt = addJoint(rig, "WingFxJoint")
+				local emitter = Instance.new("ParticleEmitter", fxAtt)
+				emitter.Name = "WingSparkles"
 				emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 				emitter.Color = ColorSequence.new(glowCol, accentCol)
 				emitter.Size = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0.22 * sc),
+					NumberSequenceKeypoint.new(0, 0.20 * sc),
+					NumberSequenceKeypoint.new(0.55, 0.11 * sc),
 					NumberSequenceKeypoint.new(1, 0),
 				})
 				emitter.Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0.25),
+					NumberSequenceKeypoint.new(0, 0.15),
 					NumberSequenceKeypoint.new(1, 1),
 				})
-				emitter.Lifetime = NumberRange.new(0.8, 1.5)
-				emitter.Rate = 7
-				emitter.Speed = NumberRange.new(0.5, 1.6)
+				emitter.Lifetime = NumberRange.new(0.9, 1.9)
+				emitter.Rate = 6
+				emitter.Speed = NumberRange.new(0.35, 1.2)
 				emitter.SpreadAngle = Vector2.new(70, 70)
-				emitter.LightEmission = 0.9
+				emitter.Acceleration = Vector3.new(0, 0.7, 0)
+				emitter.LightEmission = 1
+				emitter.LightInfluence = 0
+				emitter.Enabled = true
+				sd.fxAtt = fxAtt
+
+				local trailPart = Instance.new("Part", folder)
+				trailPart.Name = "WingTrailAnchor"
+				trailPart.Size = Vector3.new(0.05, 0.05, 0.05)
+				trailPart.CFrame = CFrame.new(0, 50000, 0)
+				trailPart.Anchored = true
+				trailPart.CanCollide = false
+				trailPart.CanTouch = false
+				trailPart.CanQuery = false
+				trailPart.Massless = true
+				trailPart.CastShadow = false
+				trailPart.Transparency = 1
+				trailPart.TopSurface = Enum.SurfaceType.Smooth
+				trailPart.BottomSurface = Enum.SurfaceType.Smooth
+				local ta0 = Instance.new("Attachment", trailPart)
+				ta0.Name = "TrailA"
+				ta0.Position = Vector3.new(-0.24 * sc, 0, 0)
+				local ta1 = Instance.new("Attachment", trailPart)
+				ta1.Name = "TrailB"
+				ta1.Position = Vector3.new(0.24 * sc, 0, 0)
+				local trail = Instance.new("Trail", trailPart)
+				trail.Name = "WingTrail"
+				trail.Attachment0 = ta0
+				trail.Attachment1 = ta1
+				trail.Color = ColorSequence.new(glowCol, accentCol)
+				trail.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.12),
+					NumberSequenceKeypoint.new(0.5, 0.55),
+					NumberSequenceKeypoint.new(1, 1),
+				})
+				trail.WidthScale = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(1, 0.12),
+				})
+				trail.Lifetime = 0.48
+				trail.MinLength = 0.05
+				trail.FaceCamera = true
+				trail.LightEmission = 1
+				trail.LightInfluence = 0
+				trail.Brightness = 1.1
+				trail.Texture = ""
+				trail.Enabled = true
+				sd.trailPart = trailPart
 			end
 
-			table.insert(data.sides, {side = side, bones = bones, feathers = feathers, emitter = emitter})
+			data.sides[#data.sides + 1] = sd
 		end
 
 		wingData = data
@@ -14871,54 +15144,143 @@ function ClearSightPart16WingsKagune()
 			clearKagune()
 		end
 
-		-- Анимация детализированных крыльев.
+		-- Анимация детализированных крыльев: световые перья, ореол и шлейфы.
 		if wingData and wingData.socket and wingData.socket.Parent then
 			local sc = wingData.sc
 			local runBlend = math.clamp(horizSpd / 18, 0, 1)
 			local airBlend = math.clamp(math.abs(vertSpd) / 14, 0, 1)
 			local flapSpeed = 2.0 + runBlend * 1.4 + airBlend * 2.2
-			local flapAmp = 0.22 + airBlend * 0.26 - runBlend * 0.06
-			local breath = math.sin(tNow * flapSpeed) * flapAmp
-			local sweepBack = 0.34 + runBlend * 0.32 - airBlend * 0.14
+			local flap = 0.08 + airBlend * 0.30 + runBlend * 0.02
+				+ math.sin(tNow * flapSpeed) * (0.14 + runBlend * 0.06 + airBlend * 0.20)
+			local sweep = 0.14 + runBlend * 0.34 + airBlend * 0.10
+				+ math.sin(tNow * flapSpeed * 0.5 + 0.8) * 0.04
+			local torsoCF = upperTorso.CFrame
+			local baseCF = torsoCF * CFrame.new(0, 0.30 * sc, 0.52 * sc)
+			local basePos = baseCF.Position
+			local rightDir = torsoCF.RightVector
+			local upDir = torsoCF.UpVector
+			local backDir = -torsoCF.LookVector
+			local pose = {
+				bx = basePos.X, by = basePos.Y, bz = basePos.Z,
+				rx = rightDir.X, ry = rightDir.Y, rz = rightDir.Z,
+				ux = upDir.X, uy = upDir.Y, uz = upDir.Z,
+				kx = backDir.X, ky = backDir.Y, kz = backDir.Z,
+				sc = sc,
+				fc = math.cos(flap), fs = math.sin(flap),
+				wc = math.cos(sweep), ws = math.sin(sweep),
+			}
 
-			local backBase = upperTorso.CFrame * CFrame.new(0, 0.32 * sc, 0.62 * sc)
-			wingData.socket.CFrame = backBase
+			local gemCF = baseCF * CFrame.new(0, 0.06 * sc, 0.12 * sc)
+			wingData.socket.CFrame = gemCF
+			if wingData.socketAura and wingData.socketAura.Parent then
+				wingData.socketAura.CFrame = gemCF
+			end
+
+			local halo = wingData.halo
+			if halo then
+				local spin = tNow * 0.35
+				local rad = (0.66 + 0.025 * math.sin(tNow * 1.7)) * sc
+				local hz = 0.03 * sc
+				local nH = halo.count
+				for i = 1, nH do
+					local a = spin + (i - 1) / nH * math.pi * 2
+					local ox = math.cos(a) * rad
+					local oy = math.sin(a) * rad * 0.94
+					halo.atts[i].CFrame = CFrame.new(
+						basePos.X + rightDir.X * ox + upDir.X * oy + backDir.X * hz,
+						basePos.Y + rightDir.Y * ox + upDir.Y * oy + backDir.Y * hz,
+						basePos.Z + rightDir.Z * ox + upDir.Z * oy + backDir.Z * hz
+					)
+				end
+			end
+
+			local ctrl = {}
+			local spread = 1 + 0.035 * math.sin(tNow * flapSpeed - 0.7) + airBlend * 0.06
+			for i = 1, #WING_ARM_PTS do
+				local p = WING_ARM_PTS[i]
+				local ri = (i - 1) / (#WING_ARM_PTS - 1)
+				local wv = math.sin(tNow * flapSpeed - i * 0.52) * (0.025 + 0.15 * ri)
+					* (0.55 + airBlend * 0.9 + runBlend * 0.25)
+				local lift = airBlend * 0.10 * ri
+				local dz = math.cos(tNow * flapSpeed * 0.9 - i * 0.45) * 0.04 * ri
+				ctrl[i] = { p[1] * spread, p[2] + wv + lift, p[3] + dz }
+			end
 
 			for _, sd in ipairs(wingData.sides) do
-				local s = sd.side
-				local baseAngleY = s * sweepBack
-				local baseFlap = s * (0.28 + breath)
-				local curCF = backBase
-					* CFrame.new(s * 0.22 * sc, 0.08 * sc, 0)
-					* CFrame.Angles(math.rad(12), baseAngleY, baseFlap)
-
-				-- 3 суставных сегмента кости крыла.
-				local bAngles = {
-					CFrame.Angles(math.rad(38 + airBlend * 14), s * math.rad(28), s * (0.24 + breath * 0.5)),
-					CFrame.Angles(math.rad(-14 + math.sin(tNow * flapSpeed - 0.4) * 8), s * math.rad(18), s * (-0.34 + breath * 0.7)),
-					CFrame.Angles(math.rad(-32 + math.sin(tNow * flapSpeed - 0.85) * 11), s * math.rad(14), s * (-0.42 + breath * 0.9)),
-				}
-				local anchors = {}
-				for b = 1, 3 do
-					local bn = sd.bones[b]
-					curCF = curCF * bAngles[b]
-					local mid = curCF * CFrame.new(0, 0, bn.len * 0.5)
-					bn.part.CFrame = mid
-					anchors[b] = curCF
-					curCF = curCF * CFrame.new(0, 0, bn.len)
+				local side = sd.side
+				for i = 1, #sd.armAtts do
+					local a = ctrl[i]
+					sd.armAtts[i].CFrame = wingPoint(pose, side, a[1], a[2], a[3])
 				end
 
-				-- 3 яруса перьев с фазовой задержкой по кончикам.
-				for _, f in ipairs(sd.feathers) do
-					local wave = math.sin(tNow * flapSpeed - 0.35 - f.t * 0.95 - (f.tier - 1) * 0.2) * (0.09 + airBlend * 0.1)
-					local anchor = (f.tier == 1) and anchors[3] or ((f.tier == 2) and anchors[2] or anchors[1])
-					local slide = (f.tier == 1) and (f.t * 1.35 * sc) or ((f.tier == 2) and (f.t * 1.65 * sc) or (f.t * 1.25 * sc))
-					local fanPitch = (f.tier == 1) and math.rad(-26 - f.t * 48) or ((f.tier == 2) and math.rad(-42 - f.t * 36) or math.rad(-54 - f.t * 28))
-					local fanYaw = s * math.rad(12 + f.t * 14)
-					local fanRoll = s * (wave + ((f.tier == 1) and -0.14 or -0.06))
-					local fCF = anchor * CFrame.new(s * (f.tier - 1) * 0.04 * sc, -0.06 * sc * f.tier, slide) * CFrame.Angles(fanPitch, fanYaw, fanRoll)
-					f.core.CFrame = fCF * CFrame.new(0, -f.len * 0.5, 0) * CFrame.Angles(math.rad(90), 0, 0)
-					f.tip.CFrame = fCF * CFrame.new(s * 0.015 * sc, -f.len * 0.72, 0.02 * sc) * CFrame.Angles(math.rad(90), 0, 0)
+				for _, fe in ipairs(sd.feathers) do
+					local rx, ry, rz = armSample(ctrl, fe.t)
+					local spec = fe.spec
+					local ang = fe.ang * (1 + 0.04 * math.sin(tNow * flapSpeed - 0.6) + airBlend * 0.06)
+					local dirX, dirY = math.sin(ang), -math.cos(ang)
+					local perpX, perpY = math.cos(ang), math.sin(ang)
+					local nJ = #fe.atts
+					local bowK = (fe.tier == 1 and 0.14) or ((fe.tier == 2 and 0.11) or 0.08)
+					local tipCurl = (fe.tier == 1 and 0.05) or ((fe.tier == 2 and 0.04) or 0.03)
+					local rippleAmp = 0.055 + airBlend * 0.10 + runBlend * 0.04
+					for j = 1, nJ do
+						local u = (j - 1) / (nJ - 1)
+						local u2 = u * u
+						local bow = math.sin(math.pi * u * 0.92) * bowK * spec.len + u2 * tipCurl * spec.len
+						local ripple = math.sin(tNow * flapSpeed - fe.phase - u * 2.1)
+							* rippleAmp * u * spec.len * 0.42
+						local out = bow + ripple
+						local x = rx + dirX * spec.len * u + perpX * out
+						local y = ry + dirY * spec.len * u + perpY * out
+						local z = rz + spec.z + math.sin(math.pi * u) * (0.04 + fe.tier * 0.015)
+							+ math.cos(tNow * flapSpeed * 0.8 - fe.phase - u * 1.6) * 0.03 * u
+						fe.atts[j].CFrame = wingPoint(pose, side, x, y, z)
+					end
+				end
+
+				for _, dn in ipairs(sd.downs) do
+					local rx, ry, rz = armSample(ctrl, dn.t)
+					local ang = dn.ang * (1 + 0.05 * math.sin(tNow * flapSpeed - 0.4))
+					local dirX, dirY = math.sin(ang), -math.cos(ang)
+					local perpX, perpY = math.cos(ang), math.sin(ang)
+					local spec = dn.spec
+					for j = 1, #dn.atts do
+						local u = (j == 1) and 0 or 1
+						local sway = math.sin(tNow * flapSpeed * 0.8 - dn.phase - u * 1.4)
+							* (0.06 + airBlend * 0.10) * u
+						local out = sway + u * 0.10 * spec.len
+						local x = rx + dirX * spec.len * u + perpX * out
+						local y = ry + dirY * spec.len * u + perpY * out
+						local z = rz + spec.z - 0.04 * u
+						dn.atts[j].CFrame = wingPoint(pose, side, x, y, z)
+					end
+				end
+
+				for _, wp in ipairs(sd.wisps) do
+					local rx, ry, rz = armSample(ctrl, wp.spec.rootT)
+					local offs = wp.spec.offsets
+					local nW = #offs
+					for j = 1, nW do
+						local off = offs[j]
+						local k = (j - 1) / (nW - 1)
+						local wave = math.sin(tNow * flapSpeed * 0.85 - wp.phase - j * 0.95)
+							* (0.10 + airBlend * 0.18 + runBlend * 0.06) * k
+						local wave2 = math.cos(tNow * flapSpeed * 0.6 - wp.phase * 1.3 - j * 0.8) * 0.08 * k
+						local x = rx + off[1] + wave * 0.35 + wave2 * 0.2
+						local y = ry + off[2] + wave + airBlend * 0.10 * k
+						local z = rz + off[3] + wave2
+						wp.atts[j].CFrame = wingPoint(pose, side, x, y, z)
+					end
+				end
+
+				if sd.trailPart and sd.trailFeather and sd.trailPart.Parent then
+					local tip = sd.trailFeather.atts[#sd.trailFeather.atts].CFrame.Position
+					sd.trailPart.CFrame = CFrame.lookAt(tip, tip + backDir)
+				end
+
+				if sd.fxAtt then
+					local ex, ey, ez = armSample(ctrl, 0.48)
+					sd.fxAtt.CFrame = wingPoint(pose, side, ex, ey - 0.10, ez + 0.14)
 				end
 			end
 		end
