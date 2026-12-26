@@ -15083,9 +15083,14 @@ function ClearSightPart16WingsKagune()
 		wingData = data
 	end
 
-	local KAGUNE_CLAW_LEN = {0.34, 0.38, 0.36, 0.30}
-	local KAGUNE_CLAW_W = {0.24, 0.19, 0.14, 0.085}
-	local KAGUNE_CLAW_BEND = {-0.22, -0.28, -0.34, -0.42}
+	local KAGUNE_CYL_Z = CFrame.Angles(0, math.pi / 2, 0)
+	local KAGUNE_CYL_Y = CFrame.Angles(0, 0, math.pi / 2)
+	local KAGUNE_CLAW_LEN = {0.28, 0.25, 0.22, 0.19, 0.16}
+	local KAGUNE_CLAW_RAD = {0.118, 0.096, 0.076, 0.056, 0.036}
+	local KAGUNE_CLAW_BEND = {-0.24, -0.30, -0.36, -0.42, -0.48}
+	local KAGUNE_BARB_LEN = {0.20, 0.17, 0.14}
+	local KAGUNE_BARB_RAD = {0.080, 0.060, 0.038}
+	local KAGUNE_BARB_BEND = {-0.30, -0.36, -0.42}
 
 	local function buildKagune()
 		clearKagune()
@@ -15113,18 +15118,18 @@ function ClearSightPart16WingsKagune()
 			fx = wantFX,
 		}
 
-		-- Органическое обсидиановое ядро на пояснице с багровым свечением и воротником из шипов.
-		local root = makePart(folder, "Part", Vector3.new(1.08, 0.82, 0.68) * sc, shellCol, Enum.Material.SmoothPlastic, 0, 0.32)
+		-- Органическое обсидиановое ядро-карапас на пояснице с багровым гребнем и воротником из шипов.
+		local root = makePart(folder, "Part", Vector3.new(0.62 * sc, 0.98 * sc, 1.08 * sc), shellCol, Enum.Material.SmoothPlastic, 0, 0.34)
 		root.Name = "KaguneRoot"
-		root.Shape = Enum.PartType.Ball
+		root.Shape = Enum.PartType.Cylinder
 		root.CFrame = CFrame.new(0, 50000, 0)
-		local rootGlow = makePart(folder, "Part", Vector3.new(0.66, 0.48, 0.40) * sc, veinCol:Lerp(tipCol, 0.35), Enum.Material.Neon, 0.04, 0)
+		local rootGlow = makePart(folder, "Part", Vector3.new(0.52 * sc, 0.22 * sc, 0.46 * sc), veinCol:Lerp(tipCol, 0.45), Enum.Material.Neon, 0.04, 0)
 		rootGlow.Name = "KaguneRootGlow"
-		rootGlow.Shape = Enum.PartType.Ball
+		rootGlow.Shape = Enum.PartType.Cylinder
 		rootGlow.CFrame = CFrame.new(0, 50000, 0)
-		local rootAura = makePart(folder, "Part", Vector3.new(1.56, 1.22, 1.00) * sc, veinCol:Lerp(tipCol, 0.25), Enum.Material.Glass, 0.74, 0.35)
+		local rootAura = makePart(folder, "Part", Vector3.new(0.80 * sc, 1.36 * sc, 1.44 * sc), veinCol:Lerp(tipCol, 0.25), Enum.Material.Glass, 0.74, 0.36)
 		rootAura.Name = "KaguneRootAura"
-		rootAura.Shape = Enum.PartType.Ball
+		rootAura.Shape = Enum.PartType.Cylinder
 		rootAura.CFrame = CFrame.new(0, 50000, 0)
 		data.root = root
 		data.rootGlow = rootGlow
@@ -15132,17 +15137,29 @@ function ClearSightPart16WingsKagune()
 
 		for i = 1, 6 do
 			local ang = (i - 1) / 6 * math.pi * 2 + math.pi / 6
-			local spurCol = (i % 2 == 0) and veinCol:Lerp(tipCol, 0.35) or shellCol:Lerp(veinCol, 0.42)
-			local spur = makePart(folder, "Part", Vector3.new(0.24, 0.82, 0.20) * sc, spurCol, Enum.Material.Neon, 0.04, 0)
-			spur.Name = "KaguneRootSpur"
-			spur.Shape = Enum.PartType.Ball
-			spur.CFrame = CFrame.new(0, 50000, 0)
-			data.rootSpurs[i] = { part = spur, ang = ang }
-			local gem = makePart(folder, "Part", Vector3.new(0.13, 0.13, 0.13) * sc, hotCol:Lerp(white, 0.15), Enum.Material.Neon, 0.0, 0)
+			local baseLen = 0.38 * sc
+			local tipLen = 0.34 * sc
+			local baseCol = shellCol:Lerp(veinCol, 0.34)
+			local base = makePart(folder, "Part", Vector3.new(baseLen, 0.17 * sc, 0.17 * sc), baseCol, Enum.Material.SmoothPlastic, 0, 0.30)
+			base.Name = "KaguneRootSpur"
+			base.Shape = Enum.PartType.Cylinder
+			base.CFrame = CFrame.new(0, 50000, 0)
+			local tip = makePart(folder, "Part", Vector3.new(tipLen, 0.078 * sc, 0.078 * sc), veinCol:Lerp(tipCol, 0.35):Lerp(hotCol, 0.12), Enum.Material.Neon, 0.03, 0)
+			tip.Name = "KaguneRootSpur"
+			tip.Shape = Enum.PartType.Cylinder
+			tip.CFrame = CFrame.new(0, 50000, 0)
+			data.rootSpurs[i] = { base = base, tip = tip, ang = ang, baseLen = baseLen, tipLen = tipLen }
+		end
+
+		for i = 1, 6 do
+			local ang = (i - 1) / 6 * math.pi * 2 + math.pi / 3
+			local gemLen = 0.24 * sc
+			local gemDia = 0.10 * sc
+			local gem = makePart(folder, "Part", Vector3.new(gemLen, gemDia, gemDia), hotCol:Lerp(white, 0.15), Enum.Material.Neon, 0.0, 0)
 			gem.Name = "KaguneRootGem"
-			gem.Shape = Enum.PartType.Ball
+			gem.Shape = Enum.PartType.Cylinder
 			gem.CFrame = CFrame.new(0, 50000, 0)
-			data.rootGems[i] = { part = gem, ang = ang + math.pi / 6 }
+			data.rootGems[i] = { part = gem, ang = ang, len = gemLen, dia = gemDia }
 		end
 
 		if wantFX then
@@ -15211,54 +15228,78 @@ function ClearSightPart16WingsKagune()
 			local tSc = sc * cfg.scale
 			for s = 1, segCount do
 				local u = (s - 1) / (segCount - 1)
-				local rad = (0.27 * (1 - 0.76 * u) + 0.035 * math.sin(math.pi * u)) * tSc
-				local segLen = (0.40 - 0.10 * u) * tSc
+				local rad = (0.24 * (1 - 0.78 * u) + 0.035 * math.sin(math.pi * u)) * tSc
+				local segLen = (0.43 - 0.13 * u) * tSc
 
-				local bodyCol = shellCol:Lerp(veinCol, 0.08 + 0.15 * u)
-				local body = makePart(folder, "Part", Vector3.new(rad * 2.16, rad * 1.84, segLen * 1.72), bodyCol, Enum.Material.SmoothPlastic, 0, 0.34)
+				local bodyCol = shellCol:Lerp(veinCol, 0.06 + 0.16 * u)
+				local body = makePart(folder, "Part", Vector3.new(segLen * 1.72, rad * 2.04, rad * 2.04), bodyCol, Enum.Material.SmoothPlastic, 0, 0.30)
 				body.Name = "KaguneBody"
-				body.Shape = Enum.PartType.Ball
+				body.Shape = Enum.PartType.Cylinder
 				body.CFrame = CFrame.new(0, 50000, 0)
 
 				local auraCol = veinCol:Lerp(tipCol, 0.22 + 0.55 * u)
-				local aura = makePart(folder, "Part", Vector3.new(rad * 2.90, rad * 2.48, segLen * 1.96), auraCol, Enum.Material.Glass, 0.80 - 0.10 * u, 0.32)
+				local aura = makePart(folder, "Part", Vector3.new(segLen * 1.92, rad * 2.80, rad * 2.80), auraCol, Enum.Material.Glass, 0.80 - 0.10 * u, 0.32)
 				aura.Name = "KaguneAura"
-				aura.Shape = Enum.PartType.Ball
+				aura.Shape = Enum.PartType.Cylinder
 				aura.CFrame = CFrame.new(0, 50000, 0)
 
 				local veinColCur = veinCol:Lerp(tipCol, 0.25 + 0.75 * u):Lerp(hotCol, 0.10 + 0.42 * u)
-				local vein = makePart(folder, "Part", Vector3.new(rad * 0.84, rad * 0.68, segLen * 1.46), veinColCur, Enum.Material.Neon, 0.02, 0)
+				local vein = makePart(folder, "Part", Vector3.new(segLen * 1.62, rad * 0.44, rad * 0.44), veinColCur, Enum.Material.Neon, 0.02, 0)
 				vein.Name = "KaguneVein"
-				vein.Shape = Enum.PartType.Ball
+				vein.Shape = Enum.PartType.Cylinder
 				vein.CFrame = CFrame.new(0, 50000, 0)
 
-				local fin = nil
-				if s % 2 == 0 then
+				local spBase, spTip, spBaseLen, spTipLen = nil, nil, 0, 0
+				if s % 3 == 0 and s <= 12 then
 					local finCol = veinCol:Lerp(tipCol, 0.20 + 0.70 * u):Lerp(hotCol, 0.18 * u)
-					fin = makePart(folder, "Part", Vector3.new(rad * 0.74, rad * 2.20, segLen * 1.28), finCol, Enum.Material.Neon, 0.04, 0)
-					fin.Name = "KaguneFin"
-					fin.Shape = Enum.PartType.Ball
-					fin.CFrame = CFrame.new(0, 50000, 0)
+					spBaseLen = (0.44 - 0.13 * u) * tSc
+					spTipLen = (0.38 - 0.12 * u) * tSc
+					local baseRad = (0.088 - 0.028 * u) * tSc
+					local tipRad = (0.044 - 0.014 * u) * tSc
+					spBase = makePart(folder, "Part", Vector3.new(spBaseLen, baseRad * 2, baseRad * 2), finCol, Enum.Material.Neon, 0.03, 0)
+					spBase.Name = "KaguneSpine"
+					spBase.Shape = Enum.PartType.Cylinder
+					spBase.CFrame = CFrame.new(0, 50000, 0)
+					spTip = makePart(folder, "Part", Vector3.new(spTipLen, tipRad * 2, tipRad * 2), finCol:Lerp(hotCol, 0.25), Enum.Material.Neon, 0.0, 0)
+					spTip.Name = "KaguneSpine"
+					spTip.Shape = Enum.PartType.Cylinder
+					spTip.CFrame = CFrame.new(0, 50000, 0)
 				end
 
-				segs[s] = { body = body, aura = aura, vein = vein, fin = fin, len = segLen, rad = rad, u = u }
+				segs[s] = { body = body, aura = aura, vein = vein, spBase = spBase, spTip = spTip, spBaseLen = spBaseLen, spTipLen = spTipLen, len = segLen, rad = rad, u = u }
 			end
 
 			local claws, clawAuras = {}, {}
 			for k = 1, #KAGUNE_CLAW_LEN do
-				local w = KAGUNE_CLAW_W[k] * tSc
 				local ln = KAGUNE_CLAW_LEN[k] * tSc
-				local bc = tipCol:Lerp(hotCol, 0.18 + 0.22 * k):Lerp(white, 0.08 * k)
-				local body = makePart(folder, "Part", Vector3.new(w, w * 0.78, ln * 1.55), bc, Enum.Material.Neon, 0.0, 0)
+				local rd = KAGUNE_CLAW_RAD[k] * tSc
+				local bc = tipCol:Lerp(hotCol, 0.22 + 0.16 * k):Lerp(white, 0.07 * k)
+				local body = makePart(folder, "Part", Vector3.new(ln * 1.35, rd * 2, rd * 2), bc, Enum.Material.Neon, 0.0, 0)
 				body.Name = "KaguneClaw"
-				body.Shape = Enum.PartType.Ball
+				body.Shape = Enum.PartType.Cylinder
 				body.CFrame = CFrame.new(0, 50000, 0)
-				local aura = makePart(folder, "Part", Vector3.new(w * 1.58, w * 1.30, ln * 1.78), tipCol:Lerp(hotCol, 0.4), Enum.Material.Glass, 0.58, 0.35)
+				local aura = makePart(folder, "Part", Vector3.new(ln * 1.55, rd * 2.55, rd * 2.55), tipCol:Lerp(hotCol, 0.42), Enum.Material.Glass, 0.58, 0.35)
 				aura.Name = "KaguneClawAura"
-				aura.Shape = Enum.PartType.Ball
+				aura.Shape = Enum.PartType.Cylinder
 				aura.CFrame = CFrame.new(0, 50000, 0)
 				claws[k] = body
 				clawAuras[k] = aura
+			end
+
+			local barbs = {}
+			for b = 1, 2 do
+				local bsegs = {}
+				for k = 1, #KAGUNE_BARB_LEN do
+					local ln = KAGUNE_BARB_LEN[k] * tSc
+					local rd = KAGUNE_BARB_RAD[k] * tSc
+					local bc = tipCol:Lerp(hotCol, 0.30 + 0.15 * k)
+					local body = makePart(folder, "Part", Vector3.new(ln * 1.42, rd * 2, rd * 2), bc, Enum.Material.Neon, 0.02, 0)
+					body.Name = "KaguneClaw"
+					body.Shape = Enum.PartType.Cylinder
+					body.CFrame = CFrame.new(0, 50000, 0)
+					bsegs[k] = body
+				end
+				barbs[b] = bsegs
 			end
 
 			local tipAnchor = nil
@@ -15278,10 +15319,10 @@ function ClearSightPart16WingsKagune()
 				trailPart.BottomSurface = Enum.SurfaceType.Smooth
 				local ta0 = Instance.new("Attachment", trailPart)
 				ta0.Name = "TrailA"
-				ta0.Position = Vector3.new(-0.16 * tSc, 0, 0)
+				ta0.Position = Vector3.new(-0.14 * tSc, 0, 0)
 				local ta1 = Instance.new("Attachment", trailPart)
 				ta1.Name = "TrailB"
-				ta1.Position = Vector3.new(0.16 * tSc, 0, 0)
+				ta1.Position = Vector3.new(0.14 * tSc, 0, 0)
 				local trail = Instance.new("Trail", trailPart)
 				trail.Name = "KaguneTrail"
 				trail.Attachment0 = ta0
@@ -15308,14 +15349,13 @@ function ClearSightPart16WingsKagune()
 			end
 
 			table.insert(data.tentacles, {
-				cfg = cfg, segs = segs, claws = claws, clawAuras = clawAuras,
-				clawLen = KAGUNE_CLAW_LEN, tipAnchor = tipAnchor, tSc = tSc,
+				cfg = cfg, segs = segs, claws = claws, clawAuras = clawAuras, barbs = barbs,
+				clawLen = KAGUNE_CLAW_LEN, barbLen = KAGUNE_BARB_LEN, tipAnchor = tipAnchor, tSc = tSc,
 			})
 		end
 
 		kaguneData = data
 	end
-
 	local function rebuildAll()
 		buildWings()
 		buildKagune()
@@ -15614,31 +15654,32 @@ function ClearSightPart16WingsKagune()
 			end
 		end
 
-		-- Анимация Кагуне Кена Канеки: объёмные щупальца, сияющие вены и крючья-когти.
+		-- Анимация Кагуне Кена Канеки: цилиндрические щупальца, плавниковые шипы и когти-крючья.
 		if kaguneData and kaguneData.root and kaguneData.root.Parent then
 			local sc = kaguneData.sc
 			local runBlend = math.clamp(horizSpd / 18, 0, 1)
 			local airBlend = math.clamp(math.abs(vertSpd) / 14, 0, 1)
 			local rootCF = lowerTorso.CFrame * CFrame.new(0, 0.05 * sc, 0.58 * sc)
-			kaguneData.root.CFrame = rootCF
-			local pulse = 1 + 0.045 * math.sin(tNow * 3.1)
-			local glowCF = rootCF * CFrame.new(0, 0.01 * sc, 0.17 * sc)
-			kaguneData.rootGlow.CFrame = glowCF
-			kaguneData.rootGlow.Size = Vector3.new(0.66 * sc * pulse, 0.48 * sc * pulse, 0.40 * sc * pulse)
+			kaguneData.root.CFrame = rootCF * KAGUNE_CYL_Z
+			local pulse = 1 + 0.05 * math.sin(tNow * 3.1)
+			kaguneData.rootGlow.CFrame = rootCF * CFrame.new(0, 0.39 * sc, 0.02 * sc) * KAGUNE_CYL_Z
+			kaguneData.rootGlow.Size = Vector3.new(0.52 * sc * pulse, 0.22 * sc * pulse, 0.46 * sc * pulse)
 			if kaguneData.rootAura and kaguneData.rootAura.Parent then
-				kaguneData.rootAura.CFrame = rootCF
-				local as = 0.96 + 0.06 * math.sin(tNow * 2.2 + 0.5)
-				kaguneData.rootAura.Size = Vector3.new(1.56 * sc * as, 1.22 * sc * as, 1.00 * sc * as)
+				kaguneData.rootAura.CFrame = rootCF * KAGUNE_CYL_Z
+				local as = 0.97 + 0.05 * math.sin(tNow * 2.2 + 0.5)
+				kaguneData.rootAura.Size = Vector3.new(0.80 * sc * as, 1.36 * sc * as, 1.44 * sc * as)
 			end
 			for _, sp in ipairs(kaguneData.rootSpurs) do
-				sp.part.CFrame = rootCF * CFrame.Angles(0, 0, sp.ang) * CFrame.new(0, 0.62 * sc, 0.02 * sc)
+				local spCF = rootCF * CFrame.Angles(0, 0, sp.ang) * CFrame.new(0, 0.44 * sc, 0.04 * sc)
+				sp.base.CFrame = spCF * CFrame.new(0, sp.baseLen * 0.5, 0) * KAGUNE_CYL_Y
+				local tipBase = spCF * CFrame.new(0, sp.baseLen * 0.84, 0) * CFrame.Angles(0, 0, -0.26)
+				sp.tip.CFrame = tipBase * CFrame.new(0, sp.tipLen * 0.5, 0) * KAGUNE_CYL_Y
 			end
-			local gemSpin = tNow * 0.35
+			local gemSpin = tNow * 0.4
 			for _, gm in ipairs(kaguneData.rootGems) do
-				local gpul = 0.90 + 0.20 * math.sin(tNow * 3.4 + gm.ang * 2.0)
-				gm.part.CFrame = rootCF * CFrame.Angles(0, 0, gm.ang + gemSpin) * CFrame.new(0, 0.42 * sc, 0.22 * sc)
-				local gs = 0.13 * sc * gpul
-				gm.part.Size = Vector3.new(gs, gs, gs)
+				local gpul = 0.88 + 0.22 * math.sin(tNow * 3.6 + gm.ang * 2.0)
+				gm.part.CFrame = rootCF * CFrame.Angles(0, 0, gm.ang + gemSpin) * CFrame.new(0, 0.56 * sc, 0.26 * sc) * KAGUNE_CYL_Y
+				gm.part.Size = Vector3.new(gm.len * (0.92 + 0.18 * gpul), gm.dia * gpul, gm.dia * gpul)
 			end
 
 			local speed = 2.6 + runBlend * 2.1 + airBlend * 1.3
@@ -15657,33 +15698,48 @@ function ClearSightPart16WingsKagune()
 					local u = sg.u
 					local w1 = math.sin(tNow * speed - i * 0.44 + cfg.phase)
 					local w2 = math.cos(tNow * (speed * 0.67) - i * 0.34 + cfg.phase * 1.3)
-					local amp = (0.040 + u * 0.125) * (1 + runBlend * 0.42 + airBlend * 0.28)
+					local amp = (0.036 + u * 0.105) * (1 + runBlend * 0.38 + airBlend * 0.24)
 					-- Плавная дуга Ринкаку: раскрывается назад-вниз и упруго загибается вверх.
-					local bendPitch = (-0.050 - 0.140 * u) * cfg.arch + w1 * amp
-					local bendYaw = s * (0.050 - 0.115 * u) * (1 + runBlend * 0.25) + w2 * amp * 0.72
-					local bendRoll = s * w2 * amp * 0.22
+					local bendPitch = (-0.060 - 0.170 * u) * cfg.arch + w1 * amp
+					local bendYaw = s * (0.060 - 0.120 * u) * (1 + runBlend * 0.22) + w2 * amp * 0.70
+					local bendRoll = s * w2 * amp * 0.20
 					curCF = curCF * CFrame.Angles(bendPitch, bendYaw, bendRoll)
 					local mid = curCF * CFrame.new(0, 0, sg.len * 0.5)
-					sg.body.CFrame = mid
-					sg.aura.CFrame = mid
-					sg.vein.CFrame = mid * CFrame.new(0, sg.rad * 0.66, 0)
-					if sg.fin then
-						sg.fin.CFrame = mid * CFrame.new(0, sg.rad * 0.86, -sg.len * 0.06)
+					sg.body.CFrame = mid * KAGUNE_CYL_Z
+					sg.aura.CFrame = mid * KAGUNE_CYL_Z
+					sg.vein.CFrame = mid * CFrame.new(0, sg.rad * 0.86, 0) * KAGUNE_CYL_Z
+					if sg.spBase then
+						local spCF = mid * CFrame.Angles(0.96 - 0.24 * u, 0, 0) * CFrame.new(0, sg.rad * 0.70, 0)
+						sg.spBase.CFrame = spCF * CFrame.new(0, sg.spBaseLen * 0.5, 0) * KAGUNE_CYL_Y
+						local tipBase = spCF * CFrame.new(0, sg.spBaseLen * 0.82, 0) * CFrame.Angles(-0.24, 0, 0)
+						sg.spTip.CFrame = tipBase * CFrame.new(0, sg.spTipLen * 0.5, 0) * KAGUNE_CYL_Y
 					end
 					curCF = curCF * CFrame.new(0, 0, sg.len)
 				end
 
-				-- Изогнутые светящиеся когти-крючья на кончике.
-				local clawCF = curCF * CFrame.Angles(math.rad(-10), s * math.rad(-8), s * math.rad(8))
+				-- Три изогнутых когтя-крючья: основной с аурой и два боковых шипа.
+				local clawCF = curCF * CFrame.Angles(math.rad(-12), s * math.rad(-5), s * math.rad(7))
 				local tipCF = curCF
 				for k = 1, #tn.claws do
 					clawCF = clawCF * CFrame.Angles(KAGUNE_CLAW_BEND[k], -s * 0.055, 0)
 					local ln = tn.clawLen[k] * tn.tSc
 					local cmid = clawCF * CFrame.new(0, 0, ln * 0.5)
-					tn.claws[k].CFrame = cmid
-					tn.clawAuras[k].CFrame = cmid
+					tn.claws[k].CFrame = cmid * KAGUNE_CYL_Z
+					tn.clawAuras[k].CFrame = cmid * KAGUNE_CYL_Z
 					tipCF = clawCF * CFrame.new(0, 0, ln)
-					clawCF = clawCF * CFrame.new(0, 0, ln * 0.82)
+					clawCF = clawCF * CFrame.new(0, 0, ln * 0.86)
+				end
+				for bj = 1, #tn.barbs do
+					local dir = (bj == 1) and -1 or 1
+					local barbCF = curCF * CFrame.Angles(math.rad(-6), s * dir * math.rad(30), dir * math.rad(16))
+					local bsegs = tn.barbs[bj]
+					for k = 1, #bsegs do
+						barbCF = barbCF * CFrame.Angles(KAGUNE_BARB_BEND[k], -s * dir * 0.06, 0)
+						local ln = tn.barbLen[k] * tn.tSc
+						local bmid = barbCF * CFrame.new(0, 0, ln * 0.5)
+						bsegs[k].CFrame = bmid * KAGUNE_CYL_Z
+						barbCF = barbCF * CFrame.new(0, 0, ln * 0.86)
+					end
 				end
 				if tn.tipAnchor then
 					tn.tipAnchor.CFrame = tipCF
